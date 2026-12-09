@@ -1,8 +1,17 @@
 package io.jettra.saseip.web.flux;
 
 import io.jettra.flux.core.FluxView;
+import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.widgets.Badge;
+import io.jettra.flux.widgets.Button;
+import io.jettra.flux.widgets.Div;
+import io.jettra.flux.widgets.Header;
+import io.jettra.flux.widgets.Link;
+import io.jettra.flux.widgets.Paragraph;
 import io.jettra.flux.widgets.RawHtml;
+import io.jettra.flux.widgets.Row;
+import io.jettra.flux.widgets.Text;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.time.ZoneOffset;
@@ -10,156 +19,284 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Plantilla maestra institucional de SASEIP / LSEMA (UTP - Centro Regional de Azuero)
- * construida en JettraFlux con Tailwind CSS, Flowbite y HTMX (sin jQuery).
+ * Plantilla responsiva pura en **JettraFlux** para SASEIP / LSEMA (UTP Azuero),
+ * inspirada en el diseño de {@code FluxTemplateView} de {@code JettraStoreExampleWeb}:
+ * árbol de componentes {@link Widget}, menú hamburguesa colapsable/drawer móvil,
+ * conmutador de tema Claro/Oscuro y estado de conexión JWT con {@code saseipback}.
  */
 public class SaseipLayoutView extends FluxView {
 
     private final String pageTitle;
     private final String activeMenu;
     private final UserSession session;
+    private final String backendUrl;
     private final String flashSuccess;
     private final String flashError;
-    private final String contentHtml;
+    private final Widget contentWidget;
 
     public SaseipLayoutView(String pageTitle, String activeMenu, UserSession session,
-                            String flashSuccess, String flashError, String contentHtml) {
-        this.pageTitle = pageTitle;
-        this.activeMenu = activeMenu;
+                            String backendUrl, String flashSuccess, String flashError,
+                            Widget contentWidget) {
+        this.pageTitle = pageTitle != null ? pageTitle : "SASEIP / LSEMA";
+        this.activeMenu = activeMenu != null ? activeMenu : "dashboard";
         this.session = session;
+        this.backendUrl = backendUrl != null ? backendUrl : "http://localhost:8084";
         this.flashSuccess = flashSuccess;
         this.flashError = flashError;
-        this.contentHtml = contentHtml;
+        this.contentWidget = contentWidget;
+    }
+
+    public SaseipLayoutView(String pageTitle, String activeMenu, UserSession session,
+                            String backendUrl, String flashSuccess, String flashError,
+                            String contentHtml) {
+        this(pageTitle, activeMenu, session, backendUrl, flashSuccess, flashError,
+                RawHtml.of(contentHtml != null ? contentHtml : ""));
     }
 
     @Override
     public Widget build() {
-        String serverTime = ZonedDateTime.now(ZoneOffset.ofHours(-5))
-                .format(DateTimeFormatter.ofPattern("EEE dd MMM yyyy | hh:mm a 'UTC-5'"));
-        String userDisplay = session != null ? esc(session.username()) : "Anónimo";
-        String roleDisplay = session != null ? esc(session.primaryRole()) : "";
-        String sucursal = session != null ? esc(session.sucursal()) : "Centro Regional de Azuero - UTP";
+        Widget stylesAndScripts = RawHtml.of(getStylesAndScripts());
 
-        StringBuilder flash = new StringBuilder();
-        if (flashSuccess != null && !flashSuccess.isBlank()) {
-            flash.append("<div class=\"mb-4 p-4 text-sm text-emerald-800 rounded-lg bg-emerald-50 border border-emerald-200\">✅ ")
-                    .append(esc(flashSuccess)).append("</div>");
-        }
-        if (flashError != null && !flashError.isBlank()) {
-            flash.append("<div class=\"mb-4 p-4 text-sm text-red-800 rounded-lg bg-red-50 border border-red-200\">⚠️ ")
-                    .append(esc(flashError)).append("</div>");
-        }
+        Div backdrop = Div.of();
+        backdrop.id("sidebarBackdrop");
+        backdrop.modifier(new Modifier()
+                .cssClass("sidebar-backdrop")
+                .attribute("onclick", "toggleSidebar()"));
 
-        String html = """
-            <script src="https://cdn.tailwindcss.com"></script>
-            <link href="https://cdn.jsdelivr.net/npm/flowbite@2.5.2/dist/flowbite.min.css" rel="stylesheet" />
-            <script src="https://unpkg.com/htmx.org@2.0.3"></script>
-            <div class="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
-              <!-- Barra Superior Institucional -->
-              <header class="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 text-white shadow-md">
-                <div class="max-w-full mx-auto px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div class="text-xs uppercase tracking-wider text-purple-200 font-semibold">%s</div>
-                    <h1 class="text-lg font-extrabold tracking-tight">SASEIP — Sistema Automatizado de Servicios Especializados de Ingeniería y Producción (LSEMA)</h1>
-                  </div>
-                  <div class="flex items-center gap-4 text-xs">
-                    <span id="saseip-clock" class="bg-white/10 px-3 py-1.5 rounded-full font-mono">🕒 %s</span>
-                    <div class="bg-white/15 px-3 py-1.5 rounded-lg flex items-center gap-2">
-                      <span class="font-bold">👤 %s</span>
-                      <span class="bg-emerald-500 text-white px-2 py-0.5 rounded text-[11px] font-bold">%s</span>
-                    </div>
-                  </div>
-                </div>
-              </header>
+        Widget topbar = buildTopBar();
+        Widget layoutWrapper = buildLayoutWrapper();
+        Widget footer = buildFooter();
 
-              <div class="flex flex-1">
-                <!-- Menú Lateral Institucional -->
-                <aside class="w-64 bg-slate-900 text-slate-200 flex-shrink-0 p-4 flex flex-col justify-between">
-                  <nav class="space-y-1 text-sm">
-                    <div class="text-[11px] uppercase tracking-wider text-slate-400 px-3 pb-1 font-bold">Navegación LSEMA</div>
-                    %s
-                    %s
-                    %s
-                    %s
-                    %s
-                    <div class="pt-2 pb-1 px-3 text-[11px] uppercase tracking-wider text-amber-400 font-bold">Centro E. I. (LSEMA)</div>
-                    %s
-                    %s
-                    %s
-                    %s
-                    <div class="pt-2 pb-1 px-3 text-[11px] uppercase tracking-wider text-slate-400 font-bold">Reportes & Unidades</div>
-                    %s
-                    %s
-                    <div class="mt-4 pt-3 border-t border-slate-700 px-3 text-[11px] text-slate-500 space-y-1">
-                      <div>✕ Acuerdo <span class="text-slate-600">(Descartado)</span></div>
-                      <div>✕ Caja / E. Cuentas <span class="text-slate-600">(Delegado SIPAF)</span></div>
-                    </div>
-                  </nav>
-                  <div class="pt-4 border-t border-slate-700 mt-6">
-                    <a href="/logout" class="w-full block text-center bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-3 rounded-lg text-sm transition">
-                      🚪 Cerrar Sesión
-                    </a>
-                  </div>
-                </aside>
-
-                <!-- Contenido Principal -->
-                <main class="flex-1 p-6 overflow-x-auto">
-                  <div class="max-w-7xl mx-auto">
-                    <div class="mb-5 flex items-center justify-between border-b border-slate-200 pb-3">
-                      <h2 class="text-2xl font-bold text-slate-800">%s</h2>
-                      <span class="text-xs text-slate-500">Operador en auditoría: <strong class="text-indigo-700">%s</strong></span>
-                    </div>
-                    %s
-                    %s
-                  </div>
-                </main>
-              </div>
-
-              <footer class="bg-white border-t border-slate-200 text-center text-xs text-slate-500 py-3">
-                Universidad Tecnológica de Panamá — Centro Regional de Azuero | Laboratorio de Suelos y Ensayo de Materiales (LSEMA) | Arquitectura Reactiva io.jettra (Java 25 + JettraFlux)
-              </footer>
-            </div>
-            <script>
-              function formatCedulaInput(id) {
-                const el = document.getElementById(id);
-                if (!el) return;
-                let v = el.value.trim().toUpperCase().replace(/\\s+/g, '');
-                if (!v.includes('-') && /^[0-9]{6,}$/.test(v)) {
-                  v = v.substring(0, 1) + '-' + v.substring(1, 4) + '-' + v.substring(4);
-                }
-                el.value = v;
-              }
-            </script>
-            """.formatted(
-                sucursal,
-                serverTime,
-                userDisplay,
-                roleDisplay,
-                navLink("/dashboard", "🏠 Inicio / Dashboard", "dashboard"),
-                navLink("/produccion", "🏭 Producción (Taller)", "produccion"),
-                navLink("/clientes", "👥 Clientes (DG-LSEMA-013)", "clientes"),
-                navLink("/proyectos", "🏗️ Proyectos de Obra", "proyectos"),
-                navLink("/tecnicos", "👷 Técnicos y Logística", "tecnicos"),
-                navLink("/centro-ei/cotizaciones", "📋 Cotización (RC-LSEMA-001)", "cotizaciones"),
-                navLink("/centro-ei/ordenes", "🛠️ Orden de Trabajo (RA-018)", "ordenes"),
-                navLink("/normas", "📐 Normas ASTM y Tarifas", "normas"),
-                navLink("/centro-ei/facturas", "🧾 Facturación & Reimpresión", "facturas"),
-                navLink("/informes", "📊 Informes RA-0002 & Excel", "informes"),
-                navLink("/agrimensura", "🧭 Agrimensura", "agrimensura"),
-                esc(pageTitle),
-                userDisplay,
-                flash.toString(),
-                contentHtml
-        );
-        return RawHtml.of(html);
+        Div pageRoot = Div.of(stylesAndScripts, backdrop, topbar, layoutWrapper, footer);
+        pageRoot.modifier(new Modifier()
+                .cssClass("app-body flux-template-body")
+                .style("margin: 0; display: flex; flex-direction: column; min-height: 100vh; width: 100%;"));
+        return pageRoot;
     }
 
-    private String navLink(String href, String label, String key) {
-        boolean active = key.equalsIgnoreCase(activeMenu);
-        String cls = active
-                ? "block px-3 py-2 rounded-lg bg-indigo-600 text-white font-semibold shadow-sm"
-                : "block px-3 py-2 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition";
-        return "<a href=\"" + href + "\" class=\"" + cls + "\">" + label + "</a>";
+    private Widget buildTopBar() {
+        // Botón hamburguesa responsivo (colapsa sidebar en desktop, abre drawer en móvil)
+        Button hamburgerBtn = Button.of(
+                Div.of().modifier(new Modifier().cssClass("hamburger-bar")),
+                Div.of().modifier(new Modifier().cssClass("hamburger-bar")),
+                Div.of().modifier(new Modifier().cssClass("hamburger-bar"))
+        );
+        hamburgerBtn.modifier(new Modifier()
+                .cssClass("hamburger-btn")
+                .attribute("type", "button")
+                .attribute("onclick", "toggleSidebar()")
+                .attribute("aria-label", "Alternar menú SASEIP")
+                .attribute("title", "Colapsar / Expandir menú SASEIP"));
+
+        Div brandBadge = Div.of(Text.of("SL"));
+        brandBadge.modifier(new Modifier().cssClass("flux-brand-badge"));
+
+        Div brandTitle = Div.of(
+                Text.of("SASEIP • LSEMA").modifier(new Modifier()
+                        .style("font-weight: 800; font-size: 1.08rem; letter-spacing: -0.02em; color: #ffffff;")),
+                Badge.of("UTP Azuero • JettraFlux").modifier(new Modifier()
+                        .cssClass("hide-mobile")
+                        .style("font-size: 0.72rem; font-weight: 700; background: rgba(168, 85, 247, 0.28); border: 1px solid rgba(192, 132, 252, 0.45); color: #f3e8ff; padding: 0.15rem 0.55rem; border-radius: 9999px;"))
+        );
+        brandTitle.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"));
+
+        Row leftGroup = Row.of(hamburgerBtn, brandBadge, brandTitle);
+        leftGroup.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.75rem;"));
+
+        // Botón conmutador de tema Claro / Oscuro
+        Button themeBtn = Button.of(
+                RawHtml.of("<span id=\"themeIcon\">🌙</span> <span id=\"themeLabel\" class=\"hide-mobile\">Oscuro</span>")
+        );
+        themeBtn.id("btnThemeToggle");
+        themeBtn.modifier(new Modifier()
+                .cssClass("theme-toggle-btn")
+                .attribute("type", "button")
+                .attribute("onclick", "toggleTheme()")
+                .attribute("title", "Alternar Tema Claro / Oscuro"));
+
+        // Reloj del servidor (UTC-5 Panamá)
+        String serverTime = ZonedDateTime.now(ZoneOffset.ofHours(-5))
+                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a 'UTC-5'"));
+        Div clockBadge = Div.of(RawHtml.of("🕒 " + esc(serverTime)));
+        clockBadge.modifier(new Modifier()
+                .cssClass("hide-tablet")
+                .style("background: rgba(15, 23, 42, 0.45); border: 1px solid rgba(148, 163, 184, 0.25); color: #e2e8f0; font-size: 0.76rem; padding: 0.3rem 0.6rem; border-radius: 6px; font-family: monospace;"));
+
+        // Indicador de sesión JWT activa con saseipback
+        boolean hasJwt = session != null && session.jwtToken() != null && !session.jwtToken().isBlank();
+        Link jwtBadge = Link.of("/jwt-status", hasJwt ? "🔐 JWT Activo" : "⚠️ Sin JWT");
+        jwtBadge.modifier(new Modifier()
+                .cssClass("hide-mobile")
+                .style("text-decoration: none; background: " + (hasJwt ? "rgba(16, 185, 129, 0.22)" : "rgba(239, 68, 68, 0.25)")
+                        + "; border: 1px solid " + (hasJwt ? "rgba(52, 211, 153, 0.55)" : "rgba(248, 113, 113, 0.55)")
+                        + "; color: #ecfdf5; font-size: 0.75rem; font-weight: 700; padding: 0.3rem 0.65rem; border-radius: 9999px;"));
+
+        // Usuario autenticado y rol
+        String userLabel = session != null
+                ? "👤 " + esc(session.username()) + " (" + esc(session.primaryRole()) + ")"
+                : "👤 Anónimo";
+        Div userInfo = Div.of(Text.of(userLabel));
+        userInfo.modifier(new Modifier()
+                .cssClass("hide-mobile")
+                .style("font-size: 0.82rem; color: #f1f5f9; font-weight: 600;"));
+
+        Link logoutLink = Link.of("/logout", "Cerrar Sesión");
+        logoutLink.modifier(new Modifier()
+                .cssClass("app-btn-danger")
+                .style("text-decoration: none; font-size: 0.78rem; padding: 0.35rem 0.72rem; color: #ffffff; border-radius: 6px; font-weight: 600; display: inline-flex; align-items: center;"));
+
+        Row rightGroup = Row.of(themeBtn, clockBadge, jwtBadge, userInfo, logoutLink);
+        rightGroup.modifier(new Modifier().cssClass("top-right-group"));
+
+        Div topbar = Div.of(leftGroup, rightGroup);
+        topbar.modifier(new Modifier().cssClass("ui-layout-top flux-layout-top"));
+        return topbar;
+    }
+
+    private Widget buildLayoutWrapper() {
+        Widget sidebar = buildSidebar();
+        Widget center = buildCenter();
+        Div wrapper = Div.of(sidebar, center);
+        wrapper.modifier(new Modifier().cssClass("ui-layout-wrapper flux-layout-wrapper"));
+        return wrapper;
+    }
+
+    private Widget buildSidebar() {
+        String sucursal = session != null ? esc(session.sucursal()) : "Centro Regional de Azuero - UTP";
+        Div banner = Div.of(
+                Div.of(Text.of("⚡ SASEIP / LSEMA")).modifier(new Modifier()
+                        .style("font-weight: 800; font-size: 0.88rem; color: var(--primary);")),
+                Div.of(Text.of(sucursal)).modifier(new Modifier()
+                        .style("font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;"))
+        );
+        banner.modifier(new Modifier().cssClass("flux-sidebar-banner"));
+
+        // Grupo 1: Operación General
+        Widget hGeneral = Div.of(Text.of("🏛️ Operación LSEMA")).modifier(new Modifier().cssClass("flux-menu-heading"));
+        Div navGeneral = Div.of(
+                navLink("/dashboard", "🏠 Inicio / Dashboard", isActive("dashboard")),
+                navLink("/produccion", "🏭 Producción (Taller)", isActive("produccion")),
+                navLink("/clientes", "👥 Clientes (DG-LSEMA-013)", isActive("clientes")),
+                navLink("/proyectos", "🏗️ Proyectos de Obra", isActive("proyectos")),
+                navLink("/tecnicos", "👷 Técnicos y Logística", isActive("tecnicos"))
+        );
+        navGeneral.modifier(new Modifier().cssClass("flux-nav-group"));
+
+        // Grupo 2: Centro Experimental de Ingeniería (LSEMA)
+        Widget hCentro = Div.of(Text.of("🧪 Centro E. I. (LSEMA)")).modifier(new Modifier().cssClass("flux-menu-heading"));
+        Div navCentro = Div.of(
+                navLink("/centro-ei/cotizaciones", "📋 Cotización (RC-LSEMA-001)", isActive("cotizaciones")),
+                navLink("/centro-ei/ordenes", "🛠️ Orden de Trabajo (RA-018)", isActive("ordenes")),
+                navLink("/normas", "📐 Normas ASTM y Tarifas", isActive("normas")),
+                navLink("/centro-ei/facturas", "🧾 Facturación & Reimpresión", isActive("facturas"))
+        );
+        navCentro.modifier(new Modifier().cssClass("flux-nav-group"));
+
+        // Grupo 3: Informes & Unidades
+        Widget hReportes = Div.of(Text.of("📊 Informes & Unidades")).modifier(new Modifier().cssClass("flux-menu-heading"));
+        Div navReportes = Div.of(
+                navLink("/informes", "📈 Informes RA-0002 & Excel", isActive("informes")),
+                navLink("/agrimensura", "🧭 Agrimensura", isActive("agrimensura"))
+        );
+        navReportes.modifier(new Modifier().cssClass("flux-nav-group"));
+
+        // Grupo 4: Integración Backend JWT
+        Widget hBackend = Div.of(Text.of("🔐 Backend JWT (saseipback)")).modifier(new Modifier().cssClass("flux-menu-heading"));
+        Div navBackend = Div.of(
+                navLink("/jwt-status", "🔑 Estado Token JWT", isActive("jwt-status")),
+                externalNavLink(backendUrl + "/swagger-ui", "📖 Swagger-UI Backend")
+        );
+        navBackend.modifier(new Modifier().cssClass("flux-nav-group"));
+
+        Div sipafNote = Div.of(
+                Div.of(Text.of("✕ Acuerdo (Descartado)")),
+                Div.of(Text.of("✕ Caja / E. Cuentas (SIPAF)"))
+        );
+        sipafNote.modifier(new Modifier().cssClass("flux-sipaf-note"));
+
+        Div sidebar = Div.of(banner, hGeneral, navGeneral, hCentro, navCentro, hReportes, navReportes, hBackend, navBackend, sipafNote);
+        sidebar.id("appSidebar");
+        sidebar.modifier(new Modifier().cssClass("ui-layout-left flux-layout-left"));
+        return sidebar;
+    }
+
+    private Widget buildCenter() {
+        Badge pillBadge = Badge.of("⚡ JETTRAFLUX • SASEIP");
+        pillBadge.modifier(new Modifier().cssClass("flux-pill-badge"));
+
+        Header titleHeader = Header.of(1, pageTitle);
+        titleHeader.modifier(new Modifier().style("font-size: 1.4rem; font-weight: 800; color: var(--text-main); margin: 0;"));
+
+        Div titleRow = Div.of(pillBadge, titleHeader);
+        titleRow.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;"));
+
+        String op = session != null ? esc(session.username()) : "Anónimo";
+        Paragraph subtitle = Paragraph.of("Operador en auditoría: " + op + " • Comunicación autenticada vía JWT Token con " + esc(backendUrl));
+        subtitle.modifier(new Modifier().style("color: var(--text-muted); margin: 0.25rem 0 0 0; font-size: 0.83rem;"));
+
+        Div toolbarLeft = Div.of(titleRow, subtitle);
+
+        // Pestañas rápidas responsivas (mismo estilo FluxTemplateView)
+        Div tabs = Div.of(
+                tabLink("/dashboard", "🏠 Dashboard", isActive("dashboard")),
+                tabLink("/clientes", "👥 Clientes", isActive("clientes")),
+                tabLink("/proyectos", "🏗️ Proyectos", isActive("proyectos")),
+                tabLink("/centro-ei/cotizaciones", "📋 Cotizaciones", isActive("cotizaciones")),
+                tabLink("/centro-ei/ordenes", "🛠️ Órdenes", isActive("ordenes")),
+                tabLink("/centro-ei/facturas", "🧾 Facturas", isActive("facturas")),
+                tabLink("/informes", "📊 Informes", isActive("informes"))
+        );
+        tabs.modifier(new Modifier().cssClass("flux-tabs"));
+
+        Div toolbar = Div.of(toolbarLeft, tabs);
+        toolbar.modifier(new Modifier().cssClass("flux-center-toolbar"));
+
+        // Mensajes Flash (éxito / error)
+        Div flashBox = Div.of();
+        if (flashSuccess != null && !flashSuccess.isBlank()) {
+            flashBox = Div.of(RawHtml.of("<div class=\"alert-success\">✅ " + esc(flashSuccess) + "</div>"));
+        } else if (flashError != null && !flashError.isBlank()) {
+            flashBox = Div.of(RawHtml.of("<div class=\"alert-error\">⚠️ " + esc(flashError) + "</div>"));
+        }
+
+        Div contentSurface = Div.of(flashBox, contentWidget != null ? contentWidget : Div.of());
+        contentSurface.id("fluxContentSurface");
+        contentSurface.modifier(new Modifier().cssClass("ui-card flux-content-surface"));
+
+        Div center = Div.of(toolbar, contentSurface);
+        center.modifier(new Modifier().cssClass("ui-layout-center flux-layout-center"));
+        return center;
+    }
+
+    private Widget buildFooter() {
+        Div left = Div.of(Text.of("UTP — Centro Regional de Azuero • LSEMA • JettraFlux Pure Java 25 Reactive UI"));
+        Div right = Div.of(RawHtml.of("Backend JWT: <strong style=\"color: var(--success);\">● " + esc(backendUrl) + "</strong>"));
+        Div footer = Div.of(left, right);
+        footer.modifier(new Modifier().cssClass("ui-layout-footer flux-layout-footer"));
+        return footer;
+    }
+
+    private Link navLink(String href, String label, boolean active) {
+        Link link = Link.of(href, label);
+        link.modifier(new Modifier().cssClass(active ? "nav-link active" : "nav-link"));
+        return link;
+    }
+
+    private Link externalNavLink(String href, String label) {
+        Link link = Link.of(href, label);
+        link.target("_blank");
+        link.modifier(new Modifier().cssClass("nav-link"));
+        return link;
+    }
+
+    private Link tabLink(String href, String label, boolean active) {
+        Link link = Link.of(href, label);
+        link.modifier(new Modifier().cssClass(active ? "tab-pill active" : "tab-pill"));
+        return link;
+    }
+
+    private boolean isActive(String key) {
+        return key.equalsIgnoreCase(activeMenu);
     }
 
     public static String esc(Object o) {
@@ -178,5 +315,342 @@ public class SaseipLayoutView extends FluxView {
         } catch (Exception e) {
             return "B/. 0.00";
         }
+    }
+
+    private static String getStylesAndScripts() {
+        return """
+          <style>
+            :root, [data-theme="dark"] {
+              --bg-body: #090d16;
+              --bg-card: #131c31;
+              --bg-subtle: #1e293b;
+              --bg-top: linear-gradient(90deg, #2e1065 0%, #4c1d95 45%, #0f172a 100%);
+              --bg-sidebar: #0f172a;
+              --bg-footer: #060911;
+              --text-main: #f8fafc;
+              --text-muted: #94a3b8;
+              --text-light: #a78bfa;
+              --border-subtle: #2e3b52;
+              --primary: #8b5cf6;
+              --primary-hover: #7c3aed;
+              --primary-light: rgba(139, 92, 246, 0.18);
+              --success: #10b981;
+              --success-light: rgba(16, 185, 129, 0.16);
+              --warning: #f59e0b;
+              --warning-light: rgba(245, 158, 11, 0.16);
+              --danger: #ef4444;
+              --danger-light: rgba(239, 68, 68, 0.16);
+              --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.35);
+              --sidebar-width: 268px;
+            }
+
+            [data-theme="white"] {
+              --bg-body: #f5f3ff;
+              --bg-card: #ffffff;
+              --bg-subtle: #f8fafc;
+              --bg-top: linear-gradient(90deg, #4f46e5 0%, #7c3aed 55%, #0284c7 100%);
+              --bg-sidebar: #ffffff;
+              --bg-footer: #ede9fe;
+              --text-main: #0f172a;
+              --text-muted: #475569;
+              --text-light: #6d28d9;
+              --border-subtle: #ddd6fe;
+              --primary: #7c3aed;
+              --primary-hover: #6d28d9;
+              --primary-light: #ede9fe;
+              --success: #059669;
+              --success-light: #d1fae5;
+              --warning: #d97706;
+              --warning-light: #fef3c7;
+              --danger: #dc2626;
+              --danger-light: #fee2e2;
+              --shadow-sm: 0 2px 8px rgba(109, 40, 217, 0.08);
+            }
+
+            * { box-sizing: border-box; }
+            body, body.flux-template-body, .flux-template-body {
+              margin: 0;
+              font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+              background-color: var(--bg-body) !important;
+              color: var(--text-main) !important;
+              transition: background-color 0.2s ease, color 0.2s ease;
+            }
+            #jettra-flux-root { min-height: 100vh; display: flex; flex-direction: column; }
+
+            .flux-layout-top {
+              height: 62px;
+              background: var(--bg-top);
+              color: #ffffff;
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              padding: 0 1.25rem;
+              position: sticky;
+              top: 0;
+              z-index: 100;
+              box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+              border-bottom: 1px solid rgba(167, 139, 250, 0.25);
+            }
+            .flux-brand-badge {
+              background: linear-gradient(135deg, #a855f7, #38bdf8);
+              color: #ffffff;
+              width: 36px; height: 36px; border-radius: 10px;
+              display: flex; align-items: center; justify-content: center;
+              font-weight: 900; font-size: 0.92rem;
+              box-shadow: 0 2px 8px rgba(168, 85, 247, 0.45);
+            }
+            .top-right-group { display: flex; align-items: center; gap: 0.65rem; }
+
+            .hamburger-btn {
+              display: inline-flex !important; flex-direction: column !important; justify-content: space-around !important;
+              width: 36px !important; height: 36px !important;
+              background: rgba(255, 255, 255, 0.12) !important;
+              border: 1px solid rgba(255, 255, 255, 0.25) !important;
+              border-radius: 8px !important; cursor: pointer !important; padding: 8px !important;
+              transition: background 0.2s !important;
+            }
+            .hamburger-btn:hover { background: rgba(255, 255, 255, 0.24) !important; }
+            .hamburger-bar { width: 100%; height: 2px; background-color: #ffffff; border-radius: 2px; display: block; }
+
+            .theme-toggle-btn {
+              background: rgba(255, 255, 255, 0.14) !important; color: #ffffff !important;
+              border: 1px solid rgba(255, 255, 255, 0.28) !important;
+              padding: 0.35rem 0.75rem !important; border-radius: 9999px !important;
+              cursor: pointer !important; font-size: 0.8rem !important; font-weight: 600 !important;
+              display: inline-flex !important; align-items: center !important; gap: 0.35rem !important;
+            }
+
+            .flux-layout-wrapper { display: flex; flex: 1; position: relative; }
+            .flux-layout-left {
+              width: var(--sidebar-width);
+              background: var(--bg-sidebar);
+              border-right: 1px solid var(--border-subtle);
+              padding: 1.15rem 0.95rem;
+              flex-shrink: 0;
+              overflow-y: auto;
+              transition: margin-left 0.28s ease, transform 0.28s ease, opacity 0.25s ease;
+            }
+            .flux-sidebar-banner {
+              background: var(--primary-light);
+              border: 1px solid rgba(139, 92, 246, 0.35);
+              border-radius: 10px; padding: 0.7rem 0.85rem; margin-bottom: 1.1rem;
+            }
+            .flux-menu-heading {
+              font-size: 0.71rem; text-transform: uppercase; font-weight: 800;
+              color: var(--text-light); margin-bottom: 0.45rem; letter-spacing: 0.06em;
+            }
+            .flux-nav-group { display: flex; flex-direction: column; gap: 0.22rem; margin-bottom: 1.2rem; }
+            .flux-sipaf-note {
+              border-top: 1px solid var(--border-subtle); padding-top: 0.75rem; margin-top: 0.5rem;
+              font-size: 0.72rem; color: var(--text-muted); opacity: 0.75; display: flex; flex-direction: column; gap: 0.25rem;
+            }
+
+            .nav-link {
+              display: flex; align-items: center; gap: 0.5rem;
+              padding: 0.52rem 0.78rem; border-radius: 8px;
+              color: var(--text-muted); text-decoration: none;
+              font-size: 0.85rem; font-weight: 500; transition: all 0.15s ease;
+            }
+            .nav-link:hover { background: var(--bg-subtle); color: var(--text-main); }
+            .nav-link.active {
+              background: var(--primary-light); color: var(--primary);
+              font-weight: 700; border-left: 3px solid var(--primary);
+            }
+
+            .flux-layout-center {
+              flex: 1; padding: 1.5rem; overflow-x: hidden;
+              max-width: 1460px; margin: 0 auto; width: 100%;
+            }
+            .flux-center-toolbar {
+              display: flex; justify-content: space-between; align-items: center;
+              flex-wrap: wrap; gap: 0.9rem; margin-bottom: 1.25rem;
+              padding-bottom: 0.9rem; border-bottom: 1px solid var(--border-subtle);
+            }
+            .flux-pill-badge {
+              background: linear-gradient(135deg, #7c3aed, #2563eb);
+              color: #ffffff; padding: 0.2rem 0.6rem; border-radius: 6px;
+              font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em;
+            }
+            .flux-content-surface {
+              background: var(--bg-card); padding: 1.5rem;
+              border-radius: 14px; border: 1px solid var(--border-subtle); box-shadow: var(--shadow-sm);
+            }
+            .flux-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+            .tab-pill {
+              padding: 0.36rem 0.75rem; border-radius: 9999px; font-size: 0.78rem;
+              font-weight: 600; text-decoration: none; color: var(--text-muted);
+              background: var(--bg-card); border: 1px solid var(--border-subtle); transition: all 0.15s ease;
+            }
+            .tab-pill:hover { color: var(--text-main); border-color: var(--primary); }
+            .tab-pill.active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
+
+            .flux-layout-footer {
+              background: var(--bg-footer); border-top: 1px solid var(--border-subtle);
+              color: var(--text-muted); padding: 0.75rem 1.5rem; font-size: 0.78rem;
+              display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;
+            }
+
+            /* Componentes JettraFlux reutilizables y responsivos */
+            .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 1rem; margin-bottom: 1.35rem; }
+            .saseip-split { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr); gap: 1.25rem; align-items: start; }
+            .saseip-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+            .saseip-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+            .saseip-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+            .saseip-grid-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.65rem; }
+            .ui-card {
+              background: var(--bg-subtle); border: 1px solid var(--border-subtle);
+              border-radius: 12px; padding: 1.15rem;
+            }
+            .ui-card-link {
+              display: block; text-decoration: none; color: inherit;
+              background: var(--bg-subtle); border: 1px solid var(--border-subtle);
+              border-radius: 12px; padding: 1.15rem; transition: border-color 0.15s ease, transform 0.15s ease;
+            }
+            .ui-card-link:hover { border-color: var(--primary); transform: translateY(-2px); }
+            .section-title { margin: 0 0 0.25rem 0; font-size: 1.05rem; font-weight: 800; color: var(--text-main); }
+            .section-sub { margin: 0 0 1rem 0; font-size: 0.8rem; color: var(--text-muted); }
+            .kpi-title { font-size: 0.73rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700; letter-spacing: 0.04em; }
+            .kpi-value { font-size: 1.65rem; font-weight: 800; margin: 0.3rem 0; color: var(--primary); }
+            .kpi-sub { font-size: 0.76rem; color: var(--text-muted); }
+
+            .form-group { margin-bottom: 0.75rem; }
+            .form-label { display: block; font-size: 0.76rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.3rem; }
+            .input-row { display: flex; gap: 0.45rem; align-items: center; }
+            .app-input, .app-select, .app-textarea {
+              width: 100%; padding: 0.5rem 0.7rem; border-radius: 7px;
+              border: 1px solid var(--border-subtle); background: var(--bg-body);
+              color: var(--text-main); font-size: 0.84rem; outline: none; font-family: inherit;
+            }
+            .app-input:focus, .app-select:focus, .app-textarea:focus { border-color: var(--primary); }
+            .radio-bar {
+              display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: center;
+              background: var(--bg-body); border: 1px solid var(--border-subtle);
+              padding: 0.55rem 0.8rem; border-radius: 8px; font-size: 0.8rem; font-weight: 600;
+            }
+
+            .app-btn-primary, .app-btn-success, .app-btn-warning, .app-btn-danger, .app-btn-secondary {
+              display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+              border: none; padding: 0.52rem 0.95rem; border-radius: 7px;
+              font-weight: 700; cursor: pointer; font-size: 0.82rem; text-decoration: none; white-space: nowrap;
+            }
+            .app-btn-primary { background: var(--primary); color: #ffffff; }
+            .app-btn-primary:hover { background: var(--primary-hover); }
+            .app-btn-success { background: var(--success); color: #ffffff; }
+            .app-btn-warning { background: var(--warning); color: #111827; }
+            .app-btn-danger { background: var(--danger); color: #ffffff; }
+            .app-btn-secondary { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-subtle); }
+            .app-btn-sm { padding: 0.3rem 0.6rem; font-size: 0.74rem; border-radius: 6px; }
+            .btn-full { width: 100%; }
+
+            .table-responsive { width: 100%; overflow-x: auto; border-radius: 8px; border: 1px solid var(--border-subtle); }
+            .app-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.82rem; }
+            .app-table th {
+              background: var(--bg-body); color: var(--text-muted); font-size: 0.71rem;
+              text-transform: uppercase; padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border-subtle); white-space: nowrap;
+            }
+            .app-table td { padding: 0.65rem 0.75rem; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+            .app-table tr:hover td { background: var(--primary-light); }
+            .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+            .text-right { text-align: right; }
+            .text-center { text-align: center; }
+            .muted-xs { font-size: 0.73rem; color: var(--text-muted); }
+
+            .pill { display: inline-block; padding: 0.16rem 0.5rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 700; }
+            .pill-primary { background: var(--primary-light); color: var(--primary); }
+            .pill-success { background: var(--success-light); color: var(--success); }
+            .pill-warning { background: var(--warning-light); color: var(--warning); }
+            .pill-danger { background: var(--danger-light); color: var(--danger); }
+
+            .alert-success, .alert-error, .alert-info {
+              padding: 0.75rem 1rem; border-radius: 9px; font-size: 0.84rem; font-weight: 600; margin-bottom: 1rem;
+            }
+            .alert-success { background: var(--success-light); color: var(--success); border: 1px solid var(--success); }
+            .alert-error { background: var(--danger-light); color: var(--danger); border: 1px solid var(--danger); }
+            .alert-info { background: var(--primary-light); color: var(--text-main); border: 1px solid var(--primary); }
+
+            @media (min-width: 901px) {
+              body.sidebar-collapsed .flux-layout-left {
+                margin-left: calc(-1 * var(--sidebar-width));
+                opacity: 0; pointer-events: none;
+              }
+            }
+            @media (max-width: 1120px) {
+              .hide-tablet { display: none !important; }
+              .saseip-split { grid-template-columns: 1fr; }
+              .saseip-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+              .saseip-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            }
+            @media (max-width: 900px) {
+              .hide-mobile { display: none !important; }
+              .flux-layout-center { padding: 1rem; }
+              .flux-content-surface { padding: 1rem; }
+              .saseip-grid-2, .saseip-grid-3 { grid-template-columns: 1fr; }
+              .flux-layout-left {
+                position: fixed; top: 62px; left: 0; bottom: 0; z-index: 1001;
+                transform: translateX(-100%); box-shadow: 4px 0 18px rgba(0,0,0,0.5);
+              }
+              body.mobile-sidebar-open .flux-layout-left { transform: translateX(0); }
+              .sidebar-backdrop {
+                display: none; position: fixed; inset: 62px 0 0 0;
+                background: rgba(0,0,0,0.55); z-index: 1000;
+              }
+              body.mobile-sidebar-open .sidebar-backdrop { display: block; }
+            }
+          </style>
+          <script>
+            (function() {
+              const savedTheme = localStorage.getItem('jettra-theme') || 'dark';
+              document.documentElement.setAttribute('data-theme', savedTheme);
+              if (document.body) {
+                document.body.classList.add('flux-template-body', 'app-body');
+              }
+            })();
+
+            function updateThemeButtonUI(theme) {
+              const icon = document.getElementById('themeIcon');
+              const label = document.getElementById('themeLabel');
+              if (icon) icon.textContent = theme === 'white' ? '☀️' : '🌙';
+              if (label) label.textContent = theme === 'white' ? 'Claro' : 'Oscuro';
+            }
+
+            function toggleTheme() {
+              const current = document.documentElement.getAttribute('data-theme') || 'dark';
+              const next = current === 'dark' ? 'white' : 'dark';
+              document.documentElement.setAttribute('data-theme', next);
+              localStorage.setItem('jettra-theme', next);
+              document.cookie = "jettra_theme=" + next + "; path=/; max-age=31536000";
+              updateThemeButtonUI(next);
+            }
+
+            function toggleSidebar() {
+              if (window.innerWidth <= 900) {
+                document.body.classList.toggle('mobile-sidebar-open');
+              } else {
+                const collapsed = document.body.classList.toggle('sidebar-collapsed');
+                localStorage.setItem('jettra_sidebar_collapsed', collapsed ? 'true' : 'false');
+              }
+            }
+
+            function formatCedulaInput(id) {
+              const el = document.getElementById(id);
+              if (!el) return;
+              let v = el.value.trim().toUpperCase().replace(/\\s+/g, '');
+              if (!v.includes('-') && /^[0-9]{6,}$/.test(v)) {
+                v = v.substring(0, 1) + '-' + v.substring(1, 4) + '-' + v.substring(4);
+              }
+              el.value = v;
+            }
+
+            window.addEventListener('DOMContentLoaded', function() {
+              if (document.body) {
+                document.body.classList.add('flux-template-body', 'app-body');
+              }
+              updateThemeButtonUI(document.documentElement.getAttribute('data-theme') || 'dark');
+              if (window.innerWidth > 900 && localStorage.getItem('jettra_sidebar_collapsed') === 'true') {
+                document.body.classList.add('sidebar-collapsed');
+              }
+            });
+          </script>
+        """;
     }
 }

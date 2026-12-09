@@ -20,21 +20,24 @@
 
 ## 1. Visión General y Arquitectura JettraFlux
 
-`SASEIP` es la aplicación web frontend del sistema **SASEIP / LSEMA**, diseñada sobre **JettraServer** y **JettraFlux** (`FluxView` + `FluxRenderer`) con **Tailwind CSS**, **Flowbite**, **HTMX** y **Vanilla JS** (sin jQuery ni frameworks legacy).
+`saseip` es la aplicación web frontend del sistema **SASEIP / LSEMA**, construida **íntegramente con JettraFlux** (`FluxView`, `FluxRenderer` y el árbol de componentes `Div`, `Row`, `Column`, `Card`, `Button`, `Badge`, `Header`, `Link`, `Paragraph`, `Text`, `Modifier`), con diseño responsivo similar al de `JettraStoreExampleWeb`:
 
+- **Interfaz Responsiva con Menú Hamburguesa:** Barra lateral colapsable en escritorio (`> 900px`) y panel deslizable (*drawer*) con fondo translúcido (`#sidebarBackdrop`) en dispositivos móviles (`<= 900px`), activable mediante el botón hamburguesa (`toggleSidebar()`).
+- **Tema Oscuro / Claro Persistente:** Conmutador en la barra superior (`🌙 Oscuro` / `☀️ Claro`, `toggleTheme()`) guardado en `localStorage` con variables CSS propias (sin dependencias CDN externas en vistas autenticadas ni en documentos imprimibles).
+- **Módulos Exclusivos de SASEIP / LSEMA:** Solo expone los módulos propios del dominio SASEIP / LSEMA (con *Acuerdo* y *Caja* marcados como excluidos por delegación a SIPAF) y conserva sin cambios la pantalla institucional de acceso (`LoginFluxView`).
 - **Puerto por defecto:** `8085`
-- **Backend conectado:** `SASEIPBACK` (`http://localhost:8084`) mediante el cliente **Eclipse MicroProfile Rest Client** (`@RegisterRestClient(configKey = "saseip-backend")`).
+- **Backend conectado:** `saseipback` (`http://localhost:8084`) mediante **Eclipse MicroProfile Rest Client** (`@RegisterRestClient(configKey = "saseip-backend")`) y autenticación **Bearer JWT Token** en cada solicitud.
 - **Concurrencia Multi-Operador:** Soporta múltiples operadores simultáneos (mínimo 2+) con sesiones inmutables aisladas (`UserSession`) respaldadas por cookie `HttpOnly` (`SASEIP_SESSION`) y token JWT individual por operador.
 - **Trazabilidad en Reportes:** Ningún formulario ni reporte posee firmas en código duro; cada cotización, orden, factura, matriz anual o archivo Excel lleva la identidad del operador autenticado en sesión.
 
 ```mermaid
 flowchart LR
-    Op1["Operador 1 (lsema.recepcion)"] -->|Cookie SASEIP_SESSION #1| Web["SASEIP Frontend (JettraFlux :8085)"]
+    Op1["Operador 1 (lsema.recepcion)"] -->|Cookie SASEIP_SESSION #1| Web["saseip Frontend (JettraFlux :8085)"]
     Op2["Operador 2 (operador2)"] -->|Cookie SASEIP_SESSION #2| Web
     Web --> SM["SessionManager (ConcurrentHashMap)"]
-    Web --> Views["JettraFlux Views (Tailwind + Flowbite + HTMX)"]
+    Web --> Views["Vistas JettraFlux Puras (Hamburger + Dark/Light)"]
     Web --> Client["SaseipApiClient (@RegisterRestClient)"]
-    Client -->|Bearer JWT del Operador| Back["SASEIPBACK (:8084)"]
+    Client -->|Authorization: Bearer JWT| Back["saseipback (:8084)"]
 ```
 
 ---
@@ -46,7 +49,7 @@ flowchart LR
 - **`SASEIPBACK`** ejecutándose (por defecto en `http://localhost:8084`).
 
 ```text
-SASEIP/
+saseip/
 ├── pom.xml
 ├── Dockerfile
 ├── guide/book.md
@@ -55,20 +58,21 @@ SASEIP/
     │   ├── java/io/jettra/saseip/web/
     │   │   ├── App.java                                  # Enrutador JettraServer + JettraFlux
     │   │   ├── security/
-    │   │   │   ├── UserSession.java                      # Record inmutable de sesión
+    │   │   │   ├── UserSession.java                      # Record inmutable de sesión + JWT
     │   │   │   └── SessionManager.java                   # Sesiones concurrentes HttpOnly
     │   │   ├── client/
     │   │   │   ├── SaseipBackendRestClient.java          # Contrato @RegisterRestClient
     │   │   │   └── SaseipApiClient.java                  # Cliente HTTP/JSON + Bearer JWT
     │   │   └── flux/
-    │   │       ├── SaseipLayoutView.java                 # Plantilla institucional UTP Azuero
+    │   │       ├── SaseipLayoutView.java                 # Plantilla JettraFlux responsiva (hamburger + Dark/Light)
     │   │       ├── LoginFluxView.java                    # Pantalla de acceso Personal Autorizado
-    │   │       ├── DashboardFluxView.java                # KPIs y accesos rápidos
+    │   │       ├── DashboardFluxView.java                # KPIs JettraFlux y estado JWT en vivo
+    │   │       ├── JwtStatusFluxView.java                # Diagnóstico de Token JWT (/api/auth/me) y backend
     │   │       ├── ClientesProyectosFluxView.java        # DG-LSEMA-013 & Proyectos
     │   │       ├── TecnicosNormasFluxView.java           # Técnicos depurados & Normas ASTM
     │   │       ├── CotizacionOrdenFluxView.java          # RC-LSEMA-001 & RA-LSEMA-018
     │   │       ├── FacturasInformesFluxView.java         # Facturas, Reimpresión, RA-0002 & Excel
-    │   │       └── PrintableDocumentViews.java           # Vistas PDF DG-003, RA-018 y Factura
+    │   │       └── PrintableDocumentViews.java           # Vistas PDF autocontenidas DG-003, RA-018 y Factura
     │   └── resources/META-INF/microprofile-config.properties
     └── test/java/io/jettra/saseip/web/SaseipWebTest.java
 ```
@@ -93,12 +97,14 @@ Puede sobreescribir la URL del backend o el puerto al ejecutar el JAR mediante `
 
 ---
 
-## 4. Gestión de Sesiones Concurrentes y Comunicación con `SASEIPBACK`
+## 4. Gestión de Sesiones Concurrentes y Comunicación JWT con `saseipback`
 
-1. En `POST /login`, `SaseipApiClient.authenticate(username, password)` valida las credenciales contra `POST {backend}/api/auth/login`.
+1. En `POST /login`, `SaseipApiClient.authenticate(username, password)` valida las credenciales contra `POST {backend}/api/auth/login` en `saseipback`.
 2. Si la autenticación es exitosa, `SessionManager.createSession(...)` crea un `record UserSession` inmutable con el `jwtToken` y los `roles` del operador, y emite la cookie `SASEIP_SESSION` (`HttpOnly; SameSite=Lax`).
 3. Todas las rutas protegidas pasan por `withSession(req, res, session -> ...)` redirigiendo a `/login` si la sesión expiró o no existe.
-4. Al hacer clic en **Cerrar Sesión** (`/logout`), se invalida la sesión en memoria y se limpia la cookie.
+4. Cada llamada de lectura o escritura hacia `saseipback` (incluyendo `/api/v1/system/info`, `/api/v1/tecnicos`, `/api/v1/normas`, `/api/v1/clausulas`, clientes, proyectos, cotizaciones, órdenes, facturas e informes) inyecta automáticamente `Authorization: Bearer <jwtToken>`.
+5. La vista **`/jwt-status`** (y el endpoint JSON **`/api/jwt-status`**) verifican en vivo la conectividad del backend (`GET /api/v1/system/ping`) y la validez del token Bearer actual (`GET /api/auth/me`).
+6. Al hacer clic en **Cerrar Sesión** (`/logout`), se invalida la sesión en memoria y se limpia la cookie.
 
 ---
 
@@ -118,6 +124,8 @@ Puede sobreescribir la URL del backend o el puerto al ejecutar el JAR mediante `
 | `/informes` | **Informes RA-0002 & Excel** | Matriz anual 12 meses x 8 categorías (Ingresos `B/.` vs Cantidad) y exportación directa `.xlsx` |
 | `/produccion` | **Taller de Producción** | Órdenes filtradas para la unidad ejecutora `PRODUCCION` |
 | `/agrimensura` | **Agrimensura** | Órdenes filtradas para la unidad ejecutora `AGRIMENSURA` |
+| `/jwt-status` | **Estado Token JWT** | Verificación en tiempo real de `saseipback` (`/api/v1/system/ping`), validación de Bearer JWT (`/api/auth/me`), token enmascarado, roles y enlace a Swagger-UI |
+| `/api/jwt-status` | **Diagnóstico JWT (JSON)** | Resumen JSON con `backendUrl`, `ping`, `jwtValidation` y `activeSessions` |
 
 > **Módulos descartados:** *Acuerdo* y *Caja / Estado de Cuentas* se muestran desactivados en el menú lateral por delegación a **SIPAF**.
 
@@ -144,27 +152,27 @@ En `/informes`:
 
 ## 8. Pruebas con `JettraTest`, Ejecución Conjunta y Despliegue Docker
 
-### Compilar y probar `SASEIP`
+### Compilar y probar `saseip` y `saseipback`
 ```bash
-mvn -f SASEIP/pom.xml clean install
+mvn -f pom.xml -pl saseipback,saseip clean install
 ```
 
 ### Arranque conjunto local (Terminal 1: Backend, Terminal 2: Frontend)
 ```bash
-# Terminal 1 — SASEIPBACK (puerto 8084)
+# Terminal 1 — saseipback (puerto 8084)
 java --enable-preview --enable-native-access=ALL-UNNAMED \
-     -jar SASEIPBACK/target/SASEIPBACK-1.0.0-SNAPSHOT-uber.jar
+     -jar saseipback/target/saseipback-1.0.0-SNAPSHOT-uber.jar
 
-# Terminal 2 — SASEIP Frontend JettraFlux (puerto 8085)
+# Terminal 2 — saseip Frontend JettraFlux (puerto 8085)
 java --enable-preview --enable-native-access=ALL-UNNAMED \
      -Dsaseip.backend.url=http://localhost:8084 \
-     -jar SASEIP/target/SASEIP-1.0.0-SNAPSHOT-uber.jar
+     -jar saseip/target/saseip-1.0.0-SNAPSHOT-uber.jar
 ```
 
 Abra su navegador en **`http://localhost:8085/login`** e inicie sesión con `lsema.recepcion` / `lsema2025` (o `saseip.admin` / `pass123`).
 
 ### Despliegue en Contenedor Docker
 ```bash
-docker build -t utp-lsema/saseip-web:1.0.0 SASEIP/
+docker build -t utp-lsema/saseip-web:1.0.0 saseip/
 docker run -d -p 8085:8085 -e SASEIP_BACKEND_URL=http://host.docker.internal:8084 --name saseip-web utp-lsema/saseip-web:1.0.0
 ```

@@ -1,5 +1,6 @@
 package io.jettra.saseip.web;
 
+import io.jettra.flux.core.Widget;
 import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.client.SaseipApiClient;
 import io.jettra.saseip.web.flux.*;
@@ -20,9 +21,10 @@ import java.time.LocalDate;
 import java.util.*;
 
 /**
- * Aplicación principal del Frontend Web {@code SASEIP} basado en **JettraFlux**
- * (Tailwind CSS + Flowbite + HTMX + Vanilla JS) conectado a {@code SASEIPBACK}
- * mediante Eclipse MicroProfile Rest Client y sesiones JWT concurrentes.
+ * Aplicación principal del Frontend Web {@code SASEIP} basado íntegramente en **JettraFlux**
+ * (diseño responsivo con menú hamburguesa, tema Claro/Oscuro y cero dependencias CDN externas
+ * en vistas autenticadas) conectado a {@code SASEIPBACK} mediante Eclipse MicroProfile Rest Client
+ * y autenticación Bearer JWT Token.
  */
 public class App {
 
@@ -109,16 +111,39 @@ public class App {
         });
 
         server.get("/dashboard", (req, res) -> withSession(req, res, session -> {
-            Map<String, Object> info = apiClient.getSystemInfo();
-            String content = DashboardFluxView.renderContent(info, session, sessionManager.activeSessionCount());
+            Map<String, Object> info = apiClient.getSystemInfo(session.jwtToken());
+            Map<String, Object> jwtMe = apiClient.verifyJwtToken(session.jwtToken());
+            Widget content = DashboardFluxView.buildContent(
+                    info, jwtMe, session, apiClient.getBaseUrl(), sessionManager.activeSessionCount());
             renderPage(res, "Panel Operativo SASEIP / LSEMA", "dashboard", session, req, content);
+        }));
+
+        // ---- Estado JWT y Conectividad con SASEIPBACK ----
+        server.get("/jwt-status", (req, res) -> withSession(req, res, session -> {
+            Map<String, Object> ping = apiClient.pingBackend();
+            Map<String, Object> jwtMe = apiClient.verifyJwtToken(session.jwtToken());
+            Widget content = JwtStatusFluxView.buildContent(session, apiClient.getBaseUrl(), ping, jwtMe);
+            renderPage(res, "Estado Token JWT y Conexión Backend", "jwt-status", session, req, content);
+        }));
+
+        server.get("/api/jwt-status", (req, res) -> withSession(req, res, session -> {
+            Map<String, Object> ping = apiClient.pingBackend();
+            Map<String, Object> jwtMe = apiClient.verifyJwtToken(session.jwtToken());
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("backendUrl", apiClient.getBaseUrl());
+            payload.put("username", session.username());
+            payload.put("roles", session.roles());
+            payload.put("activeSessions", sessionManager.activeSessionCount());
+            payload.put("ping", ping);
+            payload.put("jwtValidation", jwtMe);
+            res.json(payload);
         }));
 
         // ---- Producción & Agrimensura (Vistas de Unidad Ejecutora) ----
         server.get("/produccion", (req, res) -> withSession(req, res, session -> {
             List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "PRODUCCION");
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
-            List<Map<String, Object>> tecs = apiClient.listTecnicos();
+            List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
             String content = CotizacionOrdenFluxView.renderOrdenes(cots, tecs, ordenes, "", session);
             renderPage(res, "Taller de Producción y Maestranza", "produccion", session, req, content);
         }));
@@ -126,7 +151,7 @@ public class App {
         server.get("/agrimensura", (req, res) -> withSession(req, res, session -> {
             List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "AGRIMENSURA");
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
-            List<Map<String, Object>> tecs = apiClient.listTecnicos();
+            List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
             String content = CotizacionOrdenFluxView.renderOrdenes(cots, tecs, ordenes, "", session);
             renderPage(res, "Servicios de Agrimensura y Topografía", "agrimensura", session, req, content);
         }));
@@ -197,7 +222,7 @@ public class App {
 
         // ---- Técnicos & Normas ----
         server.get("/tecnicos", (req, res) -> withSession(req, res, session -> {
-            List<Map<String, Object>> tecnicos = apiClient.listTecnicos();
+            List<Map<String, Object>> tecnicos = apiClient.listTecnicos(session.jwtToken());
             renderPage(res, "Personal Técnico y Logística", "tecnicos", session, req,
                     TecnicosNormasFluxView.renderTecnicos(tecnicos));
         }));
@@ -218,8 +243,8 @@ public class App {
         }));
 
         server.get("/normas", (req, res) -> withSession(req, res, session -> {
-            List<Map<String, Object>> normas = apiClient.listNormas(null);
-            List<Map<String, Object>> clausulas = apiClient.listClausulas();
+            List<Map<String, Object>> normas = apiClient.listNormas(session.jwtToken(), null);
+            List<Map<String, Object>> clausulas = apiClient.listClausulas(session.jwtToken());
             renderPage(res, "Normas ASTM / AASHTO y Tarifas", "normas", session, req,
                     TecnicosNormasFluxView.renderNormas(normas, clausulas, session));
         }));
@@ -241,7 +266,7 @@ public class App {
         server.get("/centro-ei/cotizaciones", (req, res) -> withSession(req, res, session -> {
             List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), null);
             List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), null);
-            List<Map<String, Object>> normas = apiClient.listNormas(null);
+            List<Map<String, Object>> normas = apiClient.listNormas(session.jwtToken(), null);
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
             renderPage(res, "Cotizaciones Dinámicas — RC-LSEMA-001", "cotizaciones", session, req,
                     CotizacionOrdenFluxView.renderCotizaciones(clientes, proyectos, normas, cots));
@@ -280,7 +305,7 @@ public class App {
         server.get("/centro-ei/ordenes", (req, res) -> withSession(req, res, session -> {
             String fromCot = req.getQueryParam("fromCotizacion");
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
-            List<Map<String, Object>> tecs = apiClient.listTecnicos();
+            List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
             List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null);
             renderPage(res, "Órdenes de Trabajo — RA-LSEMA-018", "ordenes", session, req,
                     CotizacionOrdenFluxView.renderOrdenes(cots, tecs, ordenes, fromCot, session));
@@ -418,10 +443,20 @@ public class App {
     }
 
     private void renderPage(HttpResponse res, String title, String activeMenu,
+                            UserSession session, HttpRequest req, Widget contentWidget) {
+        String ok = req.getQueryParam("ok");
+        String err = req.getQueryParam("err");
+        SaseipLayoutView layout = new SaseipLayoutView(
+                title, activeMenu, session, apiClient.getBaseUrl(), ok, err, contentWidget);
+        res.html(fluxRenderer.render(layout, "SASEIP — " + title));
+    }
+
+    private void renderPage(HttpResponse res, String title, String activeMenu,
                             UserSession session, HttpRequest req, String contentHtml) {
         String ok = req.getQueryParam("ok");
         String err = req.getQueryParam("err");
-        SaseipLayoutView layout = new SaseipLayoutView(title, activeMenu, session, ok, err, contentHtml);
+        SaseipLayoutView layout = new SaseipLayoutView(
+                title, activeMenu, session, apiClient.getBaseUrl(), ok, err, contentHtml);
         res.html(fluxRenderer.render(layout, "SASEIP — " + title));
     }
 
@@ -483,6 +518,7 @@ public class App {
         System.out.println(" -> Órdenes (RA-LSEMA-018)      : http://localhost:" + port + "/centro-ei/ordenes");
         System.out.println(" -> Facturas & Reimpresión      : http://localhost:" + port + "/centro-ei/facturas");
         System.out.println(" -> Informes & Excel (.xlsx)    : http://localhost:" + port + "/informes");
+        System.out.println(" -> Estado Token JWT            : http://localhost:" + port + "/jwt-status");
         System.out.println(" -> Backend SASEIPBACK          : " + apiClient.getBaseUrl());
         System.out.println("==================================================================================");
     }

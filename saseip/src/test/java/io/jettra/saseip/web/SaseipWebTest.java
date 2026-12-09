@@ -46,6 +46,8 @@ public class SaseipWebTest {
                 java.util.Set.of("USER", "SECRETARIA_RECEPCION"));
         mockBackend.getSecurityService().registerUser("operador2", "op2025", "op2@utp.ac.pa", "926-0563",
                 java.util.Set.of("USER", "SECRETARIA_RECEPCION"));
+        mockBackend.get("/api/v1/system/ping", (req, res) -> res.json(Map.of(
+                "status", "UP", "database", "saseip_lsema_db", "serverTimeUtc5", "2026-12-09 14:45:00 UTC-5")));
         mockBackend.get("/api/v1/system/info", (req, res) -> res.json(Map.of(
                 "clientesCount", 2, "proyectosCount", 2, "tecnicosCount", 4,
                 "normasCount", 10, "cotizacionesCount", 1, "ordenesCount", 1, "facturasCount", 1)));
@@ -119,11 +121,29 @@ public class SaseipWebTest {
         String cookieOp2 = loginAndGetCookie("operador2", "op2025");
         assertTrue(webApp.getSessionManager().activeSessionCount() >= 2, "Debe soportar 2+ operadores simultáneos");
 
-        // Dashboard con operador 1
+        // Dashboard con operador 1 — diseño responsivo JettraFlux puro con menú hamburguesa y JWT activo
         HttpResponse<String> dash1 = getWithCookie("/dashboard", cookieOp1);
         assertEquals(200, dash1.statusCode());
-        assertTrue(dash1.body().contains("lsema.recepcion"));
-        assertTrue(dash1.body().contains("Delegado SIPAF"));
+        assertTrue(dash1.body().contains("lsema.recepcion"), "Dashboard debe mostrar el operador autenticado");
+        assertTrue(dash1.body().contains("SIPAF"), "Dashboard debe indicar módulos excluidos/delegados a SIPAF");
+        assertTrue(dash1.body().contains("toggleSidebar()"), "Debe incluir el botón hamburguesa responsivo");
+        assertTrue(dash1.body().contains("sidebarBackdrop"), "Debe incluir el drawer móvil con backdrop");
+        assertTrue(dash1.body().contains("btnThemeToggle"), "Debe incluir el selector de tema Claro/Oscuro");
+        assertTrue(dash1.body().contains("flux-layout-left"), "Debe usar la plantilla JettraFlux responsiva");
+        assertTrue(dash1.body().contains("JWT Activo"), "Debe mostrar el indicador de sesión JWT activa");
+        assertFalse(dash1.body().contains("cdn.tailwindcss.com"), "Las vistas autenticadas deben usar JettraFlux puro sin CDN externo");
+
+        // Verificación en vivo de comunicación JWT Token con saseipback (/jwt-status y /api/jwt-status)
+        HttpResponse<String> jwtPage = getWithCookie("/jwt-status", cookieOp1);
+        assertEquals(200, jwtPage.statusCode());
+        assertTrue(jwtPage.body().contains("EN LÍNEA"), "Debe verificar el estado del backend saseipback");
+        assertTrue(jwtPage.body().contains("JWT VÁLIDO"), "Debe validar el token JWT contra /api/auth/me");
+        assertTrue(jwtPage.body().contains("lsema.recepcion"), "Vista /jwt-status debe mostrar usuario autenticado");
+
+        HttpResponse<String> jwtApi = getWithCookie("/api/jwt-status", cookieOp2);
+        assertEquals(200, jwtApi.statusCode());
+        assertTrue(jwtApi.body().contains("saseip_lsema_db"), "API /api/jwt-status debe retornar metadata de BD");
+        assertTrue(jwtApi.body().contains("operador2"), "API /api/jwt-status debe reflejar operador2");
 
         // Clientes DG-LSEMA-013, Cotizaciones dinámicas y Matriz RA-LSEMA-0002 con operador 2
         HttpResponse<String> cliPage = getWithCookie("/clientes", cookieOp1);

@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Vistas JettraFlux para Técnicos (simplificado sin campos legados) y Normas ASTM / Tarifas.
+ * Vistas JettraFlux puras y responsivas para Técnicos (simplificado) y Normas ASTM / Tarifas.
  */
 public final class TecnicosNormasFluxView {
 
@@ -30,16 +30,16 @@ public final class TecnicosNormasFluxView {
             boolean cond = Boolean.TRUE.equals(t.get("esConductor"));
             boolean ayu = Boolean.TRUE.equals(t.get("esAyudante"));
             StringBuilder badges = new StringBuilder();
-            if (cond) badges.append("<span class=\"px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[11px] font-bold mr-1\">🚗 Conductor</span>");
-            if (ayu) badges.append("<span class=\"px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-bold\">🧰 Ayudante</span>");
-            if (!cond && !ayu) badges.append("<span class=\"text-slate-400 text-[11px]\">Especialista Lab.</span>");
+            if (cond) badges.append("<span class=\"pill pill-primary\" style=\"margin-right:4px;\">🚗 Conductor</span>");
+            if (ayu) badges.append("<span class=\"pill pill-success\">🧰 Ayudante</span>");
+            if (!cond && !ayu) badges.append("<span class=\"muted-xs\">Especialista Lab.</span>");
 
             rows.append("""
-                <tr class="border-b hover:bg-slate-50 text-xs">
-                  <td class="px-3 py-2 font-mono font-bold text-indigo-700">%s</td>
-                  <td class="px-3 py-2 font-semibold text-slate-800">%s</td>
-                  <td class="px-3 py-2">%s</td>
-                  <td class="px-3 py-2">%s</td>
+                <tr>
+                  <td class="mono"><strong>%s</strong></td>
+                  <td><strong>%s</strong></td>
+                  <td>%s</td>
+                  <td>%s</td>
                 </tr>
                 """.formatted(
                     SaseipLayoutView.esc(t.get("cedula")),
@@ -49,46 +49,50 @@ public final class TecnicosNormasFluxView {
         }
 
         return """
-            <div class="grid lg:grid-cols-12 gap-6">
-              <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                <h3 class="font-bold text-slate-800 text-base mb-1">Registro Simplificado de Técnicos</h3>
-                <p class="text-xs text-slate-500 mb-4">Depurado según requerimiento LSEMA (eliminados Salario, Rata x Hora, Supervisar y Resumen).</p>
-                <form method="POST" action="/tecnicos" class="space-y-3 text-sm">
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Cédula *</label>
-                    <div class="flex gap-1">
-                      <input id="tec-ced" name="cedula" required placeholder="77012345" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
-                      <button type="button" onclick="formatCedulaInput('tec-ced')" class="bg-slate-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold">Formatear</button>
+            <div class="saseip-split">
+              <div class="ui-card">
+                <h3 class="section-title">Registro Simplificado de Técnicos</h3>
+                <p class="section-sub">Depurado según requerimiento LSEMA (eliminados Salario, Rata x Hora, Supervisar y Resumen).</p>
+                <form method="POST" action="/tecnicos">
+                  <div class="form-group">
+                    <label class="form-label">Cédula *</label>
+                    <div class="input-row">
+                      <input id="tec-ced" name="cedula" required placeholder="77012345" class="app-input" />
+                      <button type="button" onclick="formatCedulaInput('tec-ced')" class="app-btn-secondary app-btn-sm">Formatear</button>
                     </div>
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Nombre Completo *</label>
-                    <input name="nombreCompleto" required placeholder="Nombre y Apellido consolidado" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                  <div class="form-group">
+                    <label class="form-label">Nombre Completo *</label>
+                    <input name="nombreCompleto" required placeholder="Nombre y Apellido consolidado" class="app-input" />
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Cargo Operativo *</label>
-                    <input name="cargo" required placeholder="Ej. Analista de Suelos / Técnico Senior" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                  <div class="form-group">
+                    <label class="form-label">Cargo Operativo *</label>
+                    <input name="cargo" required placeholder="Ej. Analista de Suelos / Técnico Senior" class="app-input" />
                   </div>
-                  <div class="flex gap-4 bg-slate-50 p-2.5 rounded-lg border text-xs font-semibold">
-                    <label class="flex items-center gap-1.5"><input type="checkbox" name="esConductor" value="true" /> Rol Conductor</label>
-                    <label class="flex items-center gap-1.5"><input type="checkbox" name="esAyudante" value="true" /> Rol Ayudante</label>
+                  <div class="form-group">
+                    <div class="radio-bar">
+                      <label><input type="checkbox" name="esConductor" value="true" /> Rol Conductor</label>
+                      <label><input type="checkbox" name="esAyudante" value="true" /> Rol Ayudante</label>
+                    </div>
                   </div>
-                  <button type="submit" class="w-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold py-2 rounded-lg text-sm">💾 Guardar Técnico</button>
+                  <button type="submit" class="app-btn-primary btn-full">💾 Guardar Técnico</button>
                 </form>
               </div>
-              <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                <h3 class="font-bold text-slate-800 text-base mb-4">Personal Técnico y Logística Activo (@RestRepository)</h3>
-                <table class="w-full text-left border-collapse">
-                  <thead class="bg-slate-100 text-[11px] uppercase text-slate-600">
-                    <tr>
-                      <th class="px-3 py-2">Cédula</th>
-                      <th class="px-3 py-2">Nombre Completo</th>
-                      <th class="px-3 py-2">Cargo Operativo</th>
-                      <th class="px-3 py-2">Rol Logístico</th>
-                    </tr>
-                  </thead>
-                  <tbody>%s</tbody>
-                </table>
+              <div class="ui-card">
+                <h3 class="section-title" style="margin-bottom:0.85rem;">Personal Técnico y Logística Activo (@RestRepository)</h3>
+                <div class="table-responsive">
+                  <table class="app-table">
+                    <thead>
+                      <tr>
+                        <th>Cédula</th>
+                        <th>Nombre Completo</th>
+                        <th>Cargo Operativo</th>
+                        <th>Rol Logístico</th>
+                      </tr>
+                    </thead>
+                    <tbody>%s</tbody>
+                  </table>
+                </div>
               </div>
             </div>
             """.formatted(rows.toString());
@@ -105,11 +109,11 @@ public final class TecnicosNormasFluxView {
         StringBuilder rows = new StringBuilder();
         for (Map<String, Object> n : normas) {
             rows.append("""
-                <tr class="border-b hover:bg-slate-50 text-xs">
-                  <td class="px-3 py-2 font-mono font-bold text-indigo-700">%s</td>
-                  <td class="px-3 py-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold">%s</span></td>
-                  <td class="px-3 py-2 text-slate-800">%s</td>
-                  <td class="px-3 py-2 font-mono font-bold text-emerald-700 text-right">%s</td>
+                <tr>
+                  <td class="mono"><strong>%s</strong></td>
+                  <td><span class="pill pill-primary">%s</span></td>
+                  <td>%s</td>
+                  <td class="mono text-right" style="color:var(--success); font-weight:800;">%s</td>
                 </tr>
                 """.formatted(
                     SaseipLayoutView.esc(n.get("codigoNorma")),
@@ -121,64 +125,66 @@ public final class TecnicosNormasFluxView {
         StringBuilder clRows = new StringBuilder();
         for (Map<String, Object> cl : clausulas) {
             boolean gen = Boolean.TRUE.equals(cl.get("esGeneral"));
-            clRows.append("<li class=\"text-xs py-1.5 border-b border-slate-100\"><strong class=\"text-indigo-700\">#")
-                    .append(SaseipLayoutView.esc(cl.get("orden"))).append("</strong> ")
-                    .append(gen ? "<span class=\"px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded text-[10px] font-bold mr-1\">General</span>"
-                            : "<span class=\"px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] font-bold mr-1\">Específica: " + SaseipLayoutView.esc(cl.get("categoriaAsociada")) + "</span>")
+            clRows.append("<li style=\"font-size:0.78rem; padding:0.4rem 0; border-bottom:1px solid var(--border-subtle);\">")
+                    .append("<strong style=\"color:var(--primary);\">#").append(SaseipLayoutView.esc(cl.get("orden"))).append("</strong> ")
+                    .append(gen ? "<span class=\"pill pill-success\" style=\"margin-right:4px;\">General</span>"
+                            : "<span class=\"pill pill-warning\" style=\"margin-right:4px;\">Específica: " + SaseipLayoutView.esc(cl.get("categoriaAsociada")) + "</span>")
                     .append(SaseipLayoutView.esc(cl.get("texto"))).append("</li>");
         }
 
         String formHtml = session.isAdminOrLabChef()
                 ? """
-                  <form method="POST" action="/normas" class="space-y-3 text-sm">
-                    <div>
-                      <label class="block text-xs font-semibold mb-1">Categoría de Ensayo (8 Normadas)</label>
-                      <select name="categoria" class="w-full border rounded-lg px-2.5 py-1.5 text-sm">%s</select>
+                  <form method="POST" action="/normas">
+                    <div class="form-group">
+                      <label class="form-label">Categoría de Ensayo (8 Normadas)</label>
+                      <select name="categoria" class="app-select">%s</select>
                     </div>
-                    <div class="grid grid-cols-2 gap-2">
-                      <div>
-                        <label class="block text-xs font-semibold mb-1">Código Norma ASTM/AASHTO *</label>
-                        <input name="codigoNorma" required placeholder="ASTM D1586" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                    <div class="saseip-grid-2">
+                      <div class="form-group">
+                        <label class="form-label">Código Norma ASTM/AASHTO *</label>
+                        <input name="codigoNorma" required placeholder="ASTM D1586" class="app-input" />
                       </div>
-                      <div>
-                        <label class="block text-xs font-semibold mb-1">Precio Unitario (B/.) *</label>
-                        <input type="number" step="0.01" min="0" name="precioUnitario" required value="50.00" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                      <div class="form-group">
+                        <label class="form-label">Precio Unitario (B/.) *</label>
+                        <input type="number" step="0.01" min="0" name="precioUnitario" required value="50.00" class="app-input" />
                       </div>
                     </div>
-                    <div>
-                      <label class="block text-xs font-semibold mb-1">Descripción del Ensayo *</label>
-                      <input name="descripcion" required class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                    <div class="form-group">
+                      <label class="form-label">Descripción del Ensayo *</label>
+                      <input name="descripcion" required class="app-input" />
                     </div>
-                    <button type="submit" class="w-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold py-2 rounded-lg text-sm">💾 Guardar Norma / Tarifa</button>
+                    <button type="submit" class="app-btn-primary btn-full">💾 Guardar Norma / Tarifa</button>
                   </form>
                   """.formatted(catOpts.toString())
-                : "<div class=\"p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900\">🔒 El mantenimiento de Normas y Tarifas está restringido a <strong>ADMINISTRADOR</strong> o <strong>JEFE_LABORATORIO</strong>.</div>";
+                : "<div class=\"alert-info\">🔒 El mantenimiento de Normas y Tarifas está restringido a <strong>ADMINISTRADOR</strong> o <strong>JEFE_LABORATORIO</strong>.</div>";
 
         return """
-            <div class="grid lg:grid-cols-12 gap-6">
-              <div class="lg:col-span-5 space-y-5">
-                <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                  <h3 class="font-bold text-slate-800 text-base mb-3">Mantenimiento de Normas y Tarifas</h3>
+            <div class="saseip-split">
+              <div style="display:flex; flex-direction:column; gap:1rem;">
+                <div class="ui-card">
+                  <h3 class="section-title" style="margin-bottom:0.75rem;">Mantenimiento de Normas y Tarifas</h3>
                   %s
                 </div>
-                <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                  <h3 class="font-bold text-slate-800 text-sm mb-2">Cláusulas DG-LSEMA-003 Precargadas</h3>
-                  <ul class="max-h-72 overflow-y-auto">%s</ul>
+                <div class="ui-card">
+                  <h3 class="section-title" style="font-size:0.92rem; margin-bottom:0.5rem;">Cláusulas DG-LSEMA-003 Precargadas</h3>
+                  <ul style="list-style:none; margin:0; padding:0; max-height:290px; overflow-y:auto;">%s</ul>
                 </div>
               </div>
-              <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                <h3 class="font-bold text-slate-800 text-base mb-4">Catálogo Vigente de Normas ASTM / AASHTO</h3>
-                <table class="w-full text-left border-collapse">
-                  <thead class="bg-slate-100 text-[11px] uppercase text-slate-600">
-                    <tr>
-                      <th class="px-3 py-2">Norma</th>
-                      <th class="px-3 py-2">Categoría</th>
-                      <th class="px-3 py-2">Descripción del Ensayo</th>
-                      <th class="px-3 py-2 text-right">Tarifa (B/.)</th>
-                    </tr>
-                  </thead>
-                  <tbody>%s</tbody>
-                </table>
+              <div class="ui-card">
+                <h3 class="section-title" style="margin-bottom:0.85rem;">Catálogo Vigente de Normas ASTM / AASHTO</h3>
+                <div class="table-responsive">
+                  <table class="app-table">
+                    <thead>
+                      <tr>
+                        <th>Norma</th>
+                        <th>Categoría</th>
+                        <th>Descripción del Ensayo</th>
+                        <th class="text-right">Tarifa (B/.)</th>
+                      </tr>
+                    </thead>
+                    <tbody>%s</tbody>
+                  </table>
+                </div>
               </div>
             </div>
             """.formatted(formHtml, clRows.toString(), rows.toString());

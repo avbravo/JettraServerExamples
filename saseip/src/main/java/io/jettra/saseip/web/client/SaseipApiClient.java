@@ -80,7 +80,22 @@ public class SaseipApiClient implements SaseipBackendRestClient {
 
     @Override
     public Map<String, Object> getSystemInfo() {
-        return getMap("/api/v1/system/info", null);
+        return getSystemInfo(null);
+    }
+
+    public Map<String, Object> getSystemInfo(String auth) {
+        return getMap("/api/v1/system/info", auth);
+    }
+
+    public Map<String, Object> pingBackend() {
+        return getMap("/api/v1/system/ping", null);
+    }
+
+    /**
+     * Valida el token Bearer JWT activo contra {@code GET /api/auth/me} en {@code saseipback}.
+     */
+    public Map<String, Object> verifyJwtToken(String auth) {
+        return getMap("/api/auth/me", auth);
     }
 
     @Override
@@ -117,7 +132,11 @@ public class SaseipApiClient implements SaseipBackendRestClient {
 
     @Override
     public List<Map<String, Object>> listTecnicos() {
-        return getList("/api/v1/tecnicos", null);
+        return listTecnicos(null);
+    }
+
+    public List<Map<String, Object>> listTecnicos(String auth) {
+        return getList("/api/v1/tecnicos", auth);
     }
 
     @Override
@@ -127,8 +146,12 @@ public class SaseipApiClient implements SaseipBackendRestClient {
 
     @Override
     public List<Map<String, Object>> listNormas(String categoria) {
+        return listNormas(null, categoria);
+    }
+
+    public List<Map<String, Object>> listNormas(String auth, String categoria) {
         String path = (categoria != null && !categoria.isBlank()) ? "/api/v1/normas?categoria=" + enc(categoria) : "/api/v1/normas";
-        return getList(path, null);
+        return getList(path, auth);
     }
 
     @Override
@@ -137,7 +160,11 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     }
 
     public List<Map<String, Object>> listClausulas() {
-        return getList("/api/v1/clausulas", null);
+        return listClausulas(null);
+    }
+
+    public List<Map<String, Object>> listClausulas(String auth) {
+        return getList("/api/v1/clausulas", auth);
     }
 
     @Override

@@ -7,9 +7,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Vistas JettraFlux para el núcleo del Centro Experimental de Ingeniería (LSEMA):
- * Cotizaciones Dinámicas (RC-LSEMA-001 / DG-LSEMA-003 sin límite de 10 renglones)
- * y Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018) con ajustes auditables y anulaciones.
+ * Vistas JettraFlux puras y responsivas para Cotizaciones Dinámicas (RC-LSEMA-001)
+ * y Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018).
  */
 public final class CotizacionOrdenFluxView {
 
@@ -39,17 +38,19 @@ public final class CotizacionOrdenFluxView {
             int itemCount = cot.get("items") instanceof List<?> l ? l.size() : 0;
 
             cotRows.append("""
-                <tr class="border-b hover:bg-slate-50 text-xs">
-                  <td class="px-3 py-2 font-mono font-bold text-indigo-700">%s</td>
-                  <td class="px-3 py-2">%s</td>
-                  <td class="px-3 py-2 font-semibold">%s<div class="text-[11px] text-slate-400">%s</div></td>
-                  <td class="px-3 py-2 text-center">%d ítems</td>
-                  <td class="px-3 py-2 font-mono font-bold text-emerald-700 text-right">%s</td>
-                  <td class="px-3 py-2"><span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-bold">%s</span></td>
-                  <td class="px-3 py-2 text-[11px] text-slate-500">%s</td>
-                  <td class="px-3 py-2 flex gap-1">
-                    <a href="/centro-ei/cotizaciones/%s/preview" target="_blank" class="bg-slate-800 hover:bg-slate-900 text-white px-2 py-1 rounded text-[11px] font-semibold">🖨️ PDF DG-003</a>
-                    <a href="/centro-ei/ordenes?fromCotizacion=%s" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded text-[11px] font-semibold">➡️ Orden</a>
+                <tr>
+                  <td class="mono"><strong>%s</strong></td>
+                  <td>%s</td>
+                  <td><strong>%s</strong><div class="muted-xs">%s</div></td>
+                  <td class="text-center">%d ítems</td>
+                  <td class="mono text-right" style="color:var(--success); font-weight:800;">%s</td>
+                  <td><span class="pill pill-primary">%s</span></td>
+                  <td class="muted-xs">%s</td>
+                  <td>
+                    <div class="input-row">
+                      <a href="/centro-ei/cotizaciones/%s/preview" target="_blank" class="app-btn-secondary app-btn-sm">🖨️ PDF DG-003</a>
+                      <a href="/centro-ei/ordenes?fromCotizacion=%s" class="app-btn-success app-btn-sm">➡️ Orden</a>
+                    </div>
                   </td>
                 </tr>
                 """.formatted(
@@ -68,20 +69,20 @@ public final class CotizacionOrdenFluxView {
         String proyectosJson = JSON.toJson(proyectos);
 
         return """
-            <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm mb-6">
-              <div class="flex flex-wrap justify-between items-center mb-3">
+            <div class="ui-card" style="margin-bottom:1.25rem;">
+              <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.85rem;">
                 <div>
-                  <h3 class="font-bold text-slate-800 text-base">Nueva Cotización — RC-LSEMA-001 / DG-LSEMA-003</h3>
-                  <p class="text-xs text-slate-500">Grilla dinámica sin límite de 10 renglones, recálculo reactivo en Balboas (B/.) y anexado automático de cláusulas obligatorias (1-6, 9-10) y específicas (7/8).</p>
+                  <h3 class="section-title">Nueva Cotización — RC-LSEMA-001 / DG-LSEMA-003</h3>
+                  <p class="section-sub" style="margin-bottom:0;">Grilla dinámica sin límite de 10 renglones, recálculo reactivo en Balboas (B/.) y cláusulas obligatorias (1-6, 9-10) + específicas (7/8).</p>
                 </div>
-                <span class="px-3 py-1 bg-indigo-50 text-indigo-800 rounded-full text-xs font-bold">Lab. de Suelo y Ensayo de Materiales</span>
+                <span class="pill pill-primary">Lab. de Suelo y Ensayo de Materiales</span>
               </div>
 
-              <form id="cot-form" method="POST" action="/centro-ei/cotizaciones" class="space-y-4 text-sm">
-                <div class="grid md:grid-cols-3 gap-3">
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Categoría Principal de Ensayo *</label>
-                    <select id="cot-cat" name="categoriaEnsayo" onchange="filterNormasSelects()" class="w-full border rounded-lg px-2.5 py-1.5 text-sm">
+              <form id="cot-form" method="POST" action="/centro-ei/cotizaciones">
+                <div class="saseip-grid-3">
+                  <div class="form-group">
+                    <label class="form-label">Categoría Principal de Ensayo *</label>
+                    <select id="cot-cat" name="categoriaEnsayo" class="app-select">
                       <option value="CAPACIDAD_SOPORTE_SUELO">Capacidad de Soporte de Suelo (SPT)</option>
                       <option value="COMPRESION_BLOQUES_CILINDROS_VIGUETAS">Compresión a bloques, cilindros y viguetas</option>
                       <option value="SUELO_SUBRASANTES_SUB_BASE_BASE">Suelo, subrasantes, sub_base y base</option>
@@ -92,80 +93,81 @@ public final class CotizacionOrdenFluxView {
                       <option value="OTROS">Otros</option>
                     </select>
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Cliente *</label>
-                    <select id="cot-cliente" name="clienteId" required onchange="filterProyectosByCliente()" class="w-full border rounded-lg px-2.5 py-1.5 text-sm">%s</select>
+                  <div class="form-group">
+                    <label class="form-label">Cliente *</label>
+                    <select id="cot-cliente" name="clienteId" required onchange="filterProyectosByCliente()" class="app-select">%s</select>
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Proyecto (filtrado por cliente) *</label>
-                    <select id="cot-proyecto" name="proyectoId" required class="w-full border rounded-lg px-2.5 py-1.5 text-sm">
+                  <div class="form-group">
+                    <label class="form-label">Proyecto (filtrado por cliente) *</label>
+                    <select id="cot-proyecto" name="proyectoId" required class="app-select">
                       <option value="">Seleccione un cliente primero...</option>
                     </select>
                   </div>
                 </div>
 
-                <div class="grid md:grid-cols-3 gap-3">
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Lugar de la Obra / Ensayo</label>
-                    <input name="lugarEnsayo" value="Prov. Los Santos, Las Tablas" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                <div class="saseip-grid-3">
+                  <div class="form-group">
+                    <label class="form-label">Lugar de la Obra / Ensayo</label>
+                    <input name="lugarEnsayo" value="Prov. Los Santos, Las Tablas" class="app-input" />
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Entrega del Informe (días hábiles)</label>
-                    <input type="number" name="diasHabilesEntrega" value="15" min="1" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                  <div class="form-group">
+                    <label class="form-label">Entrega del Informe (días hábiles)</label>
+                    <input type="number" name="diasHabilesEntrega" value="15" min="1" class="app-input" />
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Observaciones Técnicas</label>
-                    <input name="observacion" placeholder="Condiciones particulares del ensayo..." class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                  <div class="form-group">
+                    <label class="form-label">Observaciones Técnicas</label>
+                    <input name="observacion" placeholder="Condiciones particulares del ensayo..." class="app-input" />
                   </div>
                 </div>
 
-                <!-- Grilla Dinámica N Renglones -->
-                <div class="border border-slate-200 rounded-lg overflow-hidden">
-                  <div class="bg-slate-100 px-3 py-2 flex justify-between items-center">
-                    <span class="text-xs font-bold text-slate-700">Detalle Dinámico de Ensayos (N renglones ilimitados)</span>
-                    <button type="button" onclick="addCotizacionRow()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 rounded text-xs font-bold">+ Añadir nueva línea de ensayo</button>
+                <div style="border:1px solid var(--border-subtle); border-radius:10px; overflow:hidden; margin:0.75rem 0;">
+                  <div style="background:var(--bg-body); padding:0.6rem 0.85rem; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem;">
+                    <strong style="font-size:0.8rem;">Detalle Dinámico de Ensayos (N renglones ilimitados)</strong>
+                    <button type="button" onclick="addCotizacionRow()" class="app-btn-success app-btn-sm">+ Añadir nueva línea de ensayo</button>
                   </div>
-                  <table class="w-full text-left border-collapse">
-                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-600 border-b">
-                      <tr>
-                        <th class="px-2 py-2 w-56">Norma ASTM / Tarifa</th>
-                        <th class="px-2 py-2 w-24">Cantidad</th>
-                        <th class="px-2 py-2">Descripción del Ensayo</th>
-                        <th class="px-2 py-2 w-28">Precio Unit. (B/.)</th>
-                        <th class="px-2 py-2 w-28 text-right">Subtotal (B/.)</th>
-                        <th class="px-2 py-2 w-12"></th>
-                      </tr>
-                    </thead>
-                    <tbody id="cot-items-body"></tbody>
-                  </table>
-                  <div class="bg-slate-50 px-4 py-2.5 flex justify-end items-center gap-4 border-t">
-                    <span class="text-xs font-bold text-slate-600">COSTO TOTAL CONSOLIDADO:</span>
-                    <span id="cot-total-display" class="text-xl font-extrabold text-emerald-700 font-mono">B/. 0.00</span>
+                  <div class="table-responsive" style="border:none; border-radius:0;">
+                    <table class="app-table">
+                      <thead>
+                        <tr>
+                          <th style="min-width:200px;">Norma ASTM / Tarifa</th>
+                          <th style="width:90px;">Cantidad</th>
+                          <th style="min-width:220px;">Descripción del Ensayo</th>
+                          <th style="width:120px;">Precio Unit. (B/.)</th>
+                          <th class="text-right" style="width:110px;">Subtotal (B/.)</th>
+                          <th style="width:45px;"></th>
+                        </tr>
+                      </thead>
+                      <tbody id="cot-items-body"></tbody>
+                    </table>
+                  </div>
+                  <div style="background:var(--bg-body); padding:0.75rem 1rem; display:flex; justify-content:flex-end; align-items:center; gap:1rem; border-top:1px solid var(--border-subtle);">
+                    <span class="muted-xs" style="font-weight:800;">COSTO TOTAL CONSOLIDADO:</span>
+                    <span id="cot-total-display" class="mono" style="font-size:1.3rem; font-weight:900; color:var(--success);">B/. 0.00</span>
                   </div>
                 </div>
 
                 <input type="hidden" id="cot-items-json" name="itemsJson" value="[]" />
-                <div class="flex justify-end gap-3">
-                  <button type="button" onclick="recalcCotizacion()" class="bg-slate-700 hover:bg-slate-800 text-white font-semibold px-4 py-2 rounded-lg text-sm">🧮 Calcular Totales</button>
-                  <button type="submit" onclick="prepareCotizacionSubmit()" class="bg-indigo-700 hover:bg-indigo-800 text-white font-bold px-5 py-2 rounded-lg text-sm">💾 Emitir Cotización RC-LSEMA-001</button>
+                <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:0.65rem;">
+                  <button type="button" onclick="recalcCotizacion()" class="app-btn-secondary">🧮 Calcular Totales</button>
+                  <button type="submit" onclick="prepareCotizacionSubmit()" class="app-btn-primary">💾 Emitir Cotización RC-LSEMA-001</button>
                 </div>
               </form>
             </div>
 
-            <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-              <h3 class="font-bold text-slate-800 text-base mb-3">Cotizaciones Emitidas</h3>
-              <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                  <thead class="bg-slate-100 text-[11px] uppercase text-slate-600">
+            <div class="ui-card">
+              <h3 class="section-title" style="margin-bottom:0.85rem;">Cotizaciones Emitidas</h3>
+              <div class="table-responsive">
+                <table class="app-table">
+                  <thead>
                     <tr>
-                      <th class="px-3 py-2">No. Cotización</th>
-                      <th class="px-3 py-2">Fecha</th>
-                      <th class="px-3 py-2">Cliente / Proyecto</th>
-                      <th class="px-3 py-2 text-center">Ítems</th>
-                      <th class="px-3 py-2 text-right">Total B/.</th>
-                      <th class="px-3 py-2">Estado</th>
-                      <th class="px-3 py-2">Emisor</th>
-                      <th class="px-3 py-2">Acciones</th>
+                      <th>No. Cotización</th>
+                      <th>Fecha</th>
+                      <th>Cliente / Proyecto</th>
+                      <th class="text-center">Ítems</th>
+                      <th class="text-right">Total B/.</th>
+                      <th>Estado</th>
+                      <th>Emisor</th>
+                      <th>Acciones</th>
                     </tr>
                   </thead>
                   <tbody>%s</tbody>
@@ -205,14 +207,13 @@ public final class CotizacionOrdenFluxView {
               function addCotizacionRow() {
                 const tbody = document.getElementById('cot-items-body');
                 const tr = document.createElement('tr');
-                tr.className = 'border-b text-xs';
                 tr.innerHTML = `
-                  <td class="p-2"><select onchange="onNormaSelect(this)" class="row-norma w-full border rounded px-2 py-1 text-xs">${buildNormaOptions()}</select></td>
-                  <td class="p-2"><input type="number" min="1" step="1" value="1" oninput="recalcCotizacion()" class="row-qty w-full border rounded px-2 py-1 text-xs" /></td>
-                  <td class="p-2"><input type="text" placeholder="Especificación del ensayo" class="row-desc w-full border rounded px-2 py-1 text-xs" /></td>
-                  <td class="p-2"><input type="number" min="0" step="0.01" value="0.00" oninput="recalcCotizacion()" class="row-price w-full border rounded px-2 py-1 text-xs font-mono" /></td>
-                  <td class="p-2 text-right font-mono font-bold text-slate-700 row-sub">0.00</td>
-                  <td class="p-2 text-center"><button type="button" onclick="this.closest('tr').remove(); recalcCotizacion();" class="text-red-600 font-bold">✕</button></td>
+                  <td><select onchange="onNormaSelect(this)" class="row-norma app-select">${buildNormaOptions()}</select></td>
+                  <td><input type="number" min="1" step="1" value="1" oninput="recalcCotizacion()" class="row-qty app-input" /></td>
+                  <td><input type="text" placeholder="Especificación del ensayo" class="row-desc app-input" /></td>
+                  <td><input type="number" min="0" step="0.01" value="0.00" oninput="recalcCotizacion()" class="row-price app-input mono" /></td>
+                  <td class="text-right mono row-sub" style="font-weight:800;">0.00</td>
+                  <td class="text-center"><button type="button" onclick="this.closest('tr').remove(); recalcCotizacion();" class="app-btn-danger app-btn-sm">✕</button></td>
                 `;
                 tbody.appendChild(tr);
                 recalcCotizacion();
@@ -259,7 +260,6 @@ public final class CotizacionOrdenFluxView {
                 document.getElementById('cot-items-json').value = JSON.stringify(items);
               }
 
-              function filterNormasSelects() {}
               addCotizacionRow();
             </script>
             """.formatted(cliOpts.toString(), cotRows.toString(), normasJson, proyectosJson);
@@ -284,7 +284,7 @@ public final class CotizacionOrdenFluxView {
         for (Map<String, Object> t : tecnicos) {
             String tid = SaseipLayoutView.esc(t.get("id"));
             String tname = SaseipLayoutView.esc(t.get("nombreCompleto"));
-            tecChecks.append("<label class=\"inline-flex items-center gap-1.5 mr-3 mb-1 text-xs\"><input type=\"checkbox\" name=\"tecnicoId\" value=\"")
+            tecChecks.append("<label style=\"display:inline-flex; align-items:center; gap:0.35rem;\"><input type=\"checkbox\" name=\"tecnicoId\" value=\"")
                     .append(tid).append("\" /> ").append(tname).append("</label>");
             if (Boolean.TRUE.equals(t.get("esConductor")) || Boolean.TRUE.equals(t.get("esAyudante"))) {
                 condOpts.append("<option value=\"").append(tid).append("\">").append(tname).append(" (")
@@ -298,40 +298,40 @@ public final class CotizacionOrdenFluxView {
             @SuppressWarnings("unchecked")
             Map<String, Object> cli = o.get("cliente") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
             String estado = SaseipLayoutView.esc(o.get("estado"));
-            String estadoCls = "ANULADO".equals(estado) ? "bg-red-100 text-red-800"
-                    : ("AJUSTADO".equals(estado) ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800");
+            String estadoCls = "ANULADO".equals(estado) ? "pill-danger"
+                    : ("AJUSTADO".equals(estado) ? "pill-warning" : "pill-success");
 
             String adminActions = session.isAdminOrLabChef() && !"ANULADO".equals(estado)
                     ? """
-                      <form method="POST" action="/centro-ei/ordenes/ajuste" class="inline-flex gap-1 items-center mt-1">
+                      <form method="POST" action="/centro-ei/ordenes/ajuste" class="input-row" style="margin-top:0.35rem;">
                         <input type="hidden" name="ordenId" value="%s" />
-                        <input type="number" step="0.01" name="costoNuevo" placeholder="Nuevo B/." required class="w-20 border rounded px-1 py-0.5 text-[11px]" />
-                        <input type="text" name="motivo" placeholder="Motivo ajuste" required class="w-28 border rounded px-1 py-0.5 text-[11px]" />
-                        <button class="bg-amber-600 text-white px-1.5 py-0.5 rounded text-[10px] font-bold">Ajustar</button>
+                        <input type="number" step="0.01" name="costoNuevo" placeholder="Nuevo B/." required class="app-input" style="width:84px; padding:0.25rem 0.4rem; font-size:0.74rem;" />
+                        <input type="text" name="motivo" placeholder="Motivo ajuste" required class="app-input" style="width:120px; padding:0.25rem 0.4rem; font-size:0.74rem;" />
+                        <button class="app-btn-warning app-btn-sm">Ajustar</button>
                       </form>
-                      <form method="POST" action="/centro-ei/ordenes/anular" class="inline-flex gap-1 items-center mt-1">
+                      <form method="POST" action="/centro-ei/ordenes/anular" class="input-row" style="margin-top:0.3rem;">
                         <input type="hidden" name="ordenId" value="%s" />
-                        <input type="text" name="motivo" placeholder="Motivo anulación" required class="w-28 border rounded px-1 py-0.5 text-[11px]" />
-                        <button class="bg-red-600 text-white px-1.5 py-0.5 rounded text-[10px] font-bold">Anular</button>
+                        <input type="text" name="motivo" placeholder="Motivo anulación" required class="app-input" style="width:130px; padding:0.25rem 0.4rem; font-size:0.74rem;" />
+                        <button class="app-btn-danger app-btn-sm">Anular</button>
                       </form>
                       """.formatted(oid, oid)
                     : "";
 
             ordRows.append("""
-                <tr class="border-b hover:bg-slate-50 text-xs">
-                  <td class="px-3 py-2 font-mono font-bold text-indigo-700">%s<div class="text-[10px] text-slate-500">%s</div></td>
-                  <td class="px-3 py-2">%s</td>
-                  <td class="px-3 py-2 font-semibold">%s<div class="text-[11px] text-slate-400">%s | %s</div></td>
-                  <td class="px-3 py-2 font-mono">
-                    <div class="font-bold text-slate-800">%s</div>
-                    <div class="text-[10px] text-emerald-700">Abono: %s | Saldo: %s</div>
+                <tr>
+                  <td class="mono"><strong>%s</strong><div class="muted-xs">%s</div></td>
+                  <td>%s</td>
+                  <td><strong>%s</strong><div class="muted-xs">%s | %s</div></td>
+                  <td class="mono">
+                    <div><strong>%s</strong></div>
+                    <div class="muted-xs" style="color:var(--success);">Abono: %s | Saldo: %s</div>
                   </td>
-                  <td class="px-3 py-2 text-[11px]">%s<div>Custodia: %s días</div></td>
-                  <td class="px-3 py-2"><span class="px-2 py-0.5 rounded %s text-[11px] font-bold">%s</span><div class="text-[10px] text-slate-400">Por: %s</div></td>
-                  <td class="px-3 py-2">
-                    <div class="flex flex-wrap gap-1">
-                      <a href="/centro-ei/ordenes/%s/preview" target="_blank" class="bg-slate-800 text-white px-2 py-1 rounded text-[11px] font-semibold">🖨️ RA-018</a>
-                      <a href="/centro-ei/facturas?ordenId=%s" class="bg-indigo-600 text-white px-2 py-1 rounded text-[11px] font-semibold">🧾 Facturar</a>
+                  <td class="muted-xs">%s<div>Custodia: %s días</div></td>
+                  <td><span class="pill %s">%s</span><div class="muted-xs">Por: %s</div></td>
+                  <td>
+                    <div class="input-row">
+                      <a href="/centro-ei/ordenes/%s/preview" target="_blank" class="app-btn-secondary app-btn-sm">🖨️ RA-018</a>
+                      <a href="/centro-ei/facturas?ordenId=%s" class="app-btn-primary app-btn-sm">🧾 Facturar</a>
                     </div>
                     %s
                   </td>
@@ -354,67 +354,67 @@ public final class CotizacionOrdenFluxView {
         }
 
         return """
-            <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm mb-6">
-              <h3 class="font-bold text-slate-800 text-base mb-1">Apertura de Orden de Trabajo — RC-LSEMA-002 / RA-LSEMA-018</h3>
-              <p class="text-xs text-slate-500 mb-4">Conversión atómica desde Cotización aprobada, cálculo de abono 50%%, custodia de muestras (60 días / 0 días alcantarillas) y código LSEMA-00X-AÑO.</p>
-              <form method="POST" action="/centro-ei/ordenes" class="space-y-4 text-sm">
-                <div class="grid md:grid-cols-3 gap-3">
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Cotización Aprobada *</label>
-                    <select name="cotizacionId" required class="w-full border rounded-lg px-2.5 py-1.5 text-sm">%s</select>
+            <div class="ui-card" style="margin-bottom:1.25rem;">
+              <h3 class="section-title">Apertura de Orden de Trabajo — RC-LSEMA-002 / RA-LSEMA-018</h3>
+              <p class="section-sub">Conversión atómica desde Cotización aprobada, cálculo de abono 50%%, custodia de muestras (60 días / 0 días alcantarillas) y código LSEMA-00X-AÑO.</p>
+              <form method="POST" action="/centro-ei/ordenes">
+                <div class="saseip-grid-3">
+                  <div class="form-group">
+                    <label class="form-label">Cotización Aprobada *</label>
+                    <select name="cotizacionId" required class="app-select">%s</select>
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Unidad Ejecutora</label>
-                    <select name="departamento" class="w-full border rounded-lg px-2.5 py-1.5 text-sm">
+                  <div class="form-group">
+                    <label class="form-label">Unidad Ejecutora</label>
+                    <select name="departamento" class="app-select">
                       <option value="CENTRO_EXPERIMENTAL" selected>Centro Experimental de Ingeniería</option>
                       <option value="PRODUCCION">Taller de Producción</option>
                       <option value="AGRIMENSURA">Agrimensura</option>
                     </select>
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Conductor / Ayudante Logístico</label>
-                    <select name="conductorAyudanteId" class="w-full border rounded-lg px-2.5 py-1.5 text-sm">%s</select>
+                  <div class="form-group">
+                    <label class="form-label">Conductor / Ayudante Logístico</label>
+                    <select name="conductorAyudanteId" class="app-select">%s</select>
                   </div>
                 </div>
 
-                <div class="bg-slate-50 p-3 rounded-lg border">
-                  <div class="text-xs font-bold text-slate-700 mb-1.5">Técnicos Especialistas Asignados:</div>
-                  <div class="flex flex-wrap">%s</div>
+                <div class="form-group">
+                  <label class="form-label">Técnicos Especialistas Asignados</label>
+                  <div class="radio-bar">%s</div>
                 </div>
 
-                <div class="grid md:grid-cols-4 gap-3">
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Tipología de Servicio</label>
-                    <select name="tipoServicio" class="w-full border rounded-lg px-2.5 py-1.5 text-sm">
+                <div class="saseip-grid-4">
+                  <div class="form-group">
+                    <label class="form-label">Tipología de Servicio</label>
+                    <select name="tipoServicio" class="app-select">
                       <option value="EXTERNA" selected>Externa</option>
                       <option value="INTERNA">Interna</option>
                       <option value="APOYO">Apoyo (Costo B/. 0.00)</option>
                       <option value="CONVENIO_ACUERDO">Convenio / Acuerdo</option>
                     </select>
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Mecanismo de Cobro</label>
-                    <select name="modalidadPago" class="w-full border rounded-lg px-2.5 py-1.5 text-sm">
+                  <div class="form-group">
+                    <label class="form-label">Mecanismo de Cobro</label>
+                    <select name="modalidadPago" class="app-select">
                       <option value="CONTADO">Contado</option>
                       <option value="CREDITO" selected>Crédito (Abono 50%%)</option>
                       <option value="ACUERDO_CONVENIO">Acuerdo / Convenio</option>
                       <option value="APOYO_EXONERACION">Apoyo / Exoneración (B/. 0.00)</option>
                     </select>
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">No. Convenio (si aplica)</label>
-                    <input name="numeroConvenio" placeholder="Ej. CONV-2026-01" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                  <div class="form-group">
+                    <label class="form-label">No. Convenio (si aplica)</label>
+                    <input name="numeroConvenio" placeholder="Ej. CONV-2026-01" class="app-input" />
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Oficio / Nota Solicitud</label>
-                    <input name="notaSolicitud" placeholder="Ej. OF-UTP-102" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                  <div class="form-group">
+                    <label class="form-label">Oficio / Nota Solicitud</label>
+                    <input name="notaSolicitud" placeholder="Ej. OF-UTP-102" class="app-input" />
                   </div>
                 </div>
 
-                <div class="grid md:grid-cols-4 gap-3">
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Tipo de Muestra</label>
-                    <select id="ord-muestra" name="tipoMuestra" onchange="document.getElementById('ord-dias').value = (this.value === 'ALCANTARILLAS_SISTEMAS_ALTERNATIVOS' ? 0 : 60)" class="w-full border rounded-lg px-2.5 py-1.5 text-sm">
+                <div class="saseip-grid-4">
+                  <div class="form-group">
+                    <label class="form-label">Tipo de Muestra</label>
+                    <select id="ord-muestra" name="tipoMuestra" onchange="document.getElementById('ord-dias').value = (this.value === 'ALCANTARILLAS_SISTEMAS_ALTERNATIVOS' ? 0 : 60)" class="app-select">
                       <option value="CONCRETO">Concreto</option>
                       <option value="SUELO">Suelo</option>
                       <option value="MATERIALES">Materiales</option>
@@ -423,39 +423,39 @@ public final class CotizacionOrdenFluxView {
                       <option value="ALCANTARILLAS_SISTEMAS_ALTERNATIVOS">Alcantarillas / Sist. Alternativos (Retiro inmediato)</option>
                     </select>
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Conservación Muestra (días)</label>
-                    <input id="ord-dias" type="number" name="diasConservacionMuestra" value="60" min="0" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                  <div class="form-group">
+                    <label class="form-label">Conservación Muestra (días)</label>
+                    <input id="ord-dias" type="number" name="diasConservacionMuestra" value="60" min="0" class="app-input" />
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Abono Real Registrado (B/.)</label>
-                    <input type="number" step="0.01" min="0" name="abonoRegistrado" placeholder="Auto 50%% si vacío" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                  <div class="form-group">
+                    <label class="form-label">Abono Real Registrado (B/.)</label>
+                    <input type="number" step="0.01" min="0" name="abonoRegistrado" placeholder="Auto 50%% si vacío" class="app-input" />
                   </div>
-                  <div>
-                    <label class="block text-xs font-semibold mb-1">Cronograma / Pauta de Ensayo</label>
-                    <input name="especificacionesMuestra" value="Informe a los 28 días" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+                  <div class="form-group">
+                    <label class="form-label">Cronograma / Pauta de Ensayo</label>
+                    <input name="especificacionesMuestra" value="Informe a los 28 días" class="app-input" />
                   </div>
                 </div>
 
-                <div class="flex justify-end">
-                  <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-5 py-2 rounded-lg text-sm">💾 Generar Orden de Trabajo RA-LSEMA-018</button>
+                <div style="display:flex; justify-content:flex-end;">
+                  <button type="submit" class="app-btn-success">💾 Generar Orden de Trabajo RA-LSEMA-018</button>
                 </div>
               </form>
             </div>
 
-            <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-              <h3 class="font-bold text-slate-800 text-base mb-3">Órdenes de Trabajo Registradas</h3>
-              <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                  <thead class="bg-slate-100 text-[11px] uppercase text-slate-600">
+            <div class="ui-card">
+              <h3 class="section-title" style="margin-bottom:0.85rem;">Órdenes de Trabajo Registradas</h3>
+              <div class="table-responsive">
+                <table class="app-table">
+                  <thead>
                     <tr>
-                      <th class="px-3 py-2">Orden / Informe CEI</th>
-                      <th class="px-3 py-2">Fecha</th>
-                      <th class="px-3 py-2">Cliente / Modalidad</th>
-                      <th class="px-3 py-2">Finanzas (B/.)</th>
-                      <th class="px-3 py-2">Muestra</th>
-                      <th class="px-3 py-2">Estado / Operador</th>
-                      <th class="px-3 py-2">Acciones & Privilegios</th>
+                      <th>Orden / Informe CEI</th>
+                      <th>Fecha</th>
+                      <th>Cliente / Modalidad</th>
+                      <th>Finanzas (B/.)</th>
+                      <th>Muestra</th>
+                      <th>Estado / Operador</th>
+                      <th>Acciones & Privilegios</th>
                     </tr>
                   </thead>
                   <tbody>%s</tbody>
