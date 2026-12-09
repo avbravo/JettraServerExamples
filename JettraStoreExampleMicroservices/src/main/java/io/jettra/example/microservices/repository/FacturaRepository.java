@@ -2,25 +2,15 @@ package io.jettra.example.microservices.repository;
 
 import io.jettra.example.microservices.model.Factura;
 import io.jettra.rest.annotations.Repository;
-import io.jettra.rest.annotations.RestRepository;
 import io.jettra.rest.annotations.accreditation.RolesAllowed;
 
 import java.util.List;
 
 /**
  * Repositorio de Facturas sobre {@code example_factura_db}.
- * <p>
- * Anotado con {@link Repository} y {@link RestRepository} para generar en tiempo de compilación
- * la clase {@code FacturaRest} con endpoints CRUD, búsquedas por cliente/estado y seguridad JWT.
+ * Expuesto mediante la clase {@link FacturaRest} (Eclipse MicroProfile Rest Client).
  */
 @Repository
-@RestRepository(
-        path = "/api/v1/facturas-auto",
-        resourceName = "FacturaRest",
-        secured = true,
-        rolesAllowed = {"ADMIN", "MANAGER", "USER"},
-        declareRoles = {"ADMIN", "MANAGER", "USER"}
-)
 public interface FacturaRepository {
 
     Factura findById(String id);

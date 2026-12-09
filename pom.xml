@@ -8,7 +8,7 @@
         <groupId>io.jettra</groupId>
         <artifactId>JettraServer</artifactId>
         <version>1.0.0-SNAPSHOT</version>
-        <relativePath>../JettraServer/pom.xml</relativePath>
+        <relativePath>../jettraserver/pom.xml</relativePath>
     </parent>
 
     <artifactId>JettraServerExamples</artifactId>
@@ -18,7 +18,6 @@
 
     <modules>
         <module>JettraStoreExampleMicroservices</module>
-        <module>ettraStoreExampleSE</module>
         <module>JettraStoreExampleWeb</module>
         <module>JettraStoreExampleSE</module>
     </modules>

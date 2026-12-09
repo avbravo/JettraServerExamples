@@ -1,10 +1,21 @@
 {
   "databaseName": "example_factura_db",
-  "savedAt": 1795615054517,
-  "buckets": ["Clientes", "Facturas"],
+  "storageMode": "OFF-HEAP",
+  "savedAt": 1796841798171,
+  "memTableUsedBytes": 576,
+  "buckets": ["Clientes", "Facturas", "Personas"],
+  "bucketSchemas": [
+  {"databaseName":"example_factura_db","engineType":"DOCUMENT","bucketName":"Clientes","structureType":"DEFINED","createdAt":1796841798140,"attributes":[{"atribute_name":"jettraId","type_atribute":"String","jettra_rules":"NOT_NULL","description":"Identificador único JettraId"},{"atribute_name":"ruc","type_atribute":"String","jettra_rules":"NOT_NULL","description":"RUC / Identificación fiscal"},{"atribute_name":"nombre","type_atribute":"String","jettra_rules":"NOT_NULL","description":"Nombre o razón social"},{"atribute_name":"email","type_atribute":"String","jettra_rules":"NOT_NULL","description":"Correo electrónico"},{"atribute_name":"categoria","type_atribute":"String","jettra_rules":"NONE","description":"Categoría comercial"},{"atribute_name":"activo","type_atribute":"Boolean","jettra_rules":"NONE","description":"Estado activo del cliente"}]},
+  {"databaseName":"example_factura_db","engineType":"DOCUMENT","bucketName":"Personas","structureType":"DEFINED","createdAt":1796841798148,"attributes":[{"atribute_name":"id","type_atribute":"String","jettra_rules":"NOT_NULL","description":"Identificador único de la persona"},{"atribute_name":"name","type_atribute":"String","jettra_rules":"NOT_NULL","description":"Nombre de la persona"}]},
+  {"databaseName":"example_factura_db","engineType":"DOCUMENT","bucketName":"Facturas","structureType":"DEFINED","createdAt":1796841798144,"attributes":[{"atribute_name":"jettraId","type_atribute":"String","jettra_rules":"NOT_NULL","description":"Identificador único JettraId"},{"atribute_name":"folio","type_atribute":"String","jettra_rules":"NOT_NULL","description":"Número de folio fiscal"},{"atribute_name":"clienteId","type_atribute":"String","jettra_rules":"NOT_NULL","description":"Referencia al cliente"},{"atribute_name":"clienteNombre","type_atribute":"String","jettra_rules":"NONE","description":"Nombre del cliente"},{"atribute_name":"fechaEmision","type_atribute":"String","jettra_rules":"NONE","description":"Fecha ISO de emisión"},{"atribute_name":"estado","type_atribute":"String","jettra_rules":"NOT_NULL","description":"Estado de la factura"},{"atribute_name":"detalles","type_atribute":"List","jettra_rules":"NONE","description":"Ítems o líneas de detalle"},{"atribute_name":"subtotal","type_atribute":"Double","jettra_rules":"NONE","description":"Subtotal antes de impuestos"},{"atribute_name":"impuesto","type_atribute":"Double","jettra_rules":"NONE","description":"Impuesto aplicado"},{"atribute_name":"total","type_atribute":"Double","jettra_rules":"NONE","description":"Monto total de la factura"}]}
+],
   "documentEngines": {
     "Facturas": [
-      {"clienteId":"6b0652c91f7073ee81a2b5b80af71f76","fechaEmision":"2026-11-24","detalles":[{"sku":"SRV-JETTRA-01","descripcion":"Licencia JettraStore Cluster Enterprise","cantidad":1,"precioUnitario":1200.0,"subtotal":1200.0},{"sku":"SUP-24X7","descripcion":"Soporte 24x7 Clúster Raft","cantidad":2,"precioUnitario":150.0,"subtotal":300.0}],"subtotal":1500.0,"jettraId":"6b0652c91f7073ee816770e4b8f71f77","estado":"EMITIDA","total":1605.0,"folio":"FAC-2026-0001","impuesto":105.0,"clienteNombre":"Global Tech Panamá","_id":"6b0652c91f7073ee816770e4b8f71f77"}
+      {"clienteId":"6b0652c91f7073ee81a2b5b80af71f76","fechaEmision":"2026-11-24","detalles":[{"sku":"SRV-JETTRA-01","descripcion":"Licencia JettraStore Cluster Enterprise","cantidad":1,"precioUnitario":1200.0,"subtotal":1200.0},{"sku":"SUP-24X7","descripcion":"Soporte 24x7 Clúster Raft","cantidad":2,"precioUnitario":150.0,"subtotal":300.0}],"subtotal":1500.0,"_id":"6b0652c91f7073ee816770e4b8f71f77","estado":"EMITIDA","total":1605.0,"folio":"FAC-2026-0001","impuesto":105.0,"clienteNombre":"Global Tech Panamá","jettraId":"6b0652c91f7073ee816770e4b8f71f77"}
+    ],
+    "Personas": [
+      {"id":"6b19a14632dd64cf670252b1d4438359","_id":"6b19a14632dd64cf670252b1d4438359","name":"Carlos Gómez"},
+      {"id":"6b19a14632dd64cf670252b1d4438358","_id":"6b19a14632dd64cf670252b1d4438358","name":"Ana Pérez"}
     ],
     "Clientes": [
       {"jettraId":"6b0652c91f7073ee81a2b5b80af71f76","email":"finanzas@globaltech.pa","activo":true,"categoria":"CORPORATIVO","ruc":"155992310-1-2026","nombre":"Global Tech Panamá","_id":"6b0652c91f7073ee81a2b5b80af71f76"},
@@ -33,7 +44,12 @@
 
   },
   "indexes": [
-    {"name": "idx_clientes_ruc", "bucket": "Clientes", "field": "ruc", "type": "BTREE", "unique": true},
-    {"name": "idx_facturas_folio", "bucket": "Facturas", "field": "folio", "type": "BTREE", "unique": true}
+    {"name": "idx_clientes_ruc", "bucket": "Clientes", "field": "ruc", "type": "BTREE", "unique": true, "entriesCount": 2},
+    {"name": "idx_facturas_folio", "bucket": "Facturas", "field": "folio", "type": "BTREE", "unique": true, "entriesCount": 1}
+  ],
+  "bucketPageStats": [
+    {"bucketName": "Clientes", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/JettraStoreExampleMicroservices/data/jettra-microservices/example_factura_db/buckets/Clientes", "pageCount": 1, "recordCount": 2, "totalPageBytes": 558, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
+    {"bucketName": "Facturas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/JettraStoreExampleMicroservices/data/jettra-microservices/example_factura_db/buckets/Facturas", "pageCount": 1, "recordCount": 1, "totalPageBytes": 647, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
+    {"bucketName": "Personas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/JettraStoreExampleMicroservices/data/jettra-microservices/example_factura_db/buckets/Personas", "pageCount": 1, "recordCount": 2, "totalPageBytes": 337, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]}
   ]
 }

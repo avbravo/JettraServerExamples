@@ -11,6 +11,8 @@ import io.jettra.example.microservices.repository.JettraClienteRepository;
 import io.jettra.example.microservices.repository.JettraFacturaRepository;
 import io.jettra.example.microservices.rest.FacturaResource;
 import io.jettra.example.microservices.rest.SystemInfoResource;
+import io.jettra.example.microservices.restrepository.JettraPersonaRepository;
+import io.jettra.example.microservices.restrepository.PersonaRestRepository;
 import io.jettra.example.microservices.service.ClienteService;
 import io.jettra.example.microservices.service.FacturaService;
 import io.jettra.server.core.JettraServer;
@@ -41,10 +43,12 @@ public class App {
     private JettraClient jettraClient;
     private JettraClienteRepository clienteRepository;
     private JettraFacturaRepository facturaRepository;
+    private JettraPersonaRepository personaRepository;
     private ClienteService clienteService;
     private FacturaService facturaService;
     private ClienteRest clienteRest;
     private FacturaRest facturaRest;
+    private PersonaRestRepository personaRestRepository;
     private FacturaResource facturaResource;
     private SystemInfoResource systemInfoResource;
 
@@ -74,16 +78,20 @@ public class App {
         // 2. Inicializar repositorios sobre example_factura_db y recursos generados por @RestRepository
         this.clienteRepository = new JettraClienteRepository(jettraClient, database);
         this.facturaRepository = new JettraFacturaRepository(jettraClient, database);
+        this.personaRepository = new JettraPersonaRepository(jettraClient, database);
         this.clienteRepository.initBucketAndIndexes();
         this.facturaRepository.initBucketAndIndexes();
+        this.personaRepository.initBucketAndIndexes();
 
         this.clienteService = new ClienteService(clienteRepository);
         this.facturaService = new FacturaService(facturaRepository, clienteRepository);
         this.clienteService.seedDefaultsIfEmpty();
         this.facturaService.seedDefaultsIfEmpty();
+        this.personaRepository.seedDefaultsIfEmpty();
 
         this.clienteRest = new ClienteRest(clienteRepository);
         this.facturaRest = new FacturaRest(facturaRepository);
+        this.personaRestRepository = new PersonaRestRepository(personaRepository);
         this.facturaResource = new FacturaResource(facturaService);
         int configuredNodes = io.jettra.store.core.JettraConfigValidator
                 .parseClusterNodes(ClusterConfigLoader.loadClusterProperties()).size();
@@ -98,9 +106,14 @@ public class App {
         setupSecurityFilter();
         registerRoutes();
 
+        // Registro automático del recurso generado en tiempo de compilación por @RestRepository
+        // (define todos sus endpoints respetando @PermitAll/@RolesAllowed/@Secured y lo añade a Swagger-UI)
+        server.registerRestResource(personaRestRepository);
+
         List<Class<?>> controllers = List.of(
                 ClienteRest.class,
                 FacturaRest.class,
+                PersonaRestRepository.class,
                 FacturaResource.class,
                 SystemInfoResource.class
         );
@@ -193,12 +206,37 @@ public class App {
             else res.status(404).json(Map.of("error", "Cliente no encontrado"));
         });
 
-        // Endpoints respaldados por FacturaRest (generado por @RestRepository)
+        // Endpoints respaldados por FacturaRest (Eclipse MicroProfile Rest Client)
         server.get("/api/v1/facturas-auto", (req, res) -> res.json(facturaRest.findAll()));
         server.get("/api/v1/facturas-auto/count", (req, res) -> res.json(Map.of("count", facturaRest.count())));
+        server.get("/api/v1/facturas-auto/find-by-cliente-id", (req, res) ->
+                res.json(facturaRest.findByClienteId(req.getQueryParam("clienteId"))));
+        server.get("/api/v1/facturas-auto/find-by-estado", (req, res) ->
+                res.json(facturaRest.findByEstado(req.getQueryParam("estado"))));
         server.get("/api/v1/facturas-auto/{id}", (req, res) -> {
             Factura f = facturaRest.findById(req.getPathParam("id"));
             if (f != null) res.json(f);
+            else res.status(404).json(Map.of("error", "Factura no encontrada"));
+        });
+        server.post("/api/v1/facturas-auto", (req, res) -> {
+            try {
+                Factura payload = FacturaRest.fromMap(req.getBodyAsJson(Map.class));
+                res.status(201).json(facturaRest.save(payload));
+            } catch (Exception e) {
+                res.status(400).json(Map.of("error", e.getMessage()));
+            }
+        });
+        server.put("/api/v1/facturas-auto/{id}", (req, res) -> {
+            try {
+                Factura payload = FacturaRest.fromMap(req.getBodyAsJson(Map.class));
+                res.json(facturaRest.update(req.getPathParam("id"), payload));
+            } catch (Exception e) {
+                res.status(400).json(Map.of("error", e.getMessage()));
+            }
+        });
+        server.delete("/api/v1/facturas-auto/{id}", (req, res) -> {
+            boolean deleted = facturaRest.deleteById(req.getPathParam("id"));
+            if (deleted) res.json(Map.of("deleted", true, "id", req.getPathParam("id")));
             else res.status(404).json(Map.of("error", "Factura no encontrada"));
         });
 
@@ -226,8 +264,9 @@ public class App {
         System.out.println("==================================================================================");
         System.out.println(" -> Swagger-UI (JettraFlux)     : http://localhost:" + port + "/swagger-ui");
         System.out.println(" -> Auth JWT (Login)            : http://localhost:" + port + "/api/auth/login");
-        System.out.println(" -> Clientes (@RestRepository)  : http://localhost:" + port + "/api/v1/clientes");
-        System.out.println(" -> Facturas (@RestRepository)  : http://localhost:" + port + "/api/v1/facturas-auto");
+        System.out.println(" -> Clientes (MP RestClient)    : http://localhost:" + port + "/api/v1/clientes");
+        System.out.println(" -> Facturas (MP RestClient)    : http://localhost:" + port + "/api/v1/facturas-auto");
+        System.out.println(" -> Personas (@RestRepository)  : http://localhost:" + port + "/api/v1/persona");
         System.out.println(" -> Facturas (Business Service) : http://localhost:" + port + "/api/v1/facturas");
         System.out.println(" -> Telemetría                  : http://localhost:" + port + "/api/v1/system/info");
         System.out.println("==================================================================================");
@@ -263,6 +302,10 @@ public class App {
 
     public FacturaRest getFacturaRest() {
         return facturaRest;
+    }
+
+    public PersonaRestRepository getPersonaRestRepository() {
+        return personaRestRepository;
     }
 
     private int findAvailablePort(int preferredPort) {

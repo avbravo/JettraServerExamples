@@ -5,8 +5,10 @@ import io.jettra.example.microservices.config.ClusterConfigLoader;
 import io.jettra.example.microservices.model.Cliente;
 import io.jettra.example.microservices.model.DetalleFactura;
 import io.jettra.example.microservices.model.Factura;
+import io.jettra.example.microservices.model.Persona;
 import io.jettra.example.microservices.repository.ClienteRest;
 import io.jettra.example.microservices.repository.FacturaRest;
+import io.jettra.example.microservices.restrepository.PersonaRestRepository;
 import io.jettra.json.JettraJson;
 import io.jettra.rest.annotations.DELETE;
 import io.jettra.rest.annotations.GET;
@@ -77,17 +79,17 @@ public class JettraStoreExampleMicroservicesTest {
                 cluster.node.1.role=PRIMARY
                 cluster.node.1.ip=127.0.0.1
                 cluster.node.1.grpc.port=59401
-                cluster.node.1.rest.port=69401
+                cluster.node.1.rest.port=61401
                 cluster.node.2.id=node-02
                 cluster.node.2.role=SECONDARY
                 cluster.node.2.ip=127.0.0.1
                 cluster.node.2.grpc.port=59402
-                cluster.node.2.rest.port=69402
+                cluster.node.2.rest.port=61402
                 cluster.node.3.id=node-03
                 cluster.node.3.role=SECONDARY
                 cluster.node.3.ip=127.0.0.1
                 cluster.node.3.grpc.port=59403
-                cluster.node.3.rest.port=69403
+                cluster.node.3.rest.port=61403
                 """);
 
         port = findFreePort();
@@ -295,6 +297,223 @@ public class JettraStoreExampleMicroservicesTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, swagger.statusCode());
         assertTrue(swagger.body().contains("JettraStoreExampleMicroservices"));
+    }
+
+    @Test
+    @DisplayName("MicroProfile Rest Client: ClienteRest y FacturaRest implementan @RegisterRestClient y operan sobre HTTP")
+    public void testMicroProfileRestClientsHttpCalls() throws Exception {
+        assertTrue(ClienteRest.class.isAnnotationPresent(org.eclipse.microprofile.rest.client.inject.RegisterRestClient.class));
+        assertTrue(FacturaRest.class.isAnnotationPresent(org.eclipse.microprofile.rest.client.inject.RegisterRestClient.class));
+        assertTrue(io.jettra.example.microservices.repository.ClienteRestClient.class.isAssignableFrom(ClienteRest.class));
+        assertTrue(io.jettra.example.microservices.repository.FacturaRestClient.class.isAssignableFrom(FacturaRest.class));
+
+        URI baseUri = URI.create("http://127.0.0.1:" + port);
+        try (ClienteRest clienteClient = ClienteRest.create(baseUri, adminToken);
+             FacturaRest facturaClient = FacturaRest.create(baseUri, adminToken)) {
+
+            long initialClientes = clienteClient.count();
+            assertTrue(initialClientes >= 1);
+            assertFalse(clienteClient.findAll().isEmpty());
+
+            Cliente creado = clienteClient.save(new Cliente(
+                    null, "155-MP-9001", "Cliente MP RestClient", "mp@jettra.io", "ENTERPRISE", true));
+            assertNotNull(creado.jettraId());
+            assertEquals("Cliente MP RestClient", clienteClient.findById(creado.jettraId()).nombre());
+            assertFalse(clienteClient.findByCategoria("ENTERPRISE").isEmpty());
+
+            Cliente actualizado = clienteClient.update(creado.jettraId(), new Cliente(
+                    creado.jettraId(), creado.ruc(), "Cliente MP Actualizado", creado.email(), "VIP", true));
+            assertEquals("Cliente MP Actualizado", actualizado.nombre());
+
+            Factura facturaCreada = facturaClient.save(new Factura(
+                    null, "FAC-MP-0001", creado.jettraId(), actualizado.nombre(), "2026-12-09", "EMITIDA",
+                    List.of(DetalleFactura.of("MP-01", "Servicio Rest Client", 2, 100.0)),
+                    200.0, 14.0, 214.0));
+            assertNotNull(facturaCreada.jettraId());
+            assertEquals("FAC-MP-0001", facturaClient.findById(facturaCreada.jettraId()).folio());
+            assertFalse(facturaClient.findByClienteId(creado.jettraId()).isEmpty());
+            assertFalse(facturaClient.findByEstado("EMITIDA").isEmpty());
+            assertTrue(facturaClient.count() >= 1);
+
+            assertTrue(facturaClient.deleteById(facturaCreada.jettraId()));
+            assertTrue(clienteClient.deleteById(creado.jettraId()));
+        }
+    }
+
+    @Test
+    @DisplayName("@RestRepository: PersonaRestRepository generado en compilación expone endpoints, seguridad y Swagger-UI")
+    public void testPersonaRestRepositoryCompileTimeEndpointsSecurityAndSwagger() throws Exception {
+        // 1. Verificar clase generada en tiempo de compilación y sus anotaciones de seguridad
+        Class<?> clazz = PersonaRestRepository.class;
+        assertTrue(clazz.isAnnotationPresent(Path.class));
+        assertEquals("/api/v1/persona", clazz.getAnnotation(Path.class).value());
+        assertTrue(clazz.isAnnotationPresent(Secured.class));
+        assertEquals(List.of("ADMIN", "MANAGER", "USER"),
+                Arrays.asList(clazz.getAnnotation(RolesAllowed.class).value()));
+        assertEquals(List.of("ADMIN", "MANAGER", "USER"),
+                Arrays.asList(clazz.getAnnotation(DeclareRoles.class).value()));
+
+        Method findAll = clazz.getMethod("findAll");
+        assertTrue(findAll.isAnnotationPresent(GET.class));
+        assertTrue(findAll.isAnnotationPresent(PermitAll.class));
+
+        Method findById = clazz.getMethod("findById", String.class);
+        assertTrue(findById.isAnnotationPresent(GET.class));
+        assertEquals("/{id}", findById.getAnnotation(Path.class).value());
+
+        Method save = clazz.getMethod("save", Persona.class);
+        assertTrue(save.isAnnotationPresent(POST.class));
+        assertEquals(List.of("ADMIN", "MANAGER"), Arrays.asList(save.getAnnotation(RolesAllowed.class).value()));
+
+        Method update = clazz.getMethod("update", String.class, Persona.class);
+        assertTrue(update.isAnnotationPresent(PUT.class));
+        assertEquals("/{id}", update.getAnnotation(Path.class).value());
+        assertEquals(List.of("ADMIN", "MANAGER"), Arrays.asList(update.getAnnotation(RolesAllowed.class).value()));
+
+        Method deleteById = clazz.getMethod("deleteById", String.class);
+        assertTrue(deleteById.isAnnotationPresent(DELETE.class));
+        assertEquals("/{id}", deleteById.getAnnotation(Path.class).value());
+        assertEquals(List.of("ADMIN"), Arrays.asList(deleteById.getAnnotation(RolesAllowed.class).value()));
+
+        Method findByCategoria = clazz.getMethod("findByCategoria", String.class);
+        assertTrue(findByCategoria.isAnnotationPresent(GET.class));
+        assertEquals("/find-by-categoria", findByCategoria.getAnnotation(Path.class).value());
+
+        Method count = clazz.getMethod("count");
+        assertTrue(count.isAnnotationPresent(GET.class));
+        assertEquals("/count", count.getAnnotation(Path.class).value());
+
+        // 2. Endpoint público @PermitAll: GET /api/v1/persona sin token -> 200
+        HttpResponse<String> publicList = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, publicList.statusCode());
+        assertTrue(publicList.body().contains("Ana Pérez"));
+
+        // 3. Endpoints protegidos sin token -> 401
+        HttpResponse<String> unauthCount = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona/count")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, unauthCount.statusCode());
+
+        HttpResponse<String> unauthPost = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"p-anon\",\"name\":\"Anon\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, unauthPost.statusCode());
+
+        // 4. Crear usuario con rol USER y verificar restricciones @RolesAllowed (403 vs 200)
+        var sec = app.getServer().getSecurityService();
+        sec.registerUser("persona_user", "userpass", "user@jettra.io", "000", java.util.Set.of("USER"));
+        String userToken = sec.authenticate("persona_user", "userpass").orElseThrow();
+
+        // USER puede consultar /count (tiene rol USER) -> 200
+        HttpResponse<String> userCount = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona/count"))
+                        .header("Authorization", "Bearer " + userToken)
+                        .GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, userCount.statusCode());
+        assertTrue(userCount.body().contains("\"count\":"));
+
+        // USER NO puede crear (POST requiere ADMIN o MANAGER) -> 403
+        HttpResponse<String> forbiddenPost = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona"))
+                        .header("Authorization", "Bearer " + userToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"p-forb\",\"name\":\"Denegada\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, forbiddenPost.statusCode());
+
+        // 5. ADMIN puede crear (201), consultar por id/categoria (200), actualizar (200) y eliminar (200)
+        HttpResponse<String> created = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"p-test-1\",\"name\":\"Elena Torres\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, created.statusCode());
+        assertTrue(created.body().contains("Elena Torres"));
+
+        HttpResponse<String> byId = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona/p-test-1"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, byId.statusCode());
+        assertTrue(byId.body().contains("Elena Torres"));
+
+        HttpResponse<String> byCat = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona/find-by-categoria?categoria=Elena"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, byCat.statusCode());
+        assertTrue(byCat.body().contains("Elena Torres"));
+
+        HttpResponse<String> updated = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona/p-test-1"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("{\"id\":\"p-test-1\",\"name\":\"Elena Actualizada\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, updated.statusCode());
+        assertTrue(updated.body().contains("Elena Actualizada"));
+
+        // MANAGER NO puede eliminar (DELETE requiere solo ADMIN) -> 403
+        sec.registerUser("persona_mgr", "mgrpass", "mgr@jettra.io", "000", java.util.Set.of("MANAGER"));
+        String mgrToken = sec.authenticate("persona_mgr", "mgrpass").orElseThrow();
+        HttpResponse<String> forbiddenDelete = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona/p-test-1"))
+                        .header("Authorization", "Bearer " + mgrToken)
+                        .DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, forbiddenDelete.statusCode());
+
+        // ADMIN sí puede eliminar -> 200
+        HttpResponse<String> deleted = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/persona/p-test-1"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, deleted.statusCode());
+        assertTrue(deleted.body().contains("\"deleted\":true"));
+
+        // 6. Verificar exposición en Swagger-UI y OpenAPI JSON (con distinción público vs restringido)
+        HttpResponse<String> openapiRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/openapi.json")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, openapiRes.statusCode());
+        String openapi = openapiRes.body();
+        assertTrue(openapi.contains("\"/api/v1/persona\""), "OpenAPI debe incluir /api/v1/persona");
+        assertTrue(openapi.contains("\"/api/v1/persona/{id}\""), "OpenAPI debe incluir /api/v1/persona/{id}");
+        assertTrue(openapi.contains("\"/api/v1/persona/count\""), "OpenAPI debe incluir /api/v1/persona/count");
+        assertTrue(openapi.contains("\"/api/v1/persona/find-by-categoria\""), "OpenAPI debe incluir /api/v1/persona/find-by-categoria");
+        assertTrue(openapi.replaceAll("\\s+", "").contains("\"x-permit-all\":true"),
+                "OpenAPI debe marcar endpoints @PermitAll como públicos");
+
+        HttpResponse<String> swaggerRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, swaggerRes.statusCode());
+        assertTrue(swaggerRes.body().contains("PersonaRestRepository"), "Swagger-UI debe incluir la sección PersonaRestRepository");
+        assertTrue(swaggerRes.body().contains("/api/v1/persona"), "Swagger-UI debe listar los endpoints de /api/v1/persona");
+        assertTrue(swaggerRes.body().contains("🌐 Público"), "Swagger-UI debe mostrar badge Público para @PermitAll");
+        assertTrue(swaggerRes.body().contains("🔒 Requiere: ADMIN, MANAGER"), "Swagger-UI debe mostrar restricción de roles");
     }
 
     private static int findFreePort() {
