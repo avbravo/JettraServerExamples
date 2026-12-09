@@ -1,12 +1,24 @@
 package io.jettra.saseip.web.flux;
 
+import io.jettra.flux.core.Modifier;
+import io.jettra.flux.core.Widget;
+import io.jettra.flux.widgets.Button;
+import io.jettra.flux.widgets.Column;
+import io.jettra.flux.widgets.Div;
+import io.jettra.flux.widgets.Form;
+import io.jettra.flux.widgets.JettraFluxSelect;
+import io.jettra.flux.widgets.Row;
+import io.jettra.flux.widgets.Span;
+import io.jettra.flux.widgets.Text;
+import io.jettra.flux.widgets.TextInput;
 import io.jettra.saseip.web.security.UserSession;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Vistas JettraFlux puras y responsivas para Técnicos (simplificado) y Normas ASTM / Tarifas.
+ * Vistas 100% JettraFlux para Técnicos (simplificado) y Normas ASTM / Tarifas.
  */
 public final class TecnicosNormasFluxView {
 
@@ -24,169 +36,153 @@ public final class TecnicosNormasFluxView {
     private TecnicosNormasFluxView() {
     }
 
-    public static String renderTecnicos(List<Map<String, Object>> tecnicos) {
-        StringBuilder rows = new StringBuilder();
+    public static Widget buildTecnicos(List<Map<String, Object>> tecnicos) {
+        TextInput cedInput = SaseipFluxUi.textInputWithId("tec-ced", "cedula", "77012345", "", true);
+        Button btnFormat = SaseipFluxUi.actionButton("Formatear", "formatCedulaInput('tec-ced')", "app-btn-secondary app-btn-sm");
+        Div cedRow = Div.of(cedInput, btnFormat);
+        cedRow.modifier(new Modifier().cssClass("input-row"));
+
+        Div rolesBar = Div.of(
+                SaseipFluxUi.checkboxOption("esConductor", "true", "Rol Conductor"),
+                SaseipFluxUi.checkboxOption("esAyudante", "true", "Rol Ayudante")
+        );
+        rolesBar.modifier(new Modifier().cssClass("radio-bar"));
+
+        Form form = Form.of(
+                SaseipFluxUi.field("Cédula *", cedRow),
+                SaseipFluxUi.field("Nombre Completo *",
+                        SaseipFluxUi.textInput("nombreCompleto", "Nombre y Apellido consolidado", "", true)),
+                SaseipFluxUi.field("Cargo Operativo *",
+                        SaseipFluxUi.textInput("cargo", "Ej. Analista de Suelos / Técnico Senior", "", true)),
+                SaseipFluxUi.formGroup(rolesBar),
+                SaseipFluxUi.submitButton("💾 Guardar Técnico", "app-btn-primary btn-full")
+        ).action("/tecnicos").method("POST");
+
+        Widget formCard = SaseipFluxUi.card(
+                SaseipFluxUi.sectionTitle("Registro Simplificado de Técnicos"),
+                SaseipFluxUi.sectionSub("Depurado según requerimiento LSEMA (eliminados Salario, Rata x Hora, Supervisar y Resumen)."),
+                form
+        );
+
+        List<List<Widget>> rows = new ArrayList<>();
         for (Map<String, Object> t : tecnicos) {
             boolean cond = Boolean.TRUE.equals(t.get("esConductor"));
             boolean ayu = Boolean.TRUE.equals(t.get("esAyudante"));
-            StringBuilder badges = new StringBuilder();
-            if (cond) badges.append("<span class=\"pill pill-primary\" style=\"margin-right:4px;\">🚗 Conductor</span>");
-            if (ayu) badges.append("<span class=\"pill pill-success\">🧰 Ayudante</span>");
-            if (!cond && !ayu) badges.append("<span class=\"muted-xs\">Especialista Lab.</span>");
+            List<Widget> roleBadges = new ArrayList<>();
+            if (cond) roleBadges.add(SaseipFluxUi.pill("🚗 Conductor", "pill-primary"));
+            if (ayu) roleBadges.add(SaseipFluxUi.pill("🧰 Ayudante", "pill-success"));
+            if (roleBadges.isEmpty()) roleBadges.add(SaseipFluxUi.mutedInline("Especialista Lab."));
 
-            rows.append("""
-                <tr>
-                  <td class="mono"><strong>%s</strong></td>
-                  <td><strong>%s</strong></td>
-                  <td>%s</td>
-                  <td>%s</td>
-                </tr>
-                """.formatted(
-                    SaseipLayoutView.esc(t.get("cedula")),
-                    SaseipLayoutView.esc(t.get("nombreCompleto")),
-                    SaseipLayoutView.esc(t.get("cargo")),
-                    badges.toString()));
+            Widget badgesRow = Row.of(roleBadges.toArray(new Widget[0]))
+                    .modifier(new Modifier().style("display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center;"));
+
+            rows.add(List.of(
+                    SaseipFluxUi.monoBold(str(t.get("cedula"))),
+                    SaseipFluxUi.bold(str(t.get("nombreCompleto"))),
+                    Text.of(str(t.get("cargo"))),
+                    badgesRow
+            ));
         }
 
-        return """
-            <div class="saseip-split">
-              <div class="ui-card">
-                <h3 class="section-title">Registro Simplificado de Técnicos</h3>
-                <p class="section-sub">Depurado según requerimiento LSEMA (eliminados Salario, Rata x Hora, Supervisar y Resumen).</p>
-                <form method="POST" action="/tecnicos">
-                  <div class="form-group">
-                    <label class="form-label">Cédula *</label>
-                    <div class="input-row">
-                      <input id="tec-ced" name="cedula" required placeholder="77012345" class="app-input" />
-                      <button type="button" onclick="formatCedulaInput('tec-ced')" class="app-btn-secondary app-btn-sm">Formatear</button>
-                    </div>
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">Nombre Completo *</label>
-                    <input name="nombreCompleto" required placeholder="Nombre y Apellido consolidado" class="app-input" />
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">Cargo Operativo *</label>
-                    <input name="cargo" required placeholder="Ej. Analista de Suelos / Técnico Senior" class="app-input" />
-                  </div>
-                  <div class="form-group">
-                    <div class="radio-bar">
-                      <label><input type="checkbox" name="esConductor" value="true" /> Rol Conductor</label>
-                      <label><input type="checkbox" name="esAyudante" value="true" /> Rol Ayudante</label>
-                    </div>
-                  </div>
-                  <button type="submit" class="app-btn-primary btn-full">💾 Guardar Técnico</button>
-                </form>
-              </div>
-              <div class="ui-card">
-                <h3 class="section-title" style="margin-bottom:0.85rem;">Personal Técnico y Logística Activo (@RestRepository)</h3>
-                <div class="table-responsive">
-                  <table class="app-table">
-                    <thead>
-                      <tr>
-                        <th>Cédula</th>
-                        <th>Nombre Completo</th>
-                        <th>Cargo Operativo</th>
-                        <th>Rol Logístico</th>
-                      </tr>
-                    </thead>
-                    <tbody>%s</tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-            """.formatted(rows.toString());
+        Widget tableCard = SaseipFluxUi.card(
+                SaseipFluxUi.sectionTitle("Personal Técnico y Logística Activo (@RestRepository)"),
+                SaseipFluxUi.datatable(
+                        "tecnicos-datatable",
+                        List.of("Cédula", "Nombre Completo", "Cargo Operativo", "Rol Logístico"),
+                        rows,
+                        "No hay técnicos registrados.")
+        );
+
+        return Div.of(formCard, tableCard).modifier(new Modifier().cssClass("saseip-split"));
     }
 
-    public static String renderNormas(List<Map<String, Object>> normas,
-                                      List<Map<String, Object>> clausulas,
-                                      UserSession session) {
-        StringBuilder catOpts = new StringBuilder();
-        for (String[] c : CATEGORIAS) {
-            catOpts.append("<option value=\"").append(c[0]).append("\">").append(c[1]).append("</option>");
+    public static Widget buildNormas(List<Map<String, Object>> normas,
+                                     List<Map<String, Object>> clausulas,
+                                     UserSession session) {
+        Widget formOrNotice;
+        if (session.isAdminOrLabChef()) {
+            JettraFluxSelect catSelect = SaseipFluxUi.select("norma-cat", "categoria");
+            for (String[] c : CATEGORIAS) {
+                catSelect.addOption(c[0], c[1]);
+            }
+
+            Div rowCodPrecio = Div.of(
+                    SaseipFluxUi.field("Código Norma ASTM/AASHTO *",
+                            SaseipFluxUi.textInput("codigoNorma", "ASTM D1586", "", true)),
+                    SaseipFluxUi.field("Precio Unitario (B/.) *",
+                            SaseipFluxUi.numberInput(null, "precioUnitario", "50.00", "50.00", "0", null, "0.01", true, "mono"))
+            );
+            rowCodPrecio.modifier(new Modifier().cssClass("saseip-grid-2"));
+
+            formOrNotice = Form.of(
+                    SaseipFluxUi.field("Categoría de Ensayo (8 Normadas)", catSelect),
+                    rowCodPrecio,
+                    SaseipFluxUi.field("Descripción del Ensayo *",
+                            SaseipFluxUi.textInput("descripcion", "", "", true)),
+                    SaseipFluxUi.submitButton("💾 Guardar Norma / Tarifa", "app-btn-primary btn-full")
+            ).action("/normas").method("POST");
+        } else {
+            formOrNotice = SaseipFluxUi.infoAlert(
+                    "🔒 El mantenimiento de Normas y Tarifas está restringido a ADMINISTRADOR o JEFE_LABORATORIO.");
         }
 
-        StringBuilder rows = new StringBuilder();
-        for (Map<String, Object> n : normas) {
-            rows.append("""
-                <tr>
-                  <td class="mono"><strong>%s</strong></td>
-                  <td><span class="pill pill-primary">%s</span></td>
-                  <td>%s</td>
-                  <td class="mono text-right" style="color:var(--success); font-weight:800;">%s</td>
-                </tr>
-                """.formatted(
-                    SaseipLayoutView.esc(n.get("codigoNorma")),
-                    SaseipLayoutView.esc(n.getOrDefault("categoriaDescripcion", n.get("categoria"))),
-                    SaseipLayoutView.esc(n.get("descripcion")),
-                    SaseipLayoutView.money(n.get("precioUnitario"))));
-        }
+        Widget maintCard = SaseipFluxUi.card(
+                SaseipFluxUi.sectionTitle("Mantenimiento de Normas y Tarifas"),
+                formOrNotice
+        );
 
-        StringBuilder clRows = new StringBuilder();
+        List<Widget> clauseItems = new ArrayList<>();
         for (Map<String, Object> cl : clausulas) {
             boolean gen = Boolean.TRUE.equals(cl.get("esGeneral"));
-            clRows.append("<li style=\"font-size:0.78rem; padding:0.4rem 0; border-bottom:1px solid var(--border-subtle);\">")
-                    .append("<strong style=\"color:var(--primary);\">#").append(SaseipLayoutView.esc(cl.get("orden"))).append("</strong> ")
-                    .append(gen ? "<span class=\"pill pill-success\" style=\"margin-right:4px;\">General</span>"
-                            : "<span class=\"pill pill-warning\" style=\"margin-right:4px;\">Específica: " + SaseipLayoutView.esc(cl.get("categoriaAsociada")) + "</span>")
-                    .append(SaseipLayoutView.esc(cl.get("texto"))).append("</li>");
+            Widget badge = gen
+                    ? SaseipFluxUi.pill("General", "pill-success")
+                    : SaseipFluxUi.pill("Específica: " + str(cl.get("categoriaAsociada")), "pill-warning");
+
+            Div item = Div.of(
+                    Span.of("#" + str(cl.get("orden")) + " ").modifier(new Modifier().style("color: var(--primary); font-weight: 800;")),
+                    badge,
+                    Span.of(" " + str(cl.get("texto")))
+            );
+            item.modifier(new Modifier().style(
+                    "font-size: 0.78rem; padding: 0.45rem 0; border-bottom: 1px solid var(--border-subtle); line-height: 1.45;"));
+            clauseItems.add(item);
         }
 
-        String formHtml = session.isAdminOrLabChef()
-                ? """
-                  <form method="POST" action="/normas">
-                    <div class="form-group">
-                      <label class="form-label">Categoría de Ensayo (8 Normadas)</label>
-                      <select name="categoria" class="app-select">%s</select>
-                    </div>
-                    <div class="saseip-grid-2">
-                      <div class="form-group">
-                        <label class="form-label">Código Norma ASTM/AASHTO *</label>
-                        <input name="codigoNorma" required placeholder="ASTM D1586" class="app-input" />
-                      </div>
-                      <div class="form-group">
-                        <label class="form-label">Precio Unitario (B/.) *</label>
-                        <input type="number" step="0.01" min="0" name="precioUnitario" required value="50.00" class="app-input" />
-                      </div>
-                    </div>
-                    <div class="form-group">
-                      <label class="form-label">Descripción del Ensayo *</label>
-                      <input name="descripcion" required class="app-input" />
-                    </div>
-                    <button type="submit" class="app-btn-primary btn-full">💾 Guardar Norma / Tarifa</button>
-                  </form>
-                  """.formatted(catOpts.toString())
-                : "<div class=\"alert-info\">🔒 El mantenimiento de Normas y Tarifas está restringido a <strong>ADMINISTRADOR</strong> o <strong>JEFE_LABORATORIO</strong>.</div>";
+        Div clausesBox = Div.of(clauseItems.toArray(new Widget[0]));
+        clausesBox.modifier(new Modifier().style("max-height: 290px; overflow-y: auto; display: flex; flex-direction: column;"));
 
-        return """
-            <div class="saseip-split">
-              <div style="display:flex; flex-direction:column; gap:1rem;">
-                <div class="ui-card">
-                  <h3 class="section-title" style="margin-bottom:0.75rem;">Mantenimiento de Normas y Tarifas</h3>
-                  %s
-                </div>
-                <div class="ui-card">
-                  <h3 class="section-title" style="font-size:0.92rem; margin-bottom:0.5rem;">Cláusulas DG-LSEMA-003 Precargadas</h3>
-                  <ul style="list-style:none; margin:0; padding:0; max-height:290px; overflow-y:auto;">%s</ul>
-                </div>
-              </div>
-              <div class="ui-card">
-                <h3 class="section-title" style="margin-bottom:0.85rem;">Catálogo Vigente de Normas ASTM / AASHTO</h3>
-                <div class="table-responsive">
-                  <table class="app-table">
-                    <thead>
-                      <tr>
-                        <th>Norma</th>
-                        <th>Categoría</th>
-                        <th>Descripción del Ensayo</th>
-                        <th class="text-right">Tarifa (B/.)</th>
-                      </tr>
-                    </thead>
-                    <tbody>%s</tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-            """.formatted(formHtml, clRows.toString(), rows.toString());
+        Widget clausesCard = SaseipFluxUi.card(
+                SaseipFluxUi.sectionTitle("Cláusulas DG-LSEMA-003 Precargadas"),
+                clausesBox
+        );
+
+        Widget leftCol = Column.of(maintCard, clausesCard)
+                .modifier(new Modifier().style("display: flex; flex-direction: column; gap: 1rem;"));
+
+        List<List<Widget>> normaRows = new ArrayList<>();
+        for (Map<String, Object> n : normas) {
+            normaRows.add(List.of(
+                    SaseipFluxUi.monoBold(str(n.get("codigoNorma"))),
+                    SaseipFluxUi.pill(str(n.getOrDefault("categoriaDescripcion", n.get("categoria"))), "pill-primary"),
+                    Text.of(str(n.get("descripcion"))),
+                    Div.of(SaseipFluxUi.monoColored(SaseipLayoutView.money(n.get("precioUnitario")), "var(--success)"))
+                            .modifier(new Modifier().cssClass("text-right"))
+            ));
+        }
+
+        Widget catalogCard = SaseipFluxUi.card(
+                SaseipFluxUi.sectionTitle("Catálogo Vigente de Normas ASTM / AASHTO"),
+                SaseipFluxUi.datatable(
+                        "normas-datatable",
+                        List.of("Norma", "Categoría", "Descripción del Ensayo", "Tarifa (B/.)"),
+                        normaRows,
+                        "No hay normas registradas.")
+        );
+
+        return Div.of(leftCol, catalogCard).modifier(new Modifier().cssClass("saseip-split"));
+    }
+
+    private static String str(Object o) {
+        return o == null ? "" : String.valueOf(o);
     }
 }

@@ -2,12 +2,14 @@ package io.jettra.saseip.web.flux;
 
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Card;
 import io.jettra.flux.widgets.Column;
 import io.jettra.flux.widgets.Div;
 import io.jettra.flux.widgets.Header;
+import io.jettra.flux.widgets.Link;
 import io.jettra.flux.widgets.Paragraph;
-import io.jettra.flux.widgets.RawHtml;
+import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.saseip.web.security.UserSession;
 
@@ -38,41 +40,73 @@ public final class DashboardFluxView {
                 kpiCard("Órdenes / Facturas", ordenes + " / " + facturas, "RA-LSEMA-018 y liquidaciones", "#38bdf8")
         ).modifier(new Modifier().cssClass("kpi-grid"));
 
-        Widget cardsGrid = RawHtml.of("""
-            <div class="saseip-grid-3" style="margin-bottom: 1.25rem;">
-              <a href="/centro-ei/cotizaciones" class="ui-card-link">
-                <div style="font-size: 1.5rem;">🧪</div>
-                <h3 class="section-title" style="margin-top: 0.4rem;">Centro Experimental de Ingeniería</h3>
-                <p class="section-sub" style="margin-bottom: 0;">Cotizaciones dinámicas (RC-LSEMA-001 / DG-LSEMA-003), Órdenes de Trabajo (RA-LSEMA-018) y Facturación Externa.</p>
-              </a>
-              <a href="/produccion" class="ui-card-link">
-                <div style="font-size: 1.5rem;">🏭</div>
-                <h3 class="section-title" style="margin-top: 0.4rem;">Taller de Producción & Maestranza</h3>
-                <p class="section-sub" style="margin-bottom: 0;">Órdenes de producción, asignación de técnicos (%s registrados) y catálogo ASTM (%s tarifas activas).</p>
-              </a>
-              <a href="/informes" class="ui-card-link">
-                <div style="font-size: 1.5rem;">📊</div>
-                <h3 class="section-title" style="margin-top: 0.4rem;">Informes RA-LSEMA-0002 & Excel</h3>
-                <p class="section-sub" style="margin-bottom: 0;">Matriz anual 12 meses x 8 categorías y planillas Excel (.xlsx) firmadas dinámicamente por <strong>%s</strong>.</p>
-              </a>
-            </div>
-            """.formatted(tecnicos, normas, SaseipLayoutView.esc(session.username())));
+        Widget cardsGrid = Div.of(
+                navModuleCard(
+                        "/centro-ei/cotizaciones",
+                        "🧪",
+                        "Centro Experimental de Ingeniería",
+                        "Cotizaciones dinámicas (RC-LSEMA-001 / DG-LSEMA-003), Órdenes de Trabajo (RA-LSEMA-018) y Facturación Externa."),
+                navModuleCard(
+                        "/produccion",
+                        "🏭",
+                        "Taller de Producción & Maestranza",
+                        "Órdenes de producción, asignación de técnicos (" + tecnicos + " registrados) y catálogo ASTM (" + normas + " tarifas activas)."),
+                navModuleCard(
+                        "/informes",
+                        "📊",
+                        "Informes RA-LSEMA-0002 & Excel",
+                        "Matriz anual 12 meses x 8 categorías y planillas Excel (.xlsx) firmadas dinámicamente por " + session.username() + ".")
+        ).modifier(new Modifier().cssClass("saseip-grid-3").style("margin-bottom: 1.25rem;"));
 
         boolean jwtValid = jwtMe != null && !jwtMe.containsKey("error") && jwtMe.get("username") != null;
-        String jwtBannerText = jwtValid
-                ? "🔐 <strong>Comunicación JWT Verificada con saseipback:</strong> Token Bearer válido para <strong>"
-                + SaseipLayoutView.esc(jwtMe.get("username")) + "</strong> en <code>" + SaseipLayoutView.esc(backendUrl)
-                + "</code> • Sesiones concurrentes activas: <strong>" + activeSessions + "</strong> • "
-                + "<a href=\"/jwt-status\" style=\"color: var(--primary); font-weight: 700;\">Ver detalle JWT →</a>"
-                : "⚠️ <strong>Aviso de Conexión JWT:</strong> Verifique conectividad con <code>" + SaseipLayoutView.esc(backendUrl)
-                + "</code> • <a href=\"/jwt-status\" style=\"color: var(--warning); font-weight: 700;\">Diagnosticar JWT →</a>";
+        Widget jwtMessage;
+        if (jwtValid) {
+            Link detailLink = Link.of("/jwt-status", "Ver detalle JWT →");
+            detailLink.modifier(new Modifier().style("color: var(--primary); font-weight: 700; text-decoration: none;"));
+            jwtMessage = Div.of(
+                    Span.of("🔐 "),
+                    SaseipFluxUi.bold("Comunicación JWT Verificada con saseipback: "),
+                    Span.of("Token Bearer válido para "),
+                    SaseipFluxUi.bold(String.valueOf(jwtMe.get("username"))),
+                    Span.of(" en "),
+                    SaseipFluxUi.monoBold(backendUrl),
+                    Span.of(" • Sesiones concurrentes activas: "),
+                    SaseipFluxUi.bold(String.valueOf(activeSessions)),
+                    Span.of(" • "),
+                    detailLink
+            );
+        } else {
+            Link diagLink = Link.of("/jwt-status", "Diagnosticar JWT →");
+            diagLink.modifier(new Modifier().style("color: var(--warning); font-weight: 700; text-decoration: none;"));
+            jwtMessage = Div.of(
+                    Span.of("⚠️ "),
+                    SaseipFluxUi.bold("Aviso de Conexión JWT: "),
+                    Span.of("Verifique conectividad con "),
+                    SaseipFluxUi.monoBold(backendUrl),
+                    Span.of(" • "),
+                    diagLink
+            );
+        }
 
-        Widget auditBanner = RawHtml.of("<div class=\"alert-info\" style=\"display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;\">"
-                + "<div>" + jwtBannerText + "</div>"
-                + "<div class=\"muted-xs\">Módulos <em>Acuerdo</em> y <em>Caja</em> delegados a SIPAF</div>"
-                + "</div>");
+        Widget sipafNote = SaseipFluxUi.muted("Módulos Acuerdo y Caja delegados a SIPAF");
 
-        return Div.of(kpiGrid, cardsGrid, auditBanner);
+        Widget auditBanner = Alert.of(jwtMessage, sipafNote)
+                .severity("info")
+                .modifier(new Modifier()
+                        .cssClass("alert-info")
+                        .style("display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;"));
+
+        return Column.of(kpiGrid, cardsGrid, auditBanner)
+                .modifier(new Modifier().style("width: 100%; display: flex; flex-direction: column;"));
+    }
+
+    private static Widget navModuleCard(String href, String icon, String title, String description) {
+        Widget iconBox = Div.of(Text.of(icon)).modifier(new Modifier().style("font-size: 1.5rem;"));
+        Widget h = Header.of(3, title).modifier(new Modifier().cssClass("section-title").style("margin-top: 0.4rem;"));
+        Widget p = Paragraph.of(description).modifier(new Modifier().cssClass("section-sub").style("margin-bottom: 0;"));
+        Link card = Link.of(href, iconBox, h, p);
+        card.modifier(new Modifier().cssClass("ui-card-link"));
+        return card;
     }
 
     private static Widget kpiCard(String title, String value, String sub, String color) {

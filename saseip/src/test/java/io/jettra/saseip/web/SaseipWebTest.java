@@ -51,9 +51,24 @@ public class SaseipWebTest {
         mockBackend.get("/api/v1/system/info", (req, res) -> res.json(Map.of(
                 "clientesCount", 2, "proyectosCount", 2, "tecnicosCount", 4,
                 "normasCount", 10, "cotizacionesCount", 1, "ordenesCount", 1, "facturasCount", 1)));
-        mockBackend.get("/api/v1/clientes", (req, res) -> res.json(List.of(Map.of(
-                "id", "CLI-01", "tipoCliente", "JURIDICO", "identificacion", "155650059-2-2017",
-                "digitoVerificador", "25", "nombreORazonSocial", "Instel Ing S.A.", "correoElectronico", "proyectos@insteling.pa"))));
+        mockBackend.get("/api/v1/clientes", (req, res) -> {
+            List<Map<String, Object>> list = new java.util.ArrayList<>();
+            list.add(Map.of(
+                    "id", "CLI-01", "tipoCliente", "JURIDICO", "identificacion", "155650059-2-2017",
+                    "digitoVerificador", "25", "nombreORazonSocial", "Instel Ing S.A.",
+                    "correoElectronico", "proyectos@insteling.pa", "telefono", "994-1001", "direccionCompleta", "Las Tablas"));
+            for (int i = 2; i <= 12; i++) {
+                list.add(Map.of(
+                        "id", String.format("CLI-%02d", i), "tipoCliente", "NATURAL",
+                        "identificacion", "7-700-" + String.format("%04d", i),
+                        "digitoVerificador", "0", "nombreORazonSocial", "Cliente Paginado " + i,
+                        "correoElectronico", "cliente" + i + "@lsema.utp.pa",
+                        "telefono", "6600-00" + String.format("%02d", i), "direccionCompleta", "Chitré"));
+            }
+            res.json(list);
+        });
+        mockBackend.get("/api/v1/ordenes", (req, res) -> res.json(List.of()));
+        mockBackend.get("/api/v1/facturas", (req, res) -> res.json(List.of()));
         mockBackend.get("/api/v1/proyectos", (req, res) -> res.json(List.of(Map.of(
                 "id", "PRY-01", "clienteId", "CLI-01", "numeroSecuencial", 1,
                 "codigoProyecto", "PRY-0001", "nombreProyecto", "Sub Estación Las Tablas"))));
@@ -106,6 +121,10 @@ public class SaseipWebTest {
         assertEquals(200, loginPage.statusCode());
         assertTrue(loginPage.body().contains("Personal Autorizado"));
         assertTrue(loginPage.body().contains("Centro Regional de Azuero"));
+        assertTrue(loginPage.body().contains("espresso-center"), "El login debe usar el componente JettraFlux Center");
+        assertTrue(loginPage.body().contains("saseip-login-screen"), "El login debe centrarse a pantalla completa");
+        assertTrue(loginPage.body().contains("#090d16"), "El login debe aplicar tema oscuro");
+        assertFalse(loginPage.body().contains("cdn.tailwindcss.com"), "El login debe usar JettraFlux puro sin CDN externo");
 
         // Sin cookie de sesión -> redirige 302 a /login
         HttpResponse<String> unauthDash = HTTP.send(
@@ -145,11 +164,37 @@ public class SaseipWebTest {
         assertTrue(jwtApi.body().contains("saseip_lsema_db"), "API /api/jwt-status debe retornar metadata de BD");
         assertTrue(jwtApi.body().contains("operador2"), "API /api/jwt-status debe reflejar operador2");
 
-        // Clientes DG-LSEMA-013, Cotizaciones dinámicas y Matriz RA-LSEMA-0002 con operador 2
-        HttpResponse<String> cliPage = getWithCookie("/clientes", cookieOp1);
-        assertEquals(200, cliPage.statusCode());
-        assertTrue(cliPage.body().contains("DG-LSEMA-013"));
-        assertTrue(cliPage.body().contains("Instel Ing S.A."));
+        // Clientes DG-LSEMA-013 con JettraFlux Datatable paginado (12 clientes, tamaño 5 -> 3 páginas)
+        HttpResponse<String> cliPage1 = getWithCookie("/clientes?size=5&page=1", cookieOp1);
+        assertEquals(200, cliPage1.statusCode());
+        assertTrue(cliPage1.body().contains("DG-LSEMA-013"));
+        assertTrue(cliPage1.body().contains("espresso-datatable"), "Directorio de clientes debe usar JettraFlux Datatable");
+        assertTrue(cliPage1.body().contains("clientes-datatable-pagination"), "Debe incluir controles de paginación JettraFlux");
+        assertTrue(cliPage1.body().contains("Página 1 de 3"), "Con 12 clientes y tamaño 5 debe mostrar Página 1 de 3");
+        assertTrue(cliPage1.body().contains("Mostrando 1–5 de 12 clientes"), "Página 1 debe mostrar rango 1–5 de 12");
+        assertTrue(cliPage1.body().contains("Instel Ing S.A."), "Página 1 debe contener el primer cliente");
+        assertTrue(cliPage1.body().contains("Cliente Paginado 5"), "Página 1 debe contener el cliente 5");
+        assertFalse(cliPage1.body().contains("Cliente Paginado 6"), "Página 1 no debe mostrar clientes de la página 2");
+
+        HttpResponse<String> cliPage2 = getWithCookie("/clientes?size=5&page=2", cookieOp1);
+        assertEquals(200, cliPage2.statusCode());
+        assertTrue(cliPage2.body().contains("Página 2 de 3"), "Página 2 debe mostrar Página 2 de 3");
+        assertTrue(cliPage2.body().contains("Mostrando 6–10 de 12 clientes"), "Página 2 debe mostrar rango 6–10 de 12");
+        assertTrue(cliPage2.body().contains("Cliente Paginado 6"), "Página 2 debe contener el cliente 6");
+        assertFalse(cliPage2.body().contains("Instel Ing S.A."), "Página 2 no debe mostrar el cliente 1");
+
+        HttpResponse<String> cliPage3 = getWithCookie("/clientes?size=5&page=3", cookieOp1);
+        assertEquals(200, cliPage3.statusCode());
+        assertTrue(cliPage3.body().contains("Página 3 de 3"));
+        assertTrue(cliPage3.body().contains("Mostrando 11–12 de 12 clientes"));
+        assertTrue(cliPage3.body().contains("Cliente Paginado 12"));
+
+        // Proyectos, Técnicos, Normas, Órdenes y Facturas con JettraFlux Datatable puro
+        for (String path : List.of("/proyectos", "/tecnicos", "/normas", "/centro-ei/ordenes", "/centro-ei/facturas")) {
+            HttpResponse<String> pageResp = getWithCookie(path, cookieOp1);
+            assertEquals(200, pageResp.statusCode());
+            assertTrue(pageResp.body().contains("espresso-datatable"), path + " debe renderizar JettraFlux Datatable");
+        }
 
         HttpResponse<String> cotPage = getWithCookie("/centro-ei/cotizaciones", cookieOp1);
         assertEquals(200, cotPage.statusCode());

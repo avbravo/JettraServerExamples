@@ -64,15 +64,16 @@ saseip/
     │   │   │   ├── SaseipBackendRestClient.java          # Contrato @RegisterRestClient
     │   │   │   └── SaseipApiClient.java                  # Cliente HTTP/JSON + Bearer JWT
     │   │   └── flux/
+    │   │       ├── SaseipFluxUi.java                     # Fábrica pura JettraFlux (formularios, Datatable y paginación)
     │   │       ├── SaseipLayoutView.java                 # Plantilla JettraFlux responsiva (hamburger + Dark/Light)
-    │   │       ├── LoginFluxView.java                    # Pantalla de acceso Personal Autorizado
+    │   │       ├── LoginFluxView.java                    # Pantalla de acceso Personal Autorizado (JettraFlux puro)
     │   │       ├── DashboardFluxView.java                # KPIs JettraFlux y estado JWT en vivo
     │   │       ├── JwtStatusFluxView.java                # Diagnóstico de Token JWT (/api/auth/me) y backend
-    │   │       ├── ClientesProyectosFluxView.java        # DG-LSEMA-013 & Proyectos
+    │   │       ├── ClientesProyectosFluxView.java        # DG-LSEMA-013 (Datatable paginado) & Proyectos
     │   │       ├── TecnicosNormasFluxView.java           # Técnicos depurados & Normas ASTM
     │   │       ├── CotizacionOrdenFluxView.java          # RC-LSEMA-001 & RA-LSEMA-018
     │   │       ├── FacturasInformesFluxView.java         # Facturas, Reimpresión, RA-0002 & Excel
-    │   │       └── PrintableDocumentViews.java           # Vistas PDF autocontenidas DG-003, RA-018 y Factura
+    │   │       └── PrintableDocumentViews.java           # Vistas PDF JettraFlux DG-003, RA-018 y Factura
     │   └── resources/META-INF/microprofile-config.properties
     └── test/java/io/jettra/saseip/web/SaseipWebTest.java
 ```
@@ -114,7 +115,7 @@ Puede sobreescribir la URL del backend o el puerto al ejecutar el JAR mediante `
 | :--- | :--- | :--- |
 | `/login` | **Acceso Personal Autorizado** | Encabezado institucional UTP Azuero, selector de sucursal y login multi-operador |
 | `/dashboard` | **Panel Operativo** | KPIs en vivo desde `SASEIPBACK`, sesiones activas y accesos rápidos a LSEMA, Producción y Reportes |
-| `/clientes` | **Clientes (DG-LSEMA-013)** | Alta Natural/Jurídico, botón reactivo **Formatear** (`#-#-####`), DV predeterminado `0`, correo obligatorio, búsqueda y formulario **Corregir Cédula/RUC** |
+| `/clientes` | **Clientes (DG-LSEMA-013)** | Alta Natural/Jurídico, botón reactivo **Formatear** (`#-#-####`), DV predeterminado `0`, correo obligatorio, búsqueda y **Directorio y Corrección de Cédula/RUC** en `Datatable` JettraFlux con **paginación** (`?q=...&page=1&size=10`, selector de 5/10/20/50 filas y navegación Primera/Anterior/Páginas/Siguiente/Última) |
 | `/proyectos` | **Proyectos de Obra** | Asignación secuencial automática por cliente, ficha de Ingeniero/Arquitecto residente y tabla histórica sincronizada |
 | `/tecnicos` | **Técnicos y Logística** | Formulario simplificado (Cédula + Formatear, Nombre Completo, Cargo, Conductor/Ayudante; sin campos legados de salario) |
 | `/normas` | **Normas ASTM y Tarifas** | Catálogo de las 8 categorías normadas, mantenimiento habilitado solo para `ADMINISTRADOR` / `JEFE_LABORATORIO` y visor de cláusulas DG-LSEMA-003 |

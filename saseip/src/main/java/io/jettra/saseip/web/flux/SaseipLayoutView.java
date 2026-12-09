@@ -3,6 +3,7 @@ package io.jettra.saseip.web.flux;
 import io.jettra.flux.core.FluxView;
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Badge;
 import io.jettra.flux.widgets.Button;
 import io.jettra.flux.widgets.Div;
@@ -10,7 +11,9 @@ import io.jettra.flux.widgets.Header;
 import io.jettra.flux.widgets.Link;
 import io.jettra.flux.widgets.Paragraph;
 import io.jettra.flux.widgets.RawHtml;
+import io.jettra.flux.widgets.RawScript;
 import io.jettra.flux.widgets.Row;
+import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.saseip.web.security.UserSession;
 
@@ -46,16 +49,10 @@ public class SaseipLayoutView extends FluxView {
         this.contentWidget = contentWidget;
     }
 
-    public SaseipLayoutView(String pageTitle, String activeMenu, UserSession session,
-                            String backendUrl, String flashSuccess, String flashError,
-                            String contentHtml) {
-        this(pageTitle, activeMenu, session, backendUrl, flashSuccess, flashError,
-                RawHtml.of(contentHtml != null ? contentHtml : ""));
-    }
-
     @Override
     public Widget build() {
-        Widget stylesAndScripts = RawHtml.of(getStylesAndScripts());
+        Widget styles = RawHtml.of(getStyles());
+        Widget scripts = RawScript.of(getScripts());
 
         Div backdrop = Div.of();
         backdrop.id("sidebarBackdrop");
@@ -67,7 +64,7 @@ public class SaseipLayoutView extends FluxView {
         Widget layoutWrapper = buildLayoutWrapper();
         Widget footer = buildFooter();
 
-        Div pageRoot = Div.of(stylesAndScripts, backdrop, topbar, layoutWrapper, footer);
+        Div pageRoot = Div.of(styles, scripts, backdrop, topbar, layoutWrapper, footer);
         pageRoot.modifier(new Modifier()
                 .cssClass("app-body flux-template-body")
                 .style("margin: 0; display: flex; flex-direction: column; min-height: 100vh; width: 100%;"));
@@ -104,9 +101,13 @@ public class SaseipLayoutView extends FluxView {
         leftGroup.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.75rem;"));
 
         // Botón conmutador de tema Claro / Oscuro
-        Button themeBtn = Button.of(
-                RawHtml.of("<span id=\"themeIcon\">🌙</span> <span id=\"themeLabel\" class=\"hide-mobile\">Oscuro</span>")
-        );
+        Span themeIcon = Span.of("🌙");
+        themeIcon.id("themeIcon");
+        Span themeLabel = Span.of("Oscuro");
+        themeLabel.id("themeLabel");
+        themeLabel.modifier(new Modifier().cssClass("hide-mobile"));
+
+        Button themeBtn = Button.of(themeIcon, Span.of(" "), themeLabel);
         themeBtn.id("btnThemeToggle");
         themeBtn.modifier(new Modifier()
                 .cssClass("theme-toggle-btn")
@@ -251,12 +252,16 @@ public class SaseipLayoutView extends FluxView {
         Div toolbar = Div.of(toolbarLeft, tabs);
         toolbar.modifier(new Modifier().cssClass("flux-center-toolbar"));
 
-        // Mensajes Flash (éxito / error)
-        Div flashBox = Div.of();
+        // Mensajes Flash (éxito / error) usando widgets JettraFlux Alert
+        Widget flashBox = Div.of();
         if (flashSuccess != null && !flashSuccess.isBlank()) {
-            flashBox = Div.of(RawHtml.of("<div class=\"alert-success\">✅ " + esc(flashSuccess) + "</div>"));
+            flashBox = Alert.of(Text.of("✅ " + flashSuccess))
+                    .severity("success")
+                    .modifier(new Modifier().cssClass("alert-success"));
         } else if (flashError != null && !flashError.isBlank()) {
-            flashBox = Div.of(RawHtml.of("<div class=\"alert-error\">⚠️ " + esc(flashError) + "</div>"));
+            flashBox = Alert.of(Text.of("⚠️ " + flashError))
+                    .severity("danger")
+                    .modifier(new Modifier().cssClass("alert-error"));
         }
 
         Div contentSurface = Div.of(flashBox, contentWidget != null ? contentWidget : Div.of());
@@ -270,7 +275,9 @@ public class SaseipLayoutView extends FluxView {
 
     private Widget buildFooter() {
         Div left = Div.of(Text.of("UTP — Centro Regional de Azuero • LSEMA • JettraFlux Pure Java 25 Reactive UI"));
-        Div right = Div.of(RawHtml.of("Backend JWT: <strong style=\"color: var(--success);\">● " + esc(backendUrl) + "</strong>"));
+        Span backendBadge = Span.of("● " + backendUrl);
+        backendBadge.modifier(new Modifier().style("color: var(--success); font-weight: 700;"));
+        Div right = Div.of(Span.of("Backend JWT: "), backendBadge);
         Div footer = Div.of(left, right);
         footer.modifier(new Modifier().cssClass("ui-layout-footer flux-layout-footer"));
         return footer;
@@ -317,13 +324,14 @@ public class SaseipLayoutView extends FluxView {
         }
     }
 
-    private static String getStylesAndScripts() {
+    private static String getStyles() {
         return """
           <style>
             :root, [data-theme="dark"] {
               --bg-body: #090d16;
               --bg-card: #131c31;
               --bg-subtle: #1e293b;
+              --bg-input: #0f172a;
               --bg-top: linear-gradient(90deg, #2e1065 0%, #4c1d95 45%, #0f172a 100%);
               --bg-sidebar: #0f172a;
               --bg-footer: #060911;
@@ -348,6 +356,7 @@ public class SaseipLayoutView extends FluxView {
               --bg-body: #f5f3ff;
               --bg-card: #ffffff;
               --bg-subtle: #f8fafc;
+              --bg-input: #ffffff;
               --bg-top: linear-gradient(90deg, #4f46e5 0%, #7c3aed 55%, #0284c7 100%);
               --bg-sidebar: #ffffff;
               --bg-footer: #ede9fe;
@@ -580,6 +589,13 @@ public class SaseipLayoutView extends FluxView {
               .saseip-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
               .saseip-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             }
+            .espresso-radio-container {
+              display: inline-flex; align-items: center; gap: 0.35rem; margin: 0;
+            }
+            .espresso-radio-container label {
+              margin: 0; font-size: 0.82rem; font-weight: 600; color: var(--text-main); cursor: pointer;
+            }
+            .espresso-datatable { width: 100%; border-collapse: collapse; }
             @media (max-width: 900px) {
               .hide-mobile { display: none !important; }
               .flux-layout-center { padding: 1rem; }
@@ -597,7 +613,11 @@ public class SaseipLayoutView extends FluxView {
               body.mobile-sidebar-open .sidebar-backdrop { display: block; }
             }
           </style>
-          <script>
+        """;
+    }
+
+    private static String getScripts() {
+        return """
             (function() {
               const savedTheme = localStorage.getItem('jettra-theme') || 'dark';
               document.documentElement.setAttribute('data-theme', savedTheme);
@@ -650,7 +670,6 @@ public class SaseipLayoutView extends FluxView {
                 document.body.classList.add('sidebar-collapsed');
               }
             });
-          </script>
         """;
     }
 }

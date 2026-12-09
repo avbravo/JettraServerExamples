@@ -1,11 +1,31 @@
 package io.jettra.saseip.web.flux;
 
 import io.jettra.flux.core.FluxView;
+import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.widgets.Alert;
+import io.jettra.flux.widgets.Badge;
+import io.jettra.flux.widgets.Button;
+import io.jettra.flux.widgets.Center;
+import io.jettra.flux.widgets.Column;
+import io.jettra.flux.widgets.Div;
+import io.jettra.flux.widgets.Form;
+import io.jettra.flux.widgets.Header;
+import io.jettra.flux.widgets.JettraFluxSelect;
+import io.jettra.flux.widgets.Label;
+import io.jettra.flux.widgets.PasswordField;
 import io.jettra.flux.widgets.RawHtml;
+import io.jettra.flux.widgets.Span;
+import io.jettra.flux.widgets.Text;
+import io.jettra.flux.widgets.TextInput;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Pantalla de Acceso Institucional SASEIP / LSEMA (Personal Autorizado).
+ * Pantalla de Acceso Institucional SASEIP / LSEMA (Personal Autorizado)
+ * construida íntegramente con componentes JettraFlux, centrada en el navegador
+ * y estilizada en tema oscuro consistente con el panel operativo SASEIP.
  */
 public class LoginFluxView extends FluxView {
 
@@ -19,55 +39,294 @@ public class LoginFluxView extends FluxView {
 
     @Override
     public Widget build() {
-        String errorHtml = (errorMessage != null && !errorMessage.isBlank())
-                ? "<div class=\"mb-4 p-3 rounded-lg bg-red-50 border border-red-300 text-red-800 text-sm\">⚠️ "
-                + SaseipLayoutView.esc(errorMessage) + "</div>"
-                : "";
+        Widget styles = RawHtml.of(getDarkLoginStyles());
 
-        String html = """
-            <script src="https://cdn.tailwindcss.com"></script>
-            <div class="min-h-screen bg-gradient-to-br from-slate-900 via-indigo-950 to-purple-950 flex items-center justify-center p-4 font-sans">
-              <div class="max-w-lg w-full bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
-                <div class="bg-gradient-to-r from-purple-900 to-indigo-900 p-6 text-white text-center">
-                  <div class="text-xs uppercase tracking-widest text-purple-200 font-semibold">Universidad Tecnológica de Panamá</div>
-                  <h1 class="text-lg font-extrabold mt-1">Centro Regional de Azuero – Sistema Automatizado de los Servicios Especializados de Ingeniería y Producción (SASEIP)</h1>
-                  <div class="mt-2 inline-block bg-white/15 px-3 py-1 rounded-full text-xs font-semibold">Personal Autorizado — LSEMA</div>
-                </div>
-                <div class="p-6">
-                  %s
-                  <form method="POST" action="/login" class="space-y-4">
-                    <div>
-                      <label class="block text-sm font-semibold text-slate-700 mb-1">Sucursal / Sede Operativa</label>
-                      <select name="sucursal" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
-                        <option value="Centro Regional de Azuero - UTP" selected>Centro Regional de Azuero - UTP (LSEMA)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label class="block text-sm font-semibold text-slate-700 mb-1">Identificador (login)</label>
-                      <input type="text" name="username" required placeholder="ej. lsema.recepcion o saseip.admin"
-                             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500" />
-                    </div>
-                    <div>
-                      <label class="block text-sm font-semibold text-slate-700 mb-1">Contraseña</label>
-                      <input type="password" name="password" required placeholder="••••••••"
-                             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500" />
-                    </div>
-                    <button type="submit" class="w-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold py-2.5 rounded-lg shadow transition">
-                      🔐 Entrar al Sistema
-                    </button>
-                  </form>
-                  <div class="mt-5 p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1">
-                    <div class="font-bold text-slate-700">Operadores Concurrentes Habilitados (Sin firmas en código duro):</div>
-                    <div>• <code>saseip.admin</code> / <code>pass123</code> (ADMINISTRADOR)</div>
-                    <div>• <code>ing.lab</code> / <code>lab2025</code> (JEFE_LABORATORIO)</div>
-                    <div>• <code>lsema.recepcion</code> / <code>lsema2025</code> (SECRETARIA_RECEPCION)</div>
-                    <div>• <code>operador2</code> / <code>op2025</code> (Operador Concurrente #2)</div>
-                    <div class="pt-1 text-[11px] text-slate-400">Backend SASEIPBACK: %s</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            """.formatted(errorHtml, SaseipLayoutView.esc(backendUrl));
-        return RawHtml.of(html);
+        // Encabezado institucional UTP Azuero (tema oscuro púrpura-índigo)
+        Div utpLabel = Div.of(Text.of("Universidad Tecnológica de Panamá"));
+        utpLabel.modifier(new Modifier().cssClass("login-utp-label"));
+
+        Header title = Header.of(1,
+                "Centro Regional de Azuero – Sistema Automatizado de los Servicios Especializados de Ingeniería y Producción (SASEIP)");
+        title.modifier(new Modifier().cssClass("login-title"));
+
+        Badge personalBadge = Badge.of("Personal Autorizado — LSEMA");
+        personalBadge.modifier(new Modifier().cssClass("login-badge"));
+
+        Div cardHeader = Div.of(utpLabel, title, personalBadge);
+        cardHeader.modifier(new Modifier().cssClass("login-card-header"));
+
+        // Cuerpo del formulario en tema oscuro
+        List<Widget> bodyChildren = new ArrayList<>();
+        if (errorMessage != null && !errorMessage.isBlank()) {
+            Alert errAlert = Alert.of(Text.of("⚠️ " + errorMessage)).severity("danger");
+            errAlert.modifier(new Modifier().cssClass("login-error-alert"));
+            bodyChildren.add(errAlert);
+        }
+
+        JettraFluxSelect sucursalSelect = JettraFluxSelect.of("login-sucursal", "sucursal")
+                .addOption("Centro Regional de Azuero - UTP", "Centro Regional de Azuero - UTP (LSEMA)", true)
+                .modifier(new Modifier().cssClass("login-input"));
+
+        TextInput usernameInput = TextInput.builder()
+                .id("login-username")
+                .name("username")
+                .placeholder("ej. lsema.recepcion o saseip.admin")
+                .required(true)
+                .modifier(new Modifier().cssClass("login-input"))
+                .build();
+
+        PasswordField passwordInput = PasswordField.of("password", "••••••••");
+        passwordInput.id("login-password");
+        passwordInput.modifier(new Modifier().attribute("required", "required").cssClass("login-input"));
+
+        Button submitBtn = Button.of("🔐 Entrar al Sistema");
+        submitBtn.modifier(new Modifier()
+                .attribute("type", "submit")
+                .cssClass("login-submit-btn"));
+
+        Form loginForm = Form.of(
+                loginField("Sucursal / Sede Operativa", sucursalSelect),
+                loginField("Identificador (login)", usernameInput),
+                loginField("Contraseña", passwordInput),
+                submitBtn
+        ).action("/login").method("POST");
+        loginForm.modifier(new Modifier().cssClass("login-form"));
+        bodyChildren.add(loginForm);
+
+        // Panel oscuro de operadores concurrentes habilitados
+        Div infoBox = Div.of(
+                Div.of(Text.of("Operadores Concurrentes Habilitados (Sin firmas en código duro):"))
+                        .modifier(new Modifier().cssClass("login-info-title")),
+                credentialLine("saseip.admin", "pass123", "(ADMINISTRADOR)"),
+                credentialLine("ing.lab", "lab2025", "(JEFE_LABORATORIO)"),
+                credentialLine("lsema.recepcion", "lsema2025", "(SECRETARIA_RECEPCION)"),
+                credentialLine("operador2", "op2025", "(Operador Concurrente #2)"),
+                Div.of(Text.of("Backend SASEIPBACK: " + backendUrl))
+                        .modifier(new Modifier().cssClass("login-backend-url"))
+        );
+        infoBox.modifier(new Modifier().cssClass("login-info-box"));
+        bodyChildren.add(infoBox);
+
+        Div cardBody = Div.of(bodyChildren.toArray(new Widget[0]));
+        cardBody.modifier(new Modifier().cssClass("login-card-body"));
+
+        Div loginCard = Div.of(cardHeader, cardBody);
+        loginCard.id("saseipLoginCard");
+        loginCard.modifier(new Modifier().cssClass("login-card"));
+
+        Center centered = Center.of(loginCard);
+        centered.modifier(new Modifier().cssClass("saseip-login-center"));
+
+        Div screen = Div.of(styles, centered);
+        screen.id("saseipLoginScreen");
+        screen.modifier(new Modifier().cssClass("saseip-login-screen"));
+        return screen;
+    }
+
+    private Widget loginField(String labelText, Widget input) {
+        Label lbl = Label.of(labelText);
+        lbl.modifier(new Modifier().cssClass("login-label"));
+        return Column.of(lbl, input).modifier(new Modifier().cssClass("login-field"));
+    }
+
+    private Widget credentialLine(String user, String pass, String role) {
+        return Div.of(
+                Span.of("• "),
+                Span.of(user).modifier(new Modifier().cssClass("login-code")),
+                Span.of(" / "),
+                Span.of(pass).modifier(new Modifier().cssClass("login-code")),
+                Span.of(" " + role)
+        ).modifier(new Modifier().cssClass("login-cred-line"));
+    }
+
+    private static String getDarkLoginStyles() {
+        return """
+          <style>
+            html, body {
+              margin: 0 !important;
+              padding: 0 !important;
+              width: 100% !important;
+              min-height: 100vh !important;
+              background: #090d16 !important;
+              color: #f8fafc !important;
+              font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            }
+            #jettra-flux-root {
+              width: 100% !important;
+              min-height: 100vh !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              display: flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+            }
+            .saseip-login-screen {
+              width: 100%;
+              min-height: 100vh;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              padding: 1.5rem;
+              box-sizing: border-box;
+              background:
+                radial-gradient(circle at 18% 18%, rgba(124, 58, 237, 0.28), transparent 45%),
+                radial-gradient(circle at 82% 82%, rgba(56, 189, 248, 0.16), transparent 45%),
+                linear-gradient(135deg, #090d16 0%, #111827 50%, #1e1b4b 100%);
+            }
+            .saseip-login-center {
+              width: 100%;
+              display: flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+            }
+            .login-card {
+              width: 100%;
+              max-width: 480px;
+              margin: 0 auto;
+              background: #131c31;
+              border: 1px solid #2e3b52;
+              border-radius: 16px;
+              overflow: hidden;
+              box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(139, 92, 246, 0.14);
+            }
+            .login-card-header {
+              background: linear-gradient(120deg, #2e1065 0%, #4c1d95 55%, #1e1b4b 100%);
+              padding: 1.5rem 1.5rem 1.35rem 1.5rem;
+              text-align: center;
+              border-bottom: 1px solid rgba(167, 139, 250, 0.22);
+            }
+            .login-utp-label {
+              font-size: 0.72rem;
+              text-transform: uppercase;
+              letter-spacing: 0.12em;
+              color: #ddd6fe;
+              font-weight: 700;
+            }
+            .login-title {
+              font-size: 1.06rem !important;
+              font-weight: 800 !important;
+              margin: 0.45rem 0 0 0 !important;
+              line-height: 1.4 !important;
+              color: #ffffff !important;
+            }
+            .login-badge {
+              display: inline-block;
+              margin-top: 0.65rem;
+              background: rgba(139, 92, 246, 0.28) !important;
+              color: #f5f3ff !important;
+              border: 1px solid rgba(196, 181, 253, 0.35) !important;
+              padding: 0.24rem 0.8rem;
+              border-radius: 999px;
+              font-size: 0.73rem;
+              font-weight: 700;
+            }
+            .login-card-body {
+              padding: 1.5rem;
+            }
+            .login-error-alert {
+              margin-bottom: 1rem;
+              padding: 0.75rem 0.9rem;
+              border-radius: 8px;
+              background: rgba(239, 68, 68, 0.15) !important;
+              border: 1px solid rgba(239, 68, 68, 0.45) !important;
+              color: #fecaca !important;
+              font-size: 0.84rem;
+              font-weight: 600;
+            }
+            .login-form {
+              display: flex;
+              flex-direction: column;
+              gap: 0.95rem;
+            }
+            .login-field {
+              display: flex;
+              flex-direction: column;
+              width: 100%;
+              gap: 0.32rem;
+            }
+            .login-label {
+              display: block;
+              font-size: 0.8rem !important;
+              font-weight: 700 !important;
+              color: #cbd5e1 !important;
+              margin: 0 !important;
+            }
+            .login-input,
+            .login-card input.login-input,
+            .login-card select.login-input {
+              width: 100% !important;
+              box-sizing: border-box !important;
+              background: #0f172a !important;
+              color: #f8fafc !important;
+              border: 1px solid #334155 !important;
+              border-radius: 8px !important;
+              padding: 0.6rem 0.8rem !important;
+              font-size: 0.88rem !important;
+              outline: none !important;
+              transition: border-color 0.15s ease, box-shadow 0.15s ease;
+            }
+            .login-card input.login-input::placeholder {
+              color: #64748b !important;
+            }
+            .login-card input.login-input:focus,
+            .login-card select.login-input:focus {
+              border-color: #8b5cf6 !important;
+              box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.22) !important;
+            }
+            .login-submit-btn {
+              width: 100% !important;
+              margin-top: 0.25rem;
+              background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%) !important;
+              color: #ffffff !important;
+              font-weight: 700 !important;
+              padding: 0.72rem 1rem !important;
+              border-radius: 8px !important;
+              border: none !important;
+              cursor: pointer !important;
+              font-size: 0.92rem !important;
+              box-shadow: 0 8px 20px rgba(124, 58, 237, 0.35) !important;
+              transition: filter 0.15s ease, transform 0.1s ease;
+            }
+            .login-submit-btn:hover {
+              filter: brightness(1.1);
+            }
+            .login-info-box {
+              margin-top: 1.25rem;
+              padding: 0.85rem 0.95rem;
+              background: #0f172a;
+              border: 1px solid #2e3b52;
+              border-radius: 10px;
+              font-size: 0.76rem;
+              color: #94a3b8;
+              display: flex;
+              flex-direction: column;
+              gap: 0.28rem;
+            }
+            .login-info-title {
+              font-weight: 700;
+              color: #e2e8f0;
+              margin-bottom: 0.2rem;
+            }
+            .login-cred-line {
+              line-height: 1.45;
+            }
+            .login-code {
+              font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+              background: rgba(139, 92, 246, 0.18);
+              color: #c4b5fd;
+              border: 1px solid rgba(139, 92, 246, 0.3);
+              padding: 0.06rem 0.35rem;
+              border-radius: 4px;
+            }
+            .login-backend-url {
+              padding-top: 0.4rem;
+              margin-top: 0.2rem;
+              border-top: 1px solid #1e293b;
+              font-size: 0.72rem;
+              color: #64748b;
+              font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            }
+          </style>
+        """;
     }
 }

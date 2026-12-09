@@ -1,12 +1,22 @@
 package io.jettra.saseip.web.flux;
 
+import io.jettra.flux.core.Modifier;
+import io.jettra.flux.core.Widget;
+import io.jettra.flux.widgets.Column;
+import io.jettra.flux.widgets.Div;
+import io.jettra.flux.widgets.Form;
+import io.jettra.flux.widgets.JettraFluxSelect;
+import io.jettra.flux.widgets.Row;
+import io.jettra.flux.widgets.Span;
+import io.jettra.flux.widgets.Text;
 import io.jettra.saseip.web.security.UserSession;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Vistas JettraFlux puras y responsivas para Facturación Externa, Reimpresión Universal,
+ * Vistas 100% JettraFlux para Facturación Externa, Reimpresión Universal,
  * Matriz Anual RA-LSEMA-0002 y Exportación Excel (.xlsx).
  */
 public final class FacturasInformesFluxView {
@@ -14,304 +24,269 @@ public final class FacturasInformesFluxView {
     private FacturasInformesFluxView() {
     }
 
-    public static String renderFacturasYReimpresion(List<Map<String, Object>> ordenes,
-                                                    List<Map<String, Object>> facturas,
-                                                    String preselectOrdenId) {
-        StringBuilder ordOpts = new StringBuilder("<option value=\"\">Seleccione Orden de Trabajo...</option>");
+    public static Widget buildFacturasYReimpresion(List<Map<String, Object>> ordenes,
+                                                   List<Map<String, Object>> facturas,
+                                                   String preselectOrdenId) {
+        // ---- Tarjeta Izquierda: Liquidación y Facturación Externa ----
+        JettraFluxSelect ordSelect = SaseipFluxUi.select("fac-orden", "ordenTrabajoId").required(true);
+        ordSelect.addOption("", "Seleccione Orden de Trabajo...", preselectOrdenId == null || preselectOrdenId.isBlank());
         for (Map<String, Object> o : ordenes) {
             if ("ANULADO".equals(String.valueOf(o.get("estado")))) continue;
-            String oid = SaseipLayoutView.esc(o.get("id"));
-            String sel = oid.equals(preselectOrdenId) ? " selected" : "";
-            ordOpts.append("<option value=\"").append(oid).append("\"").append(sel).append(">")
-                    .append(SaseipLayoutView.esc(o.get("codigoOrden"))).append(" — ")
-                    .append(SaseipLayoutView.money(o.get("granTotal"))).append(" (")
-                    .append(SaseipLayoutView.esc(o.get("tipoServicio"))).append(")</option>");
+            String oid = str(o.get("id"));
+            String label = str(o.get("codigoOrden")) + " — " + SaseipLayoutView.money(o.get("granTotal"))
+                    + " (" + str(o.get("tipoServicio")) + ")";
+            ordSelect.addOption(oid, label, oid.equals(preselectOrdenId));
         }
 
-        StringBuilder facRows = new StringBuilder();
+        Div cargosRow = Div.of(
+                SaseipFluxUi.field("Transporte (B/.)",
+                        SaseipFluxUi.numberInput(null, "cargoTransporte", "0.00", "0.00", "0", null, "0.01", false, "mono")),
+                SaseipFluxUi.field("Honorarios Técnicos (B/.)",
+                        SaseipFluxUi.numberInput(null, "cargoHonorariosTecnicos", "0.00", "0.00", "0", null, "0.01", false, "mono")),
+                SaseipFluxUi.field("Descuento (B/.)",
+                        SaseipFluxUi.numberInput(null, "descuento", "0.00", "0.00", "0", null, "0.01", false, "mono"))
+        );
+        cargosRow.modifier(new Modifier().cssClass("saseip-grid-3"));
+
+        Form facForm = Form.of(
+                SaseipFluxUi.field("Orden de Trabajo a Facturar *", ordSelect),
+                cargosRow,
+                SaseipFluxUi.submitButton("🧾 Emitir Comprobante de Factura", "app-btn-primary btn-full")
+        ).action("/centro-ei/facturas").method("POST");
+
+        Widget facCard = SaseipFluxUi.card(
+                SaseipFluxUi.sectionTitle("Liquidación y Facturación Externa"),
+                SaseipFluxUi.sectionSub(
+                        "Desglosa Servicios, Transporte, Honorarios Técnicos, Descuento y Gran Total. Las órdenes de Apoyo/Exoneración omiten facturación."),
+                facForm
+        );
+
+        // ---- Tarjeta Derecha: Reimpresión Universal ----
+        JettraFluxSelect tipoSelect = SaseipFluxUi.select("reimp-tipo", "tipo")
+                .addOption("COTIZACION", "Cotización (DG-LSEMA-003)", true)
+                .addOption("ORDEN", "Orden de Trabajo (RA-LSEMA-018)")
+                .addOption("FACTURA", "Factura Externa");
+
+        Form reimpForm = Form.of(
+                SaseipFluxUi.field("Tipo de Documento", tipoSelect),
+                SaseipFluxUi.field("Número Secuencial *",
+                        SaseipFluxUi.numberInput(null, "numero", "Ej. 1971, 9981 o 11051", "", "1", null, "1", true, "mono")),
+                SaseipFluxUi.submitButton("🖨️ Abrir Vista Previa para Reimprimir", "app-btn-secondary btn-full")
+        ).action("/centro-ei/reimprimir").method("GET");
+        reimpForm.modifier(new Modifier().attribute("target", "_blank"));
+
+        Widget reimpCard = SaseipFluxUi.card(
+                SaseipFluxUi.sectionTitle("Reimpresión Universal de Documentos"),
+                SaseipFluxUi.sectionSub("Busque por número secuencial para reimprimir cualquier Cotización, Orden de Trabajo o Factura."),
+                reimpForm
+        );
+
+        Div topSplit = Div.of(facCard, reimpCard);
+        topSplit.modifier(new Modifier().cssClass("saseip-split").style("margin-bottom: 1.25rem;"));
+
+        // ---- Tabla de Facturas Emitidas (JettraFlux Datatable) ----
+        List<List<Widget>> facRows = new ArrayList<>();
         for (Map<String, Object> f : facturas) {
-            String fid = SaseipLayoutView.esc(f.get("id"));
-            facRows.append("""
-                <tr>
-                  <td class="mono"><strong>#%s</strong></td>
-                  <td>%s</td>
-                  <td class="mono">%s</td>
-                  <td class="mono">%s</td>
-                  <td class="mono">%s</td>
-                  <td class="mono" style="color:var(--danger);">-%s</td>
-                  <td class="mono" style="color:var(--success); font-weight:800;">%s</td>
-                  <td class="muted-xs">%s</td>
-                  <td><a href="/centro-ei/facturas/%s/preview" target="_blank" class="app-btn-secondary app-btn-sm">🖨️ Imprimir</a></td>
-                </tr>
-                """.formatted(
-                    SaseipLayoutView.esc(f.get("numeroFacturaFiscal")),
-                    SaseipLayoutView.esc(f.get("fechaFactura")),
-                    SaseipLayoutView.money(f.get("subtotalServicios")),
-                    SaseipLayoutView.money(f.get("cargoTransporte")),
-                    SaseipLayoutView.money(f.get("cargoHonorariosTecnicos")),
-                    SaseipLayoutView.money(f.get("descuento")),
-                    SaseipLayoutView.money(f.get("totalAPagar")),
-                    SaseipLayoutView.esc(f.get("usuarioFacturadorId")),
-                    fid));
+            String fid = str(f.get("id"));
+            facRows.add(List.of(
+                    SaseipFluxUi.monoBold("#" + str(f.get("numeroFacturaFiscal"))),
+                    Text.of(str(f.get("fechaFactura"))),
+                    Span.of(SaseipLayoutView.money(f.get("subtotalServicios"))).modifier(new Modifier().cssClass("mono")),
+                    Span.of(SaseipLayoutView.money(f.get("cargoTransporte"))).modifier(new Modifier().cssClass("mono")),
+                    Span.of(SaseipLayoutView.money(f.get("cargoHonorariosTecnicos"))).modifier(new Modifier().cssClass("mono")),
+                    SaseipFluxUi.monoColored("-" + SaseipLayoutView.money(f.get("descuento")), "var(--danger)"),
+                    SaseipFluxUi.monoColored(SaseipLayoutView.money(f.get("totalAPagar")), "var(--success)"),
+                    SaseipFluxUi.mutedInline(str(f.get("usuarioFacturadorId"))),
+                    SaseipFluxUi.linkButton("/centro-ei/facturas/" + fid + "/preview", "🖨️ Imprimir", "app-btn-secondary app-btn-sm", true)
+            ));
         }
 
-        return """
-            <div class="saseip-split" style="margin-bottom:1.25rem;">
-              <div class="ui-card">
-                <h3 class="section-title">Liquidación y Facturación Externa</h3>
-                <p class="section-sub">Desglosa Servicios, Transporte, Honorarios Técnicos, Descuento y Gran Total. Las órdenes de Apoyo/Exoneración omiten facturación.</p>
-                <form method="POST" action="/centro-ei/facturas">
-                  <div class="form-group">
-                    <label class="form-label">Orden de Trabajo a Facturar *</label>
-                    <select name="ordenTrabajoId" required class="app-select">%s</select>
-                  </div>
-                  <div class="saseip-grid-3">
-                    <div class="form-group">
-                      <label class="form-label">Transporte (B/.)</label>
-                      <input type="number" step="0.01" min="0" name="cargoTransporte" value="0.00" class="app-input mono" />
-                    </div>
-                    <div class="form-group">
-                      <label class="form-label">Honorarios Técnicos (B/.)</label>
-                      <input type="number" step="0.01" min="0" name="cargoHonorariosTecnicos" value="0.00" class="app-input mono" />
-                    </div>
-                    <div class="form-group">
-                      <label class="form-label">Descuento (B/.)</label>
-                      <input type="number" step="0.01" min="0" name="descuento" value="0.00" class="app-input mono" />
-                    </div>
-                  </div>
-                  <button type="submit" class="app-btn-primary btn-full">🧾 Emitir Comprobante de Factura</button>
-                </form>
-              </div>
+        Widget listCard = SaseipFluxUi.card(
+                SaseipFluxUi.sectionTitle("Facturas Emitidas"),
+                SaseipFluxUi.datatable(
+                        "facturas-datatable",
+                        List.of("No. Factura", "Fecha", "Servicios", "Transporte", "Técnico", "Descuento", "Gran Total", "Emitida por", "Acción"),
+                        facRows,
+                        "No hay facturas emitidas.")
+        );
 
-              <div class="ui-card">
-                <h3 class="section-title">Reimpresión Universal de Documentos</h3>
-                <p class="section-sub">Busque por número secuencial para reimprimir cualquier Cotización, Orden de Trabajo o Factura.</p>
-                <form method="GET" action="/centro-ei/reimprimir" target="_blank">
-                  <div class="form-group">
-                    <label class="form-label">Tipo de Documento</label>
-                    <select name="tipo" class="app-select">
-                      <option value="COTIZACION">Cotización (DG-LSEMA-003)</option>
-                      <option value="ORDEN">Orden de Trabajo (RA-LSEMA-018)</option>
-                      <option value="FACTURA">Factura Externa</option>
-                    </select>
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">Número Secuencial *</label>
-                    <input type="number" name="numero" required placeholder="Ej. 1971, 9981 o 11051" class="app-input mono" />
-                  </div>
-                  <button type="submit" class="app-btn-secondary btn-full">🖨️ Abrir Vista Previa para Reimprimir</button>
-                </form>
-              </div>
-            </div>
-
-            <div class="ui-card">
-              <h3 class="section-title" style="margin-bottom:0.85rem;">Facturas Emitidas</h3>
-              <div class="table-responsive">
-                <table class="app-table">
-                  <thead>
-                    <tr>
-                      <th>No. Factura</th>
-                      <th>Fecha</th>
-                      <th>Servicios</th>
-                      <th>Transporte</th>
-                      <th>Técnico</th>
-                      <th>Descuento</th>
-                      <th>Gran Total</th>
-                      <th>Emitida por</th>
-                      <th>Acción</th>
-                    </tr>
-                  </thead>
-                  <tbody>%s</tbody>
-                </table>
-              </div>
-            </div>
-            """.formatted(ordOpts.toString(), facRows.toString());
+        return Column.of(topSplit, listCard)
+                .modifier(new Modifier().style("width: 100%; display: flex; flex-direction: column;"));
     }
 
     @SuppressWarnings("unchecked")
-    public static String renderInformes(Map<String, Object> matrizResp,
-                                        Map<String, Object> mensualResp,
-                                        int anio, int mes, String depto, String metrica, String seg, String tipoExcel,
-                                        UserSession session) {
+    public static Widget buildInformes(Map<String, Object> matrizResp,
+                                       Map<String, Object> mensualResp,
+                                       int anio, int mes, String depto, String metrica, String seg, String tipoExcel,
+                                       UserSession session) {
         List<Map<String, Object>> filas = matrizResp.get("filas") instanceof List<?> l
                 ? (List<Map<String, Object>>) l : List.of();
         boolean esCant = "CANTIDAD".equalsIgnoreCase(metrica);
 
-        StringBuilder matrixRows = new StringBuilder();
+        // ---- Cabecera Matriz RA-LSEMA-0002 ----
+        Div headerTop = Div.of(
+                Div.of(
+                        SaseipFluxUi.sectionTitle("Reporte Anual de Producción y Servicios — RA-LSEMA-0002"),
+                        SaseipFluxUi.sectionSubNoMargin(
+                                "Matriz 12 meses x 8 categorías normadas. Firma inyectada dinámicamente desde el JWT del operador autenticado.")
+                ),
+                SaseipFluxUi.actionButton("🖨️ Imprimir RA-LSEMA-0002", "window.print()", "app-btn-secondary app-btn-sm")
+        );
+        headerTop.modifier(new Modifier().style(
+                "display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.85rem;"));
+
+        // ---- Formulario de Filtros ----
+        JettraFluxSelect deptoSel = SaseipFluxUi.select("inf-depto", "departamento")
+                .addOption("TODOS", "Todas", "TODOS".equalsIgnoreCase(depto))
+                .addOption("CENTRO_EXPERIMENTAL", "Centro Exp.", "CENTRO_EXPERIMENTAL".equalsIgnoreCase(depto))
+                .addOption("PRODUCCION", "Producción", "PRODUCCION".equalsIgnoreCase(depto))
+                .addOption("AGRIMENSURA", "Agrimensura", "AGRIMENSURA".equalsIgnoreCase(depto));
+
+        JettraFluxSelect metricaSel = SaseipFluxUi.select("inf-metrica", "metrica")
+                .addOption("INGRESOS", "Ingresos (B/.)", "INGRESOS".equalsIgnoreCase(metrica))
+                .addOption("CANTIDAD", "Cantidad", "CANTIDAD".equalsIgnoreCase(metrica));
+
+        JettraFluxSelect segSel = SaseipFluxUi.select("inf-seg", "segmentacion")
+                .addOption("GLOBAL", "Global", "GLOBAL".equalsIgnoreCase(seg))
+                .addOption("INTERNA", "Interna", "INTERNA".equalsIgnoreCase(seg))
+                .addOption("EXTERNA", "Externa", "EXTERNA".equalsIgnoreCase(seg))
+                .addOption("CONVENIO_ACUERDO", "Convenio", "CONVENIO_ACUERDO".equalsIgnoreCase(seg))
+                .addOption("APOYO", "Apoyo", "APOYO".equalsIgnoreCase(seg))
+                .addOption("ANULADAS", "Anuladas", "ANULADAS".equalsIgnoreCase(seg));
+
+        Div submitBox = Div.of(SaseipFluxUi.submitButton("🔍 Generar", "app-btn-primary btn-full"));
+        submitBox.modifier(new Modifier().style("display: flex; align-items: flex-end; padding-bottom: 0.75rem;"));
+
+        Form filterForm = Form.of(
+                SaseipFluxUi.field("Año Fiscal",
+                        SaseipFluxUi.numberInput(null, "anio", String.valueOf(anio), String.valueOf(anio), "2000", "2100", "1", false, "")),
+                SaseipFluxUi.field("Mes (Excel)",
+                        SaseipFluxUi.numberInput(null, "mes", "0 = Todo el año", String.valueOf(mes), "0", "12", "1", false, "")),
+                SaseipFluxUi.field("Unidad", deptoSel),
+                SaseipFluxUi.field("Métrica", metricaSel),
+                SaseipFluxUi.field("Segmentación", segSel),
+                submitBox
+        ).action("/informes").method("GET");
+        filterForm.modifier(new Modifier()
+                .cssClass("saseip-grid-6")
+                .style("margin-bottom: 1rem; background: var(--bg-body); padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border-subtle);"));
+
+        // ---- Tabla Matriz 12x8 (JettraFlux Datatable) ----
+        List<List<Widget>> matrixRows = new ArrayList<>();
         for (Map<String, Object> f : filas) {
-            matrixRows.append("<tr>")
-                    .append("<td><strong>").append(SaseipLayoutView.esc(f.get("nombreMes"))).append("</strong></td>")
-                    .append(cell(f.get("capacidadSoporteSuelo"), esCant))
-                    .append(cell(f.get("compresionBloquesCilindros"), esCant))
-                    .append(cell(f.get("sueloSubrasantes"), esCant))
-                    .append(cell(f.get("percolacion"), esCant))
-                    .append(cell(f.get("concreto"), esCant))
-                    .append(cell(f.get("materiales"), esCant))
-                    .append(cell(f.get("agrimensura"), esCant))
-                    .append(cell(f.get("otros"), esCant))
-                    .append("<td class=\"mono text-right\" style=\"font-weight:800; color:var(--primary);\">")
-                    .append(fmtMetric(f.get("totalMes"), esCant)).append("</td></tr>");
+            matrixRows.add(List.of(
+                    SaseipFluxUi.bold(str(f.get("nombreMes"))),
+                    metricCell(f.get("capacidadSoporteSuelo"), esCant),
+                    metricCell(f.get("compresionBloquesCilindros"), esCant),
+                    metricCell(f.get("sueloSubrasantes"), esCant),
+                    metricCell(f.get("percolacion"), esCant),
+                    metricCell(f.get("concreto"), esCant),
+                    metricCell(f.get("materiales"), esCant),
+                    metricCell(f.get("agrimensura"), esCant),
+                    metricCell(f.get("otros"), esCant),
+                    Div.of(SaseipFluxUi.monoColored(fmtMetric(f.get("totalMes"), esCant), "var(--primary)"))
+                            .modifier(new Modifier().cssClass("text-right"))
+            ));
         }
+
+        String totalAnual = fmtMetric(matrizResp.getOrDefault("totalAnual", 0), esCant);
+        String firmadoPor = str(matrizResp.getOrDefault("emitidoPor", session.username()));
+
+        Widget matrixTable = SaseipFluxUi.datatable(
+                "matriz-ra0002-datatable",
+                List.of("Mes", "Soporte Suelo", "Compresión", "Suelo/Sub-base", "Percolación",
+                        "Concreto", "Materiales", "Agrimensura", "Otros", "Total Mes"),
+                matrixRows,
+                "Sin registros en la matriz anual para el filtro seleccionado.");
+
+        Div totalSummaryBar = Div.of(
+                SaseipFluxUi.bold("TOTAL ANUAL CONSOLIDADO (" + anio + "):"),
+                SaseipFluxUi.monoColored(totalAnual, "var(--primary)")
+        );
+        totalSummaryBar.modifier(new Modifier().style(
+                "display: flex; justify-content: flex-end; align-items: center; gap: 1rem; margin-top: 0.65rem; "
+                        + "padding: 0.65rem 0.9rem; background: var(--primary-light); border-radius: 8px; font-size: 0.92rem;"));
+
+        Div signatureLine = Div.of(
+                SaseipFluxUi.bold(firmadoPor),
+                Span.of(" — Operador Autenticado (UTP Azuero - LSEMA)")
+        );
+        signatureLine.modifier(new Modifier().style(
+                "display: inline-block; border-top: 1px solid var(--text-muted); padding: 0.25rem 2rem 0 2rem;"));
+
+        Div signatureBox = Div.of(signatureLine);
+        signatureBox.modifier(new Modifier()
+                .cssClass("muted-xs")
+                .style("margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); text-align: center;"));
+
+        Widget matrixCard = SaseipFluxUi.cardWithStyle(
+                "margin-bottom: 1.25rem;",
+                headerTop,
+                filterForm,
+                matrixTable,
+                totalSummaryBar,
+                signatureBox
+        );
+
+        // ---- Tarjeta Reporte Operativo Mensual y Exportación Excel (.xlsx) ----
+        Div excelHeader = Div.of(
+                Div.of(
+                        SaseipFluxUi.sectionTitle("Reporte Operativo Mensual y Exportación Microsoft Excel (.xlsx)"),
+                        SaseipFluxUi.sectionSubNoMargin(
+                                "Columnas normalizadas: Secuencial, Fecha, Cliente, Detalle, Importe B/., Responsable y Operador Emisor.")
+                ),
+                Row.of(
+                        SaseipFluxUi.linkButton(
+                                "/informes/exportar-xlsx?anio=" + anio + "&mes=" + mes + "&tipo=COTIZACION",
+                                "📥 Excel Cotizaciones (.xlsx)", "app-btn-success app-btn-sm", false),
+                        SaseipFluxUi.linkButton(
+                                "/informes/exportar-xlsx?anio=" + anio + "&mes=" + mes + "&tipo=ORDEN",
+                                "📥 Excel Órdenes (.xlsx)", "app-btn-primary app-btn-sm", false)
+                ).modifier(new Modifier().cssClass("input-row"))
+        );
+        excelHeader.modifier(new Modifier().style(
+                "display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.85rem;"));
 
         List<Map<String, Object>> opFilas = mensualResp.get("filas") instanceof List<?> l
                 ? (List<Map<String, Object>>) l : List.of();
-        StringBuilder excelRows = new StringBuilder();
+        List<List<Widget>> excelRows = new ArrayList<>();
         for (Map<String, Object> r : opFilas) {
-            excelRows.append("""
-                <tr>
-                  <td class="mono"><strong>%s</strong></td>
-                  <td>%s</td>
-                  <td><strong>%s</strong></td>
-                  <td>%s</td>
-                  <td class="mono text-right" style="color:var(--success); font-weight:800;">%s</td>
-                  <td>%s</td>
-                  <td style="color:var(--primary); font-weight:700;">%s</td>
-                </tr>
-                """.formatted(
-                    SaseipLayoutView.esc(r.get("secuencial")),
-                    SaseipLayoutView.esc(r.get("fecha")),
-                    SaseipLayoutView.esc(r.get("nombreCliente")),
-                    SaseipLayoutView.esc(r.get("detalleCotizacion")),
-                    SaseipLayoutView.money(r.get("costoBalboas")),
-                    SaseipLayoutView.esc(r.get("responsableTecnico")),
-                    SaseipLayoutView.esc(r.get("emitidoPorUsuario"))));
+            excelRows.add(List.of(
+                    SaseipFluxUi.monoBold(str(r.get("secuencial"))),
+                    Text.of(str(r.get("fecha"))),
+                    SaseipFluxUi.bold(str(r.get("nombreCliente"))),
+                    Text.of(str(r.get("detalleCotizacion"))),
+                    Div.of(SaseipFluxUi.monoColored(SaseipLayoutView.money(r.get("costoBalboas")), "var(--success)"))
+                            .modifier(new Modifier().cssClass("text-right")),
+                    Text.of(str(r.get("responsableTecnico"))),
+                    Span.of(str(r.get("emitidoPorUsuario"))).modifier(new Modifier().style("color: var(--primary); font-weight: 700;"))
+            ));
         }
 
-        String firmadoPor = SaseipLayoutView.esc(matrizResp.getOrDefault("emitidoPor", session.username()));
-        String totalAnual = fmtMetric(matrizResp.getOrDefault("totalAnual", 0), esCant);
+        Widget excelCard = SaseipFluxUi.card(
+                excelHeader,
+                SaseipFluxUi.datatable(
+                        "reporte-mensual-datatable",
+                        List.of("No.", "Fecha", "Cliente", "Detalle", "Importe B/.", "Responsable", "Operador Emisor"),
+                        excelRows,
+                        "No hay movimientos registrados para el periodo seleccionado.")
+        );
 
-        return """
-            <div class="ui-card" style="margin-bottom:1.25rem;">
-              <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.85rem;">
-                <div>
-                  <h3 class="section-title">Reporte Anual de Producción y Servicios — RA-LSEMA-0002</h3>
-                  <p class="section-sub" style="margin-bottom:0;">Matriz 12 meses x 8 categorías normadas. Firma inyectada dinámicamente desde el JWT del operador autenticado.</p>
-                </div>
-                <button type="button" onclick="window.print()" class="app-btn-secondary app-btn-sm">🖨️ Imprimir RA-LSEMA-0002</button>
-              </div>
-
-              <form method="GET" action="/informes" class="saseip-grid-6" style="margin-bottom:1rem; background:var(--bg-body); padding:0.75rem; border-radius:8px; border:1px solid var(--border-subtle);">
-                <div>
-                  <label class="form-label">Año Fiscal</label>
-                  <input type="number" name="anio" value="%d" class="app-input" />
-                </div>
-                <div>
-                  <label class="form-label">Mes (Excel)</label>
-                  <input type="number" name="mes" value="%d" min="0" max="12" title="0 = Todo el año" class="app-input" />
-                </div>
-                <div>
-                  <label class="form-label">Unidad</label>
-                  <select name="departamento" class="app-select">
-                    <option value="TODOS" %s>Todas</option>
-                    <option value="CENTRO_EXPERIMENTAL" %s>Centro Exp.</option>
-                    <option value="PRODUCCION" %s>Producción</option>
-                    <option value="AGRIMENSURA" %s>Agrimensura</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="form-label">Métrica</label>
-                  <select name="metrica" class="app-select">
-                    <option value="INGRESOS" %s>Ingresos (B/.)</option>
-                    <option value="CANTIDAD" %s>Cantidad</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="form-label">Segmentación</label>
-                  <select name="segmentacion" class="app-select">
-                    <option value="GLOBAL" %s>Global</option>
-                    <option value="INTERNA" %s>Interna</option>
-                    <option value="EXTERNA" %s>Externa</option>
-                    <option value="CONVENIO_ACUERDO" %s>Convenio</option>
-                    <option value="APOYO" %s>Apoyo</option>
-                    <option value="ANULADAS" %s>Anuladas</option>
-                  </select>
-                </div>
-                <div style="display:flex; align-items:flex-end;">
-                  <button class="app-btn-primary btn-full">🔍 Generar</button>
-                </div>
-              </form>
-
-              <div class="table-responsive">
-                <table class="app-table">
-                  <thead>
-                    <tr>
-                      <th>Mes</th>
-                      <th class="text-right">Soporte Suelo</th>
-                      <th class="text-right">Compresión</th>
-                      <th class="text-right">Suelo/Sub-base</th>
-                      <th class="text-right">Percolación</th>
-                      <th class="text-right">Concreto</th>
-                      <th class="text-right">Materiales</th>
-                      <th class="text-right">Agrimensura</th>
-                      <th class="text-right">Otros</th>
-                      <th class="text-right">Total Mes</th>
-                    </tr>
-                  </thead>
-                  <tbody>%s</tbody>
-                  <tfoot>
-                    <tr style="background:var(--primary-light); font-weight:800;">
-                      <td colspan="9" class="text-right">TOTAL ANUAL CONSOLIDADO (%d):</td>
-                      <td class="text-right mono">%s</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-              <div style="margin-top:1rem; padding-top:0.75rem; border-top:1px solid var(--border-subtle); text-align:center;" class="muted-xs">
-                <span style="display:inline-block; border-top:1px solid var(--text-muted); padding:0.25rem 2rem 0 2rem;">
-                  <strong style="color:var(--text-main);">%s</strong> — Operador Autenticado (UTP Azuero - LSEMA)
-                </span>
-              </div>
-            </div>
-
-            <div class="ui-card">
-              <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.85rem;">
-                <div>
-                  <h3 class="section-title">Reporte Operativo Mensual y Exportación Microsoft Excel (.xlsx)</h3>
-                  <p class="section-sub" style="margin-bottom:0;">Columnas normalizadas: Secuencial, Fecha, Cliente, Detalle, Importe B/., Responsable y Operador Emisor.</p>
-                </div>
-                <div class="input-row">
-                  <a href="/informes/exportar-xlsx?anio=%d&mes=%d&tipo=COTIZACION" class="app-btn-success app-btn-sm">📥 Excel Cotizaciones (.xlsx)</a>
-                  <a href="/informes/exportar-xlsx?anio=%d&mes=%d&tipo=ORDEN" class="app-btn-primary app-btn-sm">📥 Excel Órdenes (.xlsx)</a>
-                </div>
-              </div>
-              <div class="table-responsive">
-                <table class="app-table">
-                  <thead>
-                    <tr>
-                      <th>No.</th>
-                      <th>Fecha</th>
-                      <th>Cliente</th>
-                      <th>Detalle</th>
-                      <th class="text-right">Importe B/.</th>
-                      <th>Responsable</th>
-                      <th>Operador Emisor</th>
-                    </tr>
-                  </thead>
-                  <tbody>%s</tbody>
-                </table>
-              </div>
-            </div>
-            """.formatted(
-                anio, mes,
-                sel("TODOS", depto), sel("CENTRO_EXPERIMENTAL", depto), sel("PRODUCCION", depto), sel("AGRIMENSURA", depto),
-                sel("INGRESOS", metrica), sel("CANTIDAD", metrica),
-                sel("GLOBAL", seg), sel("INTERNA", seg), sel("EXTERNA", seg), sel("CONVENIO_ACUERDO", seg), sel("APOYO", seg), sel("ANULADAS", seg),
-                matrixRows.toString(),
-                anio, totalAnual, firmadoPor,
-                anio, mes, anio, mes,
-                excelRows.toString());
+        return Column.of(matrixCard, excelCard)
+                .modifier(new Modifier().style("width: 100%; display: flex; flex-direction: column;"));
     }
 
-    private static String sel(String expected, String actual) {
-        return expected.equalsIgnoreCase(actual) ? "selected" : "";
-    }
-
-    private static String cell(Object v, boolean esCant) {
-        return "<td class=\"mono text-right muted-xs\">" + fmtMetric(v, esCant) + "</td>";
+    private static Widget metricCell(Object v, boolean esCant) {
+        return Div.of(Text.of(fmtMetric(v, esCant)))
+                .modifier(new Modifier().cssClass("mono text-right muted-xs"));
     }
 
     private static String fmtMetric(Object v, boolean esCant) {
         double d = v instanceof Number n ? n.doubleValue() : 0.0;
         return esCant ? String.valueOf((long) Math.round(d)) : String.format("%.2f", d);
+    }
+
+    private static String str(Object o) {
+        return o == null ? "" : String.valueOf(o);
     }
 }

@@ -1,6 +1,8 @@
 package io.jettra.saseip.web;
 
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.widgets.Alert;
+import io.jettra.flux.widgets.Text;
 import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.client.SaseipApiClient;
 import io.jettra.saseip.web.flux.*;
@@ -144,7 +146,7 @@ public class App {
             List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "PRODUCCION");
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
             List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
-            String content = CotizacionOrdenFluxView.renderOrdenes(cots, tecs, ordenes, "", session);
+            Widget content = CotizacionOrdenFluxView.buildOrdenes(cots, tecs, ordenes, "", session);
             renderPage(res, "Taller de Producción y Maestranza", "produccion", session, req, content);
         }));
 
@@ -152,16 +154,18 @@ public class App {
             List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "AGRIMENSURA");
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
             List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
-            String content = CotizacionOrdenFluxView.renderOrdenes(cots, tecs, ordenes, "", session);
+            Widget content = CotizacionOrdenFluxView.buildOrdenes(cots, tecs, ordenes, "", session);
             renderPage(res, "Servicios de Agrimensura y Topografía", "agrimensura", session, req, content);
         }));
 
-        // ---- Clientes (DG-LSEMA-013) ----
+        // ---- Clientes (DG-LSEMA-013) con Datatable Paginado ----
         server.get("/clientes", (req, res) -> withSession(req, res, session -> {
             String q = req.getQueryParam("q");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
             List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), q);
             renderPage(res, "Clientes — Formulario DG-LSEMA-013", "clientes", session, req,
-                    ClientesProyectosFluxView.renderClientes(clientes, q));
+                    ClientesProyectosFluxView.buildClientes(clientes, q, page, size));
         }));
 
         server.post("/clientes", (req, res) -> withSession(req, res, session -> {
@@ -199,7 +203,7 @@ public class App {
             List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), null);
             List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId);
             renderPage(res, "Proyectos y Representantes en Obra", "proyectos", session, req,
-                    ClientesProyectosFluxView.renderProyectos(clientes, proyectos, clienteId));
+                    ClientesProyectosFluxView.buildProyectos(clientes, proyectos, clienteId));
         }));
 
         server.post("/proyectos", (req, res) -> withSession(req, res, session -> {
@@ -224,7 +228,7 @@ public class App {
         server.get("/tecnicos", (req, res) -> withSession(req, res, session -> {
             List<Map<String, Object>> tecnicos = apiClient.listTecnicos(session.jwtToken());
             renderPage(res, "Personal Técnico y Logística", "tecnicos", session, req,
-                    TecnicosNormasFluxView.renderTecnicos(tecnicos));
+                    TecnicosNormasFluxView.buildTecnicos(tecnicos));
         }));
 
         server.post("/tecnicos", (req, res) -> withSession(req, res, session -> {
@@ -246,7 +250,7 @@ public class App {
             List<Map<String, Object>> normas = apiClient.listNormas(session.jwtToken(), null);
             List<Map<String, Object>> clausulas = apiClient.listClausulas(session.jwtToken());
             renderPage(res, "Normas ASTM / AASHTO y Tarifas", "normas", session, req,
-                    TecnicosNormasFluxView.renderNormas(normas, clausulas, session));
+                    TecnicosNormasFluxView.buildNormas(normas, clausulas, session));
         }));
 
         server.post("/normas", (req, res) -> withSession(req, res, session -> {
@@ -269,7 +273,7 @@ public class App {
             List<Map<String, Object>> normas = apiClient.listNormas(session.jwtToken(), null);
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
             renderPage(res, "Cotizaciones Dinámicas — RC-LSEMA-001", "cotizaciones", session, req,
-                    CotizacionOrdenFluxView.renderCotizaciones(clientes, proyectos, normas, cots));
+                    CotizacionOrdenFluxView.buildCotizaciones(clientes, proyectos, normas, cots));
         }));
 
         server.post("/centro-ei/cotizaciones", (req, res) -> withSession(req, res, session -> {
@@ -298,7 +302,8 @@ public class App {
 
         server.get("/centro-ei/cotizaciones/{id}/preview", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> cot = apiClient.getCotizacion(session.jwtToken(), req.getPathParam("id"));
-            res.html(PrintableDocumentViews.renderCotizacionDg003(cot, session.username()));
+            String title = "Cotización DG-LSEMA-003 #" + cot.getOrDefault("codigoCotizacion", "");
+            res.html(fluxRenderer.render(PrintableDocumentViews.buildCotizacionDg003(cot, session.username()), title));
         }));
 
         // ---- Centro E. I.: Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018) ----
@@ -308,7 +313,7 @@ public class App {
             List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
             List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null);
             renderPage(res, "Órdenes de Trabajo — RA-LSEMA-018", "ordenes", session, req,
-                    CotizacionOrdenFluxView.renderOrdenes(cots, tecs, ordenes, fromCot, session));
+                    CotizacionOrdenFluxView.buildOrdenes(cots, tecs, ordenes, fromCot, session));
         }));
 
         server.post("/centro-ei/ordenes", (req, res) -> withSession(req, res, session -> {
@@ -351,7 +356,8 @@ public class App {
 
         server.get("/centro-ei/ordenes/{id}/preview", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> ord = apiClient.getOrden(session.jwtToken(), req.getPathParam("id"));
-            res.html(PrintableDocumentViews.renderOrdenRa018(ord, session.username()));
+            String title = "Orden de Trabajo RA-LSEMA-018 " + ord.getOrDefault("codigoOrden", "");
+            res.html(fluxRenderer.render(PrintableDocumentViews.buildOrdenRa018(ord, session.username()), title));
         }));
 
         // ---- Facturación Externa & Reimpresión Universal ----
@@ -360,7 +366,7 @@ public class App {
             List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null);
             List<Map<String, Object>> facturas = apiClient.listFacturas(session.jwtToken());
             renderPage(res, "Facturación Externa & Reimpresión Universal", "facturas", session, req,
-                    FacturasInformesFluxView.renderFacturasYReimpresion(ordenes, facturas, ordenId));
+                    FacturasInformesFluxView.buildFacturasYReimpresion(ordenes, facturas, ordenId));
         }));
 
         server.post("/centro-ei/facturas", (req, res) -> withSession(req, res, session -> {
@@ -377,7 +383,8 @@ public class App {
 
         server.get("/centro-ei/facturas/{id}/preview", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> fac = apiClient.getFactura(session.jwtToken(), req.getPathParam("id"));
-            res.html(PrintableDocumentViews.renderFactura(fac, session.username()));
+            String title = "Factura #" + fac.getOrDefault("numeroFacturaFiscal", "");
+            res.html(fluxRenderer.render(PrintableDocumentViews.buildFactura(fac, session.username()), title));
         }));
 
         server.get("/centro-ei/reimprimir", (req, res) -> withSession(req, res, session -> {
@@ -389,11 +396,17 @@ public class App {
                 return;
             }
             if ("COTIZACION".equalsIgnoreCase(tipo)) {
-                res.html(PrintableDocumentViews.renderCotizacionDg003(doc, session.username()));
+                res.html(fluxRenderer.render(
+                        PrintableDocumentViews.buildCotizacionDg003(doc, session.username()),
+                        "Cotización DG-LSEMA-003 #" + numero));
             } else if ("ORDEN".equalsIgnoreCase(tipo)) {
-                res.html(PrintableDocumentViews.renderOrdenRa018(doc, session.username()));
+                res.html(fluxRenderer.render(
+                        PrintableDocumentViews.buildOrdenRa018(doc, session.username()),
+                        "Orden de Trabajo RA-LSEMA-018 " + numero));
             } else {
-                res.html(PrintableDocumentViews.renderFactura(doc, session.username()));
+                res.html(fluxRenderer.render(
+                        PrintableDocumentViews.buildFactura(doc, session.username()),
+                        "Factura #" + numero));
             }
         }));
 
@@ -409,7 +422,7 @@ public class App {
             Map<String, Object> matriz = apiClient.getMatrizAnual(session.jwtToken(), anio, depto, metrica, seg);
             Map<String, Object> mensual = apiClient.getReporteMensual(session.jwtToken(), anio, mes, tipo);
             renderPage(res, "Informes Administrativos RA-LSEMA-0002 & Excel", "informes", session, req,
-                    FacturasInformesFluxView.renderInformes(matriz, mensual, anio, mes, depto, metrica, seg, tipo, session));
+                    FacturasInformesFluxView.buildInformes(matriz, mensual, anio, mes, depto, metrica, seg, tipo, session));
         }));
 
         server.get("/informes/exportar-xlsx", (req, res) -> withSession(req, res, session -> {
@@ -438,7 +451,8 @@ public class App {
         try {
             handler.handle(session);
         } catch (Exception e) {
-            res.status(500).html("<h3>Error interno en SASEIP Frontend: " + SaseipLayoutView.esc(e.getMessage()) + "</h3>");
+            Widget errWidget = Alert.of(Text.of("Error interno en SASEIP Frontend: " + e.getMessage())).severity("danger");
+            res.status(500).html(fluxRenderer.render(errWidget, "Error SASEIP"));
         }
     }
 
@@ -448,15 +462,6 @@ public class App {
         String err = req.getQueryParam("err");
         SaseipLayoutView layout = new SaseipLayoutView(
                 title, activeMenu, session, apiClient.getBaseUrl(), ok, err, contentWidget);
-        res.html(fluxRenderer.render(layout, "SASEIP — " + title));
-    }
-
-    private void renderPage(HttpResponse res, String title, String activeMenu,
-                            UserSession session, HttpRequest req, String contentHtml) {
-        String ok = req.getQueryParam("ok");
-        String err = req.getQueryParam("err");
-        SaseipLayoutView layout = new SaseipLayoutView(
-                title, activeMenu, session, apiClient.getBaseUrl(), ok, err, contentHtml);
         res.html(fluxRenderer.render(layout, "SASEIP — " + title));
     }
 
