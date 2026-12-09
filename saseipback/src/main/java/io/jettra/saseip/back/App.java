@@ -1,0 +1,271 @@
+package io.jettra.saseip.back;
+
+import io.jettra.driver.JettraClient;
+import io.jettra.driver.config.JettraClientConfig;
+import io.jettra.saseip.back.config.ClusterConfigLoader;
+import io.jettra.saseip.back.repository.SaseipJettraRepository;
+import io.jettra.saseip.back.repository.TecnicoRestRepository;
+import io.jettra.saseip.back.rest.SaseipCatalogResource;
+import io.jettra.saseip.back.rest.SaseipOperacionesResource;
+import io.jettra.saseip.back.service.DataInitializer;
+import io.jettra.saseip.back.service.InformeExcelService;
+import io.jettra.saseip.back.service.SaseipService;
+import io.jettra.server.core.JettraServer;
+import io.jettra.server.core.config.ServerConfig;
+import io.jettra.server.core.http.HttpFilter;
+import io.jettra.server.core.security.entity.JRole;
+import io.jettra.server.core.security.entity.JUser;
+import io.jettra.server.flux.FluxModule;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Aplicación principal de {@code SASEIPBACK} (Backend de Microservicios SASEIP / LSEMA - UTP Azuero).
+ * <p>
+ * Conecta con el clúster JettraStore vía {@link JettraClient} usando {@code cluster.config},
+ * inicializa buckets/índices en {@code saseip_lsema_db}, registra {@link TecnicoRestRepository}
+ * (generado en compilación por {@code @RestRepository}) y expone toda la API REST con seguridad JWT
+ * y Swagger-UI en {@code /swagger-ui}.
+ */
+public class App {
+
+    private static final Set<String> ADMIN_OR_LAB_ROLES = Set.of("ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO");
+
+    private JettraServer server;
+    private JettraClient jettraClient;
+    private SaseipJettraRepository repository;
+    private SaseipService saseipService;
+    private InformeExcelService informeService;
+    private TecnicoRestRepository tecnicoRestRepository;
+
+    public static void main(String[] args) {
+        App app = new App();
+        app.startApplication(args);
+
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            System.out.println("[SASEIPBACK] Deteniendo servidor SASEIP / LSEMA...");
+            app.stop();
+        }));
+
+        try {
+            app.getServer().await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public synchronized void startApplication(String[] args) {
+        // 1. Conectar al clúster JettraStore desde cluster.config
+        JettraClientConfig clientConfig = ClusterConfigLoader.buildClientConfig();
+        String database = clientConfig.getDefaultDatabase();
+        this.jettraClient = JettraClient.connect(clientConfig);
+        this.jettraClient.createDatabase(database);
+
+        // 2. Configurar JettraServer y JettraSecurityDB
+        ServerConfig config = ServerConfig.load();
+        int activePort = findAvailablePort(config.getPort());
+        config.setPort(activePort);
+        this.server = JettraServer.create(config);
+
+        // 3. Inicializar repositorio JettraStore, servicios de negocio y datos semilla
+        this.repository = new SaseipJettraRepository(jettraClient, database);
+        this.repository.initBucketsAndIndexes();
+        this.saseipService = new SaseipService(repository);
+        this.informeService = new InformeExcelService(repository);
+        new DataInitializer(repository, saseipService, server.getSecurityService()).seedIfEmpty();
+
+        // 4. Recurso generado en tiempo de compilación por @RestRepository
+        this.tecnicoRestRepository = new TecnicoRestRepository(repository);
+
+        int configuredNodes = Math.max(1, io.jettra.store.core.JettraConfigValidator
+                .parseClusterNodes(ClusterConfigLoader.loadClusterProperties()).size());
+        SaseipCatalogResource catalogResource = new SaseipCatalogResource(saseipService, database, configuredNodes);
+        SaseipOperacionesResource opsResource = new SaseipOperacionesResource(saseipService, informeService);
+
+        // 5. Configurar seguridad JWT y registrar rutas
+        setupSecurityFilter();
+        server.registerRestResource(tecnicoRestRepository);
+        registerRoutes(catalogResource, opsResource);
+
+        // 6. Habilitar Swagger-UI interactivo con JettraFlux y OpenAPI 3.0.0
+        List<Class<?>> controllers = List.of(
+                TecnicoRestRepository.class,
+                SaseipCatalogResource.class,
+                SaseipOperacionesResource.class
+        );
+        FluxModule.attach(server)
+                .swagger("/swagger-ui", "SASEIP / LSEMA API (UTP Azuero - saseip_lsema_db)", controllers);
+
+        server.get("/", (req, res) -> res.header("Location", "/swagger-ui").status(302).body(""));
+        server.get("/docs", (req, res) -> res.header("Location", "/swagger-ui").status(302).body(""));
+
+        try {
+            server.start();
+            printBanner(activePort, database);
+        } catch (IOException e) {
+            throw new RuntimeException("Error iniciando SASEIPBACK en puerto " + activePort, e);
+        }
+    }
+
+    private void setupSecurityFilter() {
+        HttpFilter authFilter = (req, res, chain) -> {
+            String path = req.getPath();
+            String method = req.getMethod() != null ? req.getMethod().name() : "";
+
+            // Rutas públicas y rutas gestionadas directamente por RestResourceRegistrar (/api/v1/tecnicos)
+            boolean isPublic = !path.startsWith("/api/v1/")
+                    || path.startsWith("/api/v1/system/")
+                    || path.startsWith("/api/v1/tecnicos")
+                    || ("GET".equalsIgnoreCase(method) && ("/api/v1/normas".equals(path) || "/api/v1/clausulas".equals(path)));
+
+            if (isPublic) {
+                chain.doFilter(req, res);
+                return;
+            }
+
+            String authHeader = req.getHeader("Authorization");
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                res.status(401).json(Map.of(
+                        "error", "Acreditación requerida",
+                        "message", "Debe proveer un token Bearer JWT válido en Authorization",
+                        "status", 401
+                ));
+                return;
+            }
+
+            var userOpt = server.getSecurityService().validateTokenAndGetUser(authHeader);
+            if (userOpt.isEmpty()) {
+                res.status(401).json(Map.of("error", "Token inválido o expirado", "status", 401));
+                return;
+            }
+            JUser user = userOpt.get();
+            req.setAttribute("currentUser", user);
+
+            // Privilegios administrativos estrictos: Normas (POST/PUT/DELETE), Ajuste y Anulación de Orden
+            boolean requiresAdminOrLab = (path.startsWith("/api/v1/normas") && !"GET".equalsIgnoreCase(method))
+                    || path.endsWith("/ajuste")
+                    || path.endsWith("/anular");
+            if (requiresAdminOrLab && !hasAnyRole(user, ADMIN_OR_LAB_ROLES)) {
+                res.status(403).json(Map.of(
+                        "error", "Permisos insuficientes",
+                        "message", "Operación restringida a ADMINISTRADOR o JEFE_LABORATORIO",
+                        "status", 403
+                ));
+                return;
+            }
+
+            chain.doFilter(req, res);
+        };
+        server.filter(authFilter);
+    }
+
+    private static boolean hasAnyRole(JUser user, Set<String> allowed) {
+        if (user == null || user.jRoles() == null) return false;
+        for (JRole r : user.jRoles()) {
+            if (r != null && r.name() != null && allowed.contains(r.name().trim().toUpperCase())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void registerRoutes(SaseipCatalogResource cat, SaseipOperacionesResource ops) {
+        // Sistema
+        server.get("/api/v1/system/ping", cat::ping);
+        server.get("/api/v1/system/info", cat::info);
+
+        // Clientes (DG-LSEMA-013)
+        server.get("/api/v1/clientes", cat::listClientes);
+        server.post("/api/v1/clientes", cat::createCliente);
+        server.put("/api/v1/clientes/{id}/corregir-identificacion", cat::corregirIdentificacion);
+        server.get("/api/v1/clientes/{id}", cat::getCliente);
+        server.put("/api/v1/clientes/{id}", cat::updateCliente);
+
+        // Proyectos
+        server.get("/api/v1/proyectos", cat::listProyectos);
+        server.get("/api/v1/proyectos/siguiente-numero", cat::nextProyectoNumero);
+        server.post("/api/v1/proyectos", cat::createProyecto);
+        server.put("/api/v1/proyectos/{id}", cat::updateProyecto);
+
+        // Normas y Cláusulas
+        server.get("/api/v1/normas", cat::listNormas);
+        server.post("/api/v1/normas", cat::saveNorma);
+        server.put("/api/v1/normas/{id}", cat::updateNorma);
+        server.delete("/api/v1/normas/{id}", cat::deleteNorma);
+        server.get("/api/v1/clausulas", cat::listClausulas);
+
+        // Cotizaciones (RC-LSEMA-001 / DG-LSEMA-003)
+        server.get("/api/v1/cotizaciones", ops::listCotizaciones);
+        server.post("/api/v1/cotizaciones", ops::createCotizacion);
+        server.get("/api/v1/cotizaciones/{id}", ops::getCotizacion);
+
+        // Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018)
+        server.get("/api/v1/ordenes", ops::listOrdenes);
+        server.post("/api/v1/ordenes", ops::createOrden);
+        server.post("/api/v1/ordenes/{id}/ajuste", ops::ajustarOrden);
+        server.post("/api/v1/ordenes/{id}/anular", ops::anularOrden);
+        server.get("/api/v1/ordenes/{id}", ops::getOrden);
+
+        // Facturación Externa & Reimpresión
+        server.get("/api/v1/facturas", ops::listFacturas);
+        server.post("/api/v1/facturas", ops::createFactura);
+        server.get("/api/v1/facturas/{id}", ops::getFactura);
+        server.get("/api/v1/reimprimir/{tipo}/{numero}", ops::reimprimir);
+
+        // Informes RA-LSEMA-0002 y Excel (.xlsx)
+        server.get("/api/v1/informes/matriz-anual", ops::matrizAnual);
+        server.get("/api/v1/informes/mensual", ops::reporteMensual);
+        server.get("/api/v1/informes/exportar-xlsx", ops::exportarXlsx);
+    }
+
+    private void printBanner(int port, String database) {
+        System.out.println("==================================================================================");
+        System.out.println(" [SASEIPBACK] UTP Azuero - LSEMA | Java 25+ | DB: " + database);
+        System.out.println("==================================================================================");
+        System.out.println(" -> Swagger-UI (JettraFlux)     : http://localhost:" + port + "/swagger-ui");
+        System.out.println(" -> Auth JWT (Login)            : http://localhost:" + port + "/api/auth/login");
+        System.out.println(" -> Técnicos (@RestRepository)  : http://localhost:" + port + "/api/v1/tecnicos");
+        System.out.println(" -> Clientes (DG-LSEMA-013)     : http://localhost:" + port + "/api/v1/clientes");
+        System.out.println(" -> Proyectos                   : http://localhost:" + port + "/api/v1/proyectos");
+        System.out.println(" -> Normas ASTM / Cláusulas     : http://localhost:" + port + "/api/v1/normas");
+        System.out.println(" -> Cotizaciones (RC-LSEMA-001) : http://localhost:" + port + "/api/v1/cotizaciones");
+        System.out.println(" -> Órdenes (RA-LSEMA-018)      : http://localhost:" + port + "/api/v1/ordenes");
+        System.out.println(" -> Facturas / Reimpresión      : http://localhost:" + port + "/api/v1/facturas");
+        System.out.println(" -> Informes / Excel (.xlsx)    : http://localhost:" + port + "/api/v1/informes/matriz-anual");
+        System.out.println("==================================================================================");
+    }
+
+    public synchronized void stop() {
+        if (server != null) server.stop();
+        if (jettraClient != null) {
+            try { jettraClient.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    public JettraServer getServer() { return server; }
+    public SaseipJettraRepository getRepository() { return repository; }
+    public SaseipService getSaseipService() { return saseipService; }
+    public InformeExcelService getInformeService() { return informeService; }
+    public TecnicoRestRepository getTecnicoRestRepository() { return tecnicoRestRepository; }
+
+    private int findAvailablePort(int preferredPort) {
+        if (isPortAvailable(preferredPort)) return preferredPort;
+        for (int p = preferredPort + 1; p < preferredPort + 50; p++) {
+            if (isPortAvailable(p)) return p;
+        }
+        return preferredPort;
+    }
+
+    private boolean isPortAvailable(int port) {
+        try (ServerSocket ss = new ServerSocket(port)) {
+            ss.setReuseAddress(true);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+}

@@ -1,0 +1,23 @@
+package io.jettra.saseip.domain;
+
+import java.util.Objects;
+
+public record Proyecto(
+        String id,
+        String clienteId,
+        String sucursalId,
+        long numeroSecuencial,
+        String codigoProyecto,
+        String nombreProyecto,
+        String direccionUbicacion,
+        String telefono,
+        String fax,
+        RepresentanteProyecto representante
+) {
+    public Proyecto {
+        Objects.requireNonNull(id, "El ID de proyecto es obligatorio");
+        Objects.requireNonNull(clienteId, "El cliente asociado es mandatorio");
+        Objects.requireNonNull(codigoProyecto, "El código de proyecto no puede ser nulo");
+        Objects.requireNonNull(nombreProyecto, "El nombre del proyecto es obligatorio");
+    }
+}

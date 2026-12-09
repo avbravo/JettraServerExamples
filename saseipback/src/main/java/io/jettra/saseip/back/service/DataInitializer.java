@@ -1,0 +1,208 @@
+package io.jettra.saseip.back.service;
+
+import io.jettra.saseip.back.repository.SaseipJettraRepository;
+import io.jettra.saseip.back.util.DomainMapper;
+import io.jettra.saseip.domain.*;
+import io.jettra.server.core.security.service.JettraSecurityService;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Bootstrap de datos semilla para SASEIP / LSEMA (UTP Azuero):
+ * Institución, Sucursal, Usuarios en JettraSecurityDB, 8 Normas ASTM/AASHTO,
+ * 10 Cláusulas DG-LSEMA-003, Técnicos, Clientes, Proyectos, Cotización y Orden inicial.
+ */
+public class DataInitializer {
+
+    private final SaseipJettraRepository repo;
+    private final SaseipService service;
+    private final JettraSecurityService securityService;
+
+    public DataInitializer(SaseipJettraRepository repo, SaseipService service, JettraSecurityService securityService) {
+        this.repo = repo;
+        this.service = service;
+        this.securityService = securityService;
+    }
+
+    public void seedIfEmpty() {
+        seedSecurityUsers();
+        seedOrganizacion();
+        seedNormas();
+        seedClausulas();
+        seedTecnicos();
+        seedOperacionesDemostracion();
+    }
+
+    private void seedSecurityUsers() {
+        if (securityService == null) return;
+        // Asegurar roles oficiales de SASEIP en el usuario maestro admin y registrar operadores concurrentes
+        try {
+            securityService.addRoleToUser("admin", "ADMINISTRADOR");
+            securityService.addRoleToUser("admin", "JEFE_LABORATORIO");
+        } catch (Exception ignored) {}
+
+        registerIfMissing("saseip.admin", "pass123", "auditor@utp.ac.pa", "926-0560",
+                Set.of("ADMIN", "ADMINISTRADOR"));
+        registerIfMissing("lsema.recepcion", "lsema2025", "cindy.santamaria@utp.ac.pa", "926-0561",
+                Set.of("USER", "SECRETARIA_RECEPCION"));
+        registerIfMissing("ing.lab", "lab2025", "jefe.lsema@utp.ac.pa", "926-0562",
+                Set.of("MANAGER", "JEFE_LABORATORIO"));
+        registerIfMissing("operador2", "op2025", "operador2.lsema@utp.ac.pa", "926-0563",
+                Set.of("USER", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"));
+    }
+
+    private void registerIfMissing(String user, String pass, String email, String phone, Set<String> roles) {
+        if (securityService.findUser(user).isEmpty()) {
+            securityService.registerUser(user, pass, email, phone, roles);
+        }
+    }
+
+    private void seedOrganizacion() {
+        if (repo.findAllEmpresas().isEmpty()) {
+            repo.saveEmpresa(new EmpresaInstitucion(
+                    "UTP-PA",
+                    "Universidad Tecnológica de Panamá",
+                    "UTP",
+                    "8-NT-1-12515",
+                    "59",
+                    "Campus Víctor Levi Sasso, Vía Centenario, Panamá"
+            ));
+        }
+        if (repo.findAllSucursales().isEmpty()) {
+            repo.saveSucursal(new Sucursal(
+                    DomainMapper.DEFAULT_SUCURSAL,
+                    "UTP-PA",
+                    "Centro Regional de Azuero",
+                    "CRA-LSEMA",
+                    "Los Santos",
+                    "La Villa de Los Santos, Barriada La Heroica",
+                    "926-0560 / 0561 / 0562"
+            ));
+        }
+    }
+
+    private void seedNormas() {
+        if (!repo.findAllNormas().isEmpty()) return;
+        String suc = DomainMapper.DEFAULT_SUCURSAL;
+        repo.saveNorma(new NormaEnsayo("NRM-D1586", suc, CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO,
+                "ASTM D1586", "Penetración Estándar (SPT) y Muestreo con Caña Partida", new BigDecimal("180.00"), true));
+        repo.saveNorma(new NormaEnsayo("NRM-C39", suc, CategoriaEnsayo.COMPRESION_BLOQUES_CILINDROS_VIGUETAS,
+                "ASTM C39", "Resistencia a la Compresión de Especímenes Cilíndricos de Concreto", new BigDecimal("12.00"), true));
+        repo.saveNorma(new NormaEnsayo("NRM-C42", suc, CategoriaEnsayo.CONCRETO,
+                "ASTM C42 / C39", "Extracción y compresión de núcleos de concreto", new BigDecimal("175.00"), true));
+        repo.saveNorma(new NormaEnsayo("NRM-D4318", suc, CategoriaEnsayo.SUELO_SUBRASANTES_SUB_BASE_BASE,
+                "ASTM D4318", "Límites de Atterberg (Límite Líquido, Plástico e Índice)", new BigDecimal("45.00"), true));
+        repo.saveNorma(new NormaEnsayo("NRM-D2434", suc, CategoriaEnsayo.SUELO_SUBRASANTES_SUB_BASE_BASE,
+                "ASTM D2434", "Permeabilidad de Suelos Granulares", new BigDecimal("95.00"), true));
+        repo.saveNorma(new NormaEnsayo("NRM-C136", suc, CategoriaEnsayo.MATERIALES,
+                "ASTM C136", "Análisis Granulométrico de Agregados Gruesos y Finos", new BigDecimal("40.00"), true));
+        repo.saveNorma(new NormaEnsayo("NRM-C143", suc, CategoriaEnsayo.CONCRETO,
+                "ASTM C143", "Revenimiento del Concreto de Cemento Hidráulico", new BigDecimal("15.00"), true));
+        repo.saveNorma(new NormaEnsayo("NRM-PERC", suc, CategoriaEnsayo.PERCOLACION,
+                "Test Percolación", "Ensayo de Percolación en Sitio para Tanques Sépticos", new BigDecimal("150.00"), true));
+        repo.saveNorma(new NormaEnsayo("NRM-TOPO", suc, CategoriaEnsayo.AGRIMENSURA,
+                "Topografía Base", "Levantamiento Altimétrico y Planimétrico por Jornada", new BigDecimal("250.00"), true));
+        repo.saveNorma(new NormaEnsayo("NRM-CEI", suc, CategoriaEnsayo.OTROS,
+                "LAB-CEI-01", "Servicios del LAB-C.E.I. (Inspección y logística)", new BigDecimal("95.00"), true));
+    }
+
+    private void seedClausulas() {
+        if (!repo.findAllClausulas().isEmpty()) return;
+        repo.saveClausula(new ClausulaCotizacion("CL-01", 1,
+                "Presentar esta cotización al momento de la apertura de la orden de trabajo.", true, null));
+        repo.saveClausula(new ClausulaCotizacion("CL-02", 2,
+                "Para que se proceda a efectuar el trabajo solicitado deberá abonar como mínimo el 50% del costo total y el resto a la entrega del informe total.", true, null));
+        repo.saveClausula(new ClausulaCotizacion("CL-03", 3,
+                "Condiciones de pago: Efectivo o cheque certificado a nombre de Universidad Tecnológica de Panamá.", true, null));
+        repo.saveClausula(new ClausulaCotizacion("CL-04", 4,
+                "Tiempo de entrega del informe: 15 días laborables a partir de la fecha de realización del ensayo.", true, null));
+        repo.saveClausula(new ClausulaCotizacion("CL-05", 5,
+                "Si la dirección del proyecto es complicada y pudiera dificultar su ubicación por el personal del laboratorio, el cliente deberá presentar un croquis.", true, null));
+        repo.saveClausula(new ClausulaCotizacion("CL-06", 6,
+                "Esta cotización es válida por 30 días.", true, null));
+        repo.saveClausula(new ClausulaCotizacion("CL-07", 7,
+                "Este costo de la prueba de percolación solo incluye el cálculo del tiempo de percolación, no incluye diseño sanitario.", false, CategoriaEnsayo.PERCOLACION));
+        repo.saveClausula(new ClausulaCotizacion("CL-08", 8,
+                "El costo de la prueba de soporte de suelos (SPT) es hasta 4m o rechazo (ASTM D1586); a mayores profundidades tienen un costo adicional. No incluye análisis de plasticidad ni clasificación de suelo.", false, CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO));
+        repo.saveClausula(new ClausulaCotizacion("CL-09", 9,
+                "Los resultados de las pruebas se entregarán en Caja.", true, null));
+        repo.saveClausula(new ClausulaCotizacion("CL-10", 10,
+                "Si el cliente no cumple con las fechas programadas para la realización de los ensayos, o no lo notifica con antelación para evitar el traslado del técnico al lugar, deberá pagar un monto adicional al facturado por el cambio de fecha sin notificación.", true, null));
+    }
+
+    private void seedTecnicos() {
+        if (repo.count() > 0) return;
+        String suc = DomainMapper.DEFAULT_SUCURSAL;
+        repo.save(new Tecnico("TEC-01", suc, "7-701-1122", "Roger Rodríguez", "Técnico de Laboratorio Senior", false, false, true));
+        repo.save(new Tecnico("TEC-02", suc, "7-705-3344", "Cindy Santamaría", "Analista de Suelos y Materiales", false, false, true));
+        repo.save(new Tecnico("TEC-03", suc, "7-710-5566", "Donado Calderón", "Logística de Campo", true, true, true));
+        repo.save(new Tecnico("TEC-04", suc, "6-712-8899", "Emilio Atencio", "Técnico de Concreto y Ensayos", false, true, true));
+    }
+
+    private void seedOperacionesDemostracion() {
+        if (!repo.findAllClientes().isEmpty()) return;
+
+        Cliente c1 = repo.saveCliente(new Cliente(
+                "CLI-01", DomainMapper.DEFAULT_SUCURSAL, TipoCliente.JURIDICO,
+                "155650059-2-2017", "25", "Instel Ing S.A.", "",
+                "Centro Regional de Azuero", "Prov. Los Santos, Las Tablas Cabecera",
+                "926-4502", "", "proyectos@insteling.pa", "Cliente corporativo de obras eléctricas", Instant.now()));
+        Cliente c2 = repo.saveCliente(new Cliente(
+                "CLI-02", DomainMapper.DEFAULT_SUCURSAL, TipoCliente.JURIDICO,
+                "1264843-1-596415", "80", "Grupo Industrial Canal", "",
+                "Centro Regional de Azuero", "Urbanización Industrial San Lorenzo, Las Cumbres",
+                "846-2010", "", "calidad@grupocanal.pa", "Ensayos de resistencia de concreto", Instant.now()));
+
+        Proyecto p1 = repo.saveProyecto(new Proyecto(
+                "PRY-01", c1.id(), DomainMapper.DEFAULT_SUCURSAL, 1, "PRY-0001",
+                "Ampliación Sub Estación Las Tablas", "Prov. Los Santos, Las Tablas Cabecera",
+                "6677-8375", "", new RepresentanteProyecto("7-711-2348", "0", "Ing. Sheila Vargas", "6677-8375")));
+        Proyecto p2 = repo.saveProyecto(new Proyecto(
+                "PRY-02", c2.id(), DomainMapper.DEFAULT_SUCURSAL, 2, "PRY-0002",
+                "Ensayos de Resistencia Prefabricados", "Vía Pesé - Prefabricado de Concretos",
+                "6618-8146", "", new RepresentanteProyecto("6-701-4455", "0", "Ing. Randolph Mitre", "6430-1983")));
+
+        Cotizacion cot = service.crearCotizacion(Map.of(
+                "clienteId", c1.id(),
+                "proyectoId", p1.id(),
+                "categoriaEnsayo", CategoriaEnsayo.CONCRETO.name(),
+                "lugarEnsayo", "Las Tablas, Los Santos",
+                "diasHabilesEntrega", 15,
+                "observacion", "Extracción programada con equipo núcleo",
+                "items", List.of(
+                        Map.of("normaEnsayoId", "NRM-C42", "codigoNorma", "ASTM C42 / C39",
+                                "descripcion", "Extracción y compresión de núcleos de concreto", "cantidad", 4, "precioUnitario", 175.00),
+                        Map.of("normaEnsayoId", "NRM-CEI", "codigoNorma", "LAB-CEI-01",
+                                "descripcion", "Servicios del LAB-C.E.I.", "cantidad", 1, "precioUnitario", 95.00)
+                )
+        ), "lsema.recepcion");
+
+        OrdenTrabajo ord = service.crearOrdenTrabajo(Map.ofEntries(
+                Map.entry("cotizacionId", cot.id()),
+                Map.entry("clienteId", c1.id()),
+                Map.entry("proyectoId", p1.id()),
+                Map.entry("departamento", Departamento.CENTRO_EXPERIMENTAL.name()),
+                Map.entry("categoriaEnsayo", CategoriaEnsayo.CONCRETO.name()),
+                Map.entry("tecnicosAsignadosIds", List.of("TEC-01", "TEC-02")),
+                Map.entry("conductorAyudanteId", "TEC-03"),
+                Map.entry("tipoServicio", TipoServicioOrden.EXTERNA.name()),
+                Map.entry("modalidadPago", ModalidadPago.CREDITO.name()),
+                Map.entry("tipoMuestra", TipoMuestra.CONCRETO.name()),
+                Map.entry("descripcionMuestra", "Núcleos cilíndricos de concreto"),
+                Map.entry("especificacionesMuestra", "Informe a los 28 días"),
+                Map.entry("fechaRegistro", LocalDate.now().toString())
+        ), "lsema.recepcion");
+
+        service.emitirFactura(Map.of(
+                "ordenTrabajoId", ord.id(),
+                "cargoTransporte", 40.00,
+                "cargoHonorariosTecnicos", 0.00,
+                "descuento", 0.00
+        ), "lsema.recepcion");
+    }
+}

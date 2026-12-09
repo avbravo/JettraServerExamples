@@ -1,0 +1,4 @@
+[
+  {"clienteId":"CLI-02","codigoProyecto":"PRY-0002","representante":{"identificacion":"6-701-4455","digitoVerificador":"0","nombreCompleto":"Ing. Randolph Mitre","telefono":"6430-1983"},"numeroSecuencial":2,"direccionUbicacion":"Vía Pesé - Prefabricado de Concretos","fax":"","id":"PRY-02","sucursalId":"UTP-AZUERO","telefono":"6618-8146","nombreProyecto":"Ensayos de Resistencia Prefabricados","_id":"PRY-02"},
+  {"clienteId":"CLI-01","codigoProyecto":"PRY-0001","representante":{"identificacion":"7-711-2348","digitoVerificador":"0","nombreCompleto":"Ing. Sheila Vargas","telefono":"6677-8375"},"numeroSecuencial":1,"direccionUbicacion":"Prov. Los Santos, Las Tablas Cabecera","fax":"","id":"PRY-01","sucursalId":"UTP-AZUERO","telefono":"6677-8375","nombreProyecto":"Ampliación Sub Estación Las Tablas","_id":"PRY-01"}
+]

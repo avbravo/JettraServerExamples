@@ -1,0 +1,170 @@
+# SASEIP — Manual Técnico y Guía de Operación del Frontend Web (JettraFlux)
+
+**Sistema Automatizado de los Servicios Especializados de Ingeniería y Producción (SASEIP)**  
+**Laboratorio de Suelos y Ensayo de Materiales (LSEMA) — Centro Regional de Azuero, Universidad Tecnológica de Panamá (UTP)**
+
+---
+
+## Índice de Contenidos
+
+1. [Visión General y Arquitectura JettraFlux](#1-visión-general-y-arquitectura-jettraflux)
+2. [Requisitos y Estructura del Proyecto](#2-requisitos-y-estructura-del-proyecto)
+3. [Configuración Maven y MicroProfile](#3-configuración-maven-y-microprofile)
+4. [Gestión de Sesiones Concurrentes y Comunicación con `SASEIPBACK`](#4-gestión-de-sesiones-concurrentes-y-comunicación-con-saseipback)
+5. [Guía de Pantallas y Módulos Operativos](#5-guía-de-pantallas-y-módulos-operativos)
+6. [Vistas Imprimibles en PDF (DG-LSEMA-003, RA-LSEMA-018 y Factura)](#6-vistas-imprimibles-en-pdf-dg-lsema-003-ra-lsema-018-y-factura)
+7. [Informes RA-LSEMA-0002 y Descarga de Excel (`.xlsx`)](#7-informes-ra-lsema-0002-y-descarga-de-excel-xlsx)
+8. [Pruebas con `JettraTest`, Ejecución Conjunta y Despliegue Docker](#8-pruebas-con-jettratest-ejecución-conjunta-y-despliegue-docker)
+
+---
+
+## 1. Visión General y Arquitectura JettraFlux
+
+`SASEIP` es la aplicación web frontend del sistema **SASEIP / LSEMA**, diseñada sobre **JettraServer** y **JettraFlux** (`FluxView` + `FluxRenderer`) con **Tailwind CSS**, **Flowbite**, **HTMX** y **Vanilla JS** (sin jQuery ni frameworks legacy).
+
+- **Puerto por defecto:** `8085`
+- **Backend conectado:** `SASEIPBACK` (`http://localhost:8084`) mediante el cliente **Eclipse MicroProfile Rest Client** (`@RegisterRestClient(configKey = "saseip-backend")`).
+- **Concurrencia Multi-Operador:** Soporta múltiples operadores simultáneos (mínimo 2+) con sesiones inmutables aisladas (`UserSession`) respaldadas por cookie `HttpOnly` (`SASEIP_SESSION`) y token JWT individual por operador.
+- **Trazabilidad en Reportes:** Ningún formulario ni reporte posee firmas en código duro; cada cotización, orden, factura, matriz anual o archivo Excel lleva la identidad del operador autenticado en sesión.
+
+```mermaid
+flowchart LR
+    Op1["Operador 1 (lsema.recepcion)"] -->|Cookie SASEIP_SESSION #1| Web["SASEIP Frontend (JettraFlux :8085)"]
+    Op2["Operador 2 (operador2)"] -->|Cookie SASEIP_SESSION #2| Web
+    Web --> SM["SessionManager (ConcurrentHashMap)"]
+    Web --> Views["JettraFlux Views (Tailwind + Flowbite + HTMX)"]
+    Web --> Client["SaseipApiClient (@RegisterRestClient)"]
+    Client -->|Bearer JWT del Operador| Back["SASEIPBACK (:8084)"]
+```
+
+---
+
+## 2. Requisitos y Estructura del Proyecto
+
+- **JDK 25+** (`--enable-preview`, `--enable-native-access=ALL-UNNAMED`)
+- **Apache Maven 3.9+**
+- **`SASEIPBACK`** ejecutándose (por defecto en `http://localhost:8084`).
+
+```text
+SASEIP/
+├── pom.xml
+├── Dockerfile
+├── guide/book.md
+└── src/
+    ├── main/
+    │   ├── java/io/jettra/saseip/web/
+    │   │   ├── App.java                                  # Enrutador JettraServer + JettraFlux
+    │   │   ├── security/
+    │   │   │   ├── UserSession.java                      # Record inmutable de sesión
+    │   │   │   └── SessionManager.java                   # Sesiones concurrentes HttpOnly
+    │   │   ├── client/
+    │   │   │   ├── SaseipBackendRestClient.java          # Contrato @RegisterRestClient
+    │   │   │   └── SaseipApiClient.java                  # Cliente HTTP/JSON + Bearer JWT
+    │   │   └── flux/
+    │   │       ├── SaseipLayoutView.java                 # Plantilla institucional UTP Azuero
+    │   │       ├── LoginFluxView.java                    # Pantalla de acceso Personal Autorizado
+    │   │       ├── DashboardFluxView.java                # KPIs y accesos rápidos
+    │   │       ├── ClientesProyectosFluxView.java        # DG-LSEMA-013 & Proyectos
+    │   │       ├── TecnicosNormasFluxView.java           # Técnicos depurados & Normas ASTM
+    │   │       ├── CotizacionOrdenFluxView.java          # RC-LSEMA-001 & RA-LSEMA-018
+    │   │       ├── FacturasInformesFluxView.java         # Facturas, Reimpresión, RA-0002 & Excel
+    │   │       └── PrintableDocumentViews.java           # Vistas PDF DG-003, RA-018 y Factura
+    │   └── resources/META-INF/microprofile-config.properties
+    └── test/java/io/jettra/saseip/web/SaseipWebTest.java
+```
+
+---
+
+## 3. Configuración Maven y MicroProfile
+
+### `src/main/resources/META-INF/microprofile-config.properties`
+```properties
+server.host=0.0.0.0
+server.port=8085
+server.virtual-threads=true
+
+# URL del backend SASEIPBACK (Eclipse MicroProfile Rest Client)
+saseip.backend.url=http://localhost:8084
+saseip-backend/mp-rest/url=http://localhost:8084
+saseip.sucursal=Centro Regional de Azuero - UTP
+```
+
+Puede sobreescribir la URL del backend o el puerto al ejecutar el JAR mediante `-Dsaseip.backend.url=http://host:8084` y `-Dserver.port=8085` (o variables de entorno `SASEIP_BACKEND_URL` y `PORT`).
+
+---
+
+## 4. Gestión de Sesiones Concurrentes y Comunicación con `SASEIPBACK`
+
+1. En `POST /login`, `SaseipApiClient.authenticate(username, password)` valida las credenciales contra `POST {backend}/api/auth/login`.
+2. Si la autenticación es exitosa, `SessionManager.createSession(...)` crea un `record UserSession` inmutable con el `jwtToken` y los `roles` del operador, y emite la cookie `SASEIP_SESSION` (`HttpOnly; SameSite=Lax`).
+3. Todas las rutas protegidas pasan por `withSession(req, res, session -> ...)` redirigiendo a `/login` si la sesión expiró o no existe.
+4. Al hacer clic en **Cerrar Sesión** (`/logout`), se invalida la sesión en memoria y se limpia la cookie.
+
+---
+
+## 5. Guía de Pantallas y Módulos Operativos
+
+| Ruta | Módulo | Descripción Funcional |
+| :--- | :--- | :--- |
+| `/login` | **Acceso Personal Autorizado** | Encabezado institucional UTP Azuero, selector de sucursal y login multi-operador |
+| `/dashboard` | **Panel Operativo** | KPIs en vivo desde `SASEIPBACK`, sesiones activas y accesos rápidos a LSEMA, Producción y Reportes |
+| `/clientes` | **Clientes (DG-LSEMA-013)** | Alta Natural/Jurídico, botón reactivo **Formatear** (`#-#-####`), DV predeterminado `0`, correo obligatorio, búsqueda y formulario **Corregir Cédula/RUC** |
+| `/proyectos` | **Proyectos de Obra** | Asignación secuencial automática por cliente, ficha de Ingeniero/Arquitecto residente y tabla histórica sincronizada |
+| `/tecnicos` | **Técnicos y Logística** | Formulario simplificado (Cédula + Formatear, Nombre Completo, Cargo, Conductor/Ayudante; sin campos legados de salario) |
+| `/normas` | **Normas ASTM y Tarifas** | Catálogo de las 8 categorías normadas, mantenimiento habilitado solo para `ADMINISTRADOR` / `JEFE_LABORATORIO` y visor de cláusulas DG-LSEMA-003 |
+| `/centro-ei/cotizaciones` | **Cotización (RC-LSEMA-001)** | Filtro de proyecto por cliente, grilla dinámica de **N renglones ilimitados** con cálculo en vivo en `B/.`, entrega 15 días y enlace a PDF DG-LSEMA-003 |
+| `/centro-ei/ordenes` | **Orden de Trabajo (RA-018)** | Conversión desde Cotización, técnicos múltiples + conductor, tipo de servicio/pago, abono 50%, custodia 60d/0d, código `LSEMA-00X-AÑO`, Ajuste y Anulación (roles privilegiados) |
+| `/centro-ei/facturas` | **Facturación & Reimpresión** | Liquidación externa (Servicios + Transporte + Honorarios - Descuento = Gran Total) y búsqueda rápida por número para reimprimir Cotización, Orden o Factura |
+| `/informes` | **Informes RA-0002 & Excel** | Matriz anual 12 meses x 8 categorías (Ingresos `B/.` vs Cantidad) y exportación directa `.xlsx` |
+| `/produccion` | **Taller de Producción** | Órdenes filtradas para la unidad ejecutora `PRODUCCION` |
+| `/agrimensura` | **Agrimensura** | Órdenes filtradas para la unidad ejecutora `AGRIMENSURA` |
+
+> **Módulos descartados:** *Acuerdo* y *Caja / Estado de Cuentas* se muestran desactivados en el menú lateral por delegación a **SIPAF**.
+
+---
+
+## 6. Vistas Imprimibles en PDF (DG-LSEMA-003, RA-LSEMA-018 y Factura)
+
+Todas las vistas imprimibles incluyen el botón **🖨️ Imprimir / Guardar PDF** (`window.print()`) con estilos `@media print`:
+
+- **Cotización DG-LSEMA-003 (`/centro-ei/cotizaciones/{id}/preview`):** Encabezado UTP RUC `8-NT-1-12515 DV: 59`, tabla de renglones, firma del operador autenticado y cláusulas obligatorias (`1–6`, `9–10`) más cláusulas específicas (`7` Percolación / `8` SPT).
+- **Orden de Trabajo RA-LSEMA-018 (`/centro-ei/ordenes/{id}/preview`):** Consecutivo, código `LSEMA-00X-AÑO`, abono y saldo, nota de custodia de muestras (60 días / retiro inmediato), técnicos y conductor asignados.
+- **Factura Externa (`/centro-ei/facturas/{id}/preview`):** Desglose completo de servicios, transporte, honorarios, descuento y Gran Total en Balboas.
+
+---
+
+## 7. Informes RA-LSEMA-0002 y Descarga de Excel (`.xlsx`)
+
+En `/informes`:
+1. Seleccione **Año Fiscal**, **Unidad Ejecutora** (`Centro Experimental`, `Producción`, `Agrimensura` o `Todas`), **Métrica** (`Ingresos B/.` o `Cantidad de Servicios`) y **Segmentación** (`Global`, `Interna`, `Externa`, `Convenio/Acuerdo`, `Apoyo`, `Anuladas`).
+2. Verifique la firma de pie de página: siempre corresponde al **usuario autenticado en sesión**.
+3. Use **📥 Excel Cotizaciones (`.xlsx`)** o **📥 Excel Órdenes (`.xlsx`)** para descargar la planilla Microsoft Excel generada desde `SASEIPBACK`.
+
+---
+
+## 8. Pruebas con `JettraTest`, Ejecución Conjunta y Despliegue Docker
+
+### Compilar y probar `SASEIP`
+```bash
+mvn -f SASEIP/pom.xml clean install
+```
+
+### Arranque conjunto local (Terminal 1: Backend, Terminal 2: Frontend)
+```bash
+# Terminal 1 — SASEIPBACK (puerto 8084)
+java --enable-preview --enable-native-access=ALL-UNNAMED \
+     -jar SASEIPBACK/target/SASEIPBACK-1.0.0-SNAPSHOT-uber.jar
+
+# Terminal 2 — SASEIP Frontend JettraFlux (puerto 8085)
+java --enable-preview --enable-native-access=ALL-UNNAMED \
+     -Dsaseip.backend.url=http://localhost:8084 \
+     -jar SASEIP/target/SASEIP-1.0.0-SNAPSHOT-uber.jar
+```
+
+Abra su navegador en **`http://localhost:8085/login`** e inicie sesión con `lsema.recepcion` / `lsema2025` (o `saseip.admin` / `pass123`).
+
+### Despliegue en Contenedor Docker
+```bash
+docker build -t utp-lsema/saseip-web:1.0.0 SASEIP/
+docker run -d -p 8085:8085 -e SASEIP_BACKEND_URL=http://host.docker.internal:8084 --name saseip-web utp-lsema/saseip-web:1.0.0
+```

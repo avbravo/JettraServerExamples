@@ -1,0 +1,398 @@
+package io.jettra.saseip.back.repository;
+
+import io.jettra.driver.JettraClient;
+import io.jettra.saseip.back.util.DomainMapper;
+import io.jettra.saseip.domain.*;
+import io.jettra.store.core.JettraBucketSchema;
+import io.jettra.store.core.JettraId;
+
+import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Repositorio persistente central de SASEIP / LSEMA respaldado por {@link JettraClient}
+ * (JettraStoreDriver) sobre la base de datos {@code saseip_lsema_db}.
+ * Implementa además {@link TecnicoRepository} para respaldar {@code TecnicoRestRepository}.
+ */
+public class SaseipJettraRepository implements TecnicoRepository {
+
+    public static final String ENGINE = "DOCUMENT";
+
+    public static final String BUCKET_EMPRESAS = "Empresas";
+    public static final String BUCKET_SUCURSALES = "Sucursales";
+    public static final String BUCKET_TECNICOS = "Tecnicos";
+    public static final String BUCKET_NORMAS = "NormasEnsayo";
+    public static final String BUCKET_CLAUSULAS = "Clausulas";
+    public static final String BUCKET_CLIENTES = "Clientes";
+    public static final String BUCKET_PROYECTOS = "Proyectos";
+    public static final String BUCKET_COTIZACIONES = "Cotizaciones";
+    public static final String BUCKET_ORDENES = "OrdenesTrabajo";
+    public static final String BUCKET_FACTURAS = "Facturas";
+
+    private final JettraClient client;
+    private final String database;
+
+    private final AtomicLong seqProyecto = new AtomicLong(0);
+    private final AtomicLong seqCotizacion = new AtomicLong(1970);
+    private final AtomicLong seqOrden = new AtomicLong(9980);
+    private final AtomicLong seqFactura = new AtomicLong(11050);
+    private final AtomicLong seqInformeCei = new AtomicLong(0);
+
+    public SaseipJettraRepository(JettraClient client, String database) {
+        this.client = client;
+        this.database = database;
+    }
+
+    public void initBucketsAndIndexes() {
+        createDynamicBucket(BUCKET_EMPRESAS);
+        createDynamicBucket(BUCKET_SUCURSALES);
+        createDynamicBucket(BUCKET_TECNICOS);
+        createDynamicBucket(BUCKET_NORMAS);
+        createDynamicBucket(BUCKET_CLAUSULAS);
+        createDynamicBucket(BUCKET_CLIENTES);
+        createDynamicBucket(BUCKET_PROYECTOS);
+        createDynamicBucket(BUCKET_COTIZACIONES);
+        createDynamicBucket(BUCKET_ORDENES);
+        createDynamicBucket(BUCKET_FACTURAS);
+
+        ensureIndex("idx_clientes_identificacion", BUCKET_CLIENTES, "identificacion", false);
+        ensureIndex("idx_proyectos_cliente", BUCKET_PROYECTOS, "clienteId", false);
+        ensureIndex("idx_normas_codigo", BUCKET_NORMAS, "codigoNorma", false);
+        ensureIndex("idx_cotizaciones_numero", BUCKET_COTIZACIONES, "numeroCotizacion", false);
+        ensureIndex("idx_ordenes_numero", BUCKET_ORDENES, "numeroOrden", false);
+        ensureIndex("idx_facturas_numero", BUCKET_FACTURAS, "numeroFacturaFiscal", false);
+
+        syncSequencesFromPersistedData();
+    }
+
+    private void createDynamicBucket(String bucket) {
+        client.createBucket(database, ENGINE, bucket, JettraBucketSchema.StructureType.NONE, List.of());
+    }
+
+    private void ensureIndex(String indexName, String bucket, String field, boolean unique) {
+        if (client.getBucketIndex(database, indexName) == null) {
+            client.createBucketIndex(database, bucket, indexName, field, "BTREE", unique);
+        }
+    }
+
+    private void syncSequencesFromPersistedData() {
+        findAllProyectos().forEach(p -> seqProyecto.accumulateAndGet(p.numeroSecuencial(), Math::max));
+        findAllCotizaciones().forEach(c -> seqCotizacion.accumulateAndGet(c.numeroCotizacion(), Math::max));
+        findAllOrdenes().forEach(o -> {
+            seqOrden.accumulateAndGet(o.numeroOrden(), Math::max);
+            seqInformeCei.accumulateAndGet(extractInformeNumber(o.codigoInformeCEI()), Math::max);
+        });
+        findAllFacturas().forEach(f -> seqFactura.accumulateAndGet(f.numeroFacturaFiscal(), Math::max));
+    }
+
+    private static long extractInformeNumber(String code) {
+        if (code == null || !code.startsWith("LSEMA-")) return 0;
+        String[] parts = code.split("-");
+        if (parts.length >= 2) {
+            try { return Long.parseLong(parts[1]); } catch (Exception ignored) {}
+        }
+        return 0;
+    }
+
+    public String nextId(String bucket) {
+        return JettraId.generate(database, bucket).toHexString();
+    }
+
+    public long nextNumeroProyecto() { return seqProyecto.incrementAndGet(); }
+    public long nextNumeroCotizacion() { return seqCotizacion.incrementAndGet(); }
+    public long nextNumeroOrden() { return seqOrden.incrementAndGet(); }
+    public long nextNumeroFactura() { return seqFactura.incrementAndGet(); }
+    public long nextNumeroInformeCei() { return seqInformeCei.incrementAndGet(); }
+
+    // ================= EMPRESA & SUCURSAL =================
+
+    public EmpresaInstitucion saveEmpresa(EmpresaInstitucion e) {
+        client.upsertBucketRecord(database, ENGINE, BUCKET_EMPRESAS, e.id(), DomainMapper.toMap(e));
+        return e;
+    }
+
+    public List<EmpresaInstitucion> findAllEmpresas() {
+        return client.findAllBucketRecords(database, BUCKET_EMPRESAS).stream()
+                .filter(Objects::nonNull).map(DomainMapper::toEmpresa).toList();
+    }
+
+    public Sucursal saveSucursal(Sucursal s) {
+        client.upsertBucketRecord(database, ENGINE, BUCKET_SUCURSALES, s.id(), DomainMapper.toMap(s));
+        return s;
+    }
+
+    public List<Sucursal> findAllSucursales() {
+        return client.findAllBucketRecords(database, BUCKET_SUCURSALES).stream()
+                .filter(Objects::nonNull).map(DomainMapper::toSucursal).toList();
+    }
+
+    // ================= TECNICOS (TecnicoRepository @RestRepository) =================
+
+    @Override
+    public Tecnico findById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_TECNICOS, id.trim());
+        return doc != null ? DomainMapper.toTecnico(doc) : null;
+    }
+
+    @Override
+    public List<Tecnico> findAll() {
+        return client.findAllBucketRecords(database, BUCKET_TECNICOS).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toTecnico)
+                .sorted(Comparator.comparing(Tecnico::nombreCompleto, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public Tecnico save(Tecnico tecnico) {
+        if (tecnico == null) throw new IllegalArgumentException("El técnico no puede ser nulo");
+        String id = (tecnico.id() != null && !tecnico.id().isBlank()) ? tecnico.id().trim() : nextId(BUCKET_TECNICOS);
+        String sucursal = (tecnico.sucursalId() != null && !tecnico.sucursalId().isBlank())
+                ? tecnico.sucursalId() : DomainMapper.DEFAULT_SUCURSAL;
+        String cedula = DomainMapper.formatearIdentificacion(tecnico.cedula(), TipoCliente.NATURAL);
+        Tecnico normalized = new Tecnico(
+                id, sucursal, cedula, tecnico.nombreCompleto().trim(),
+                tecnico.cargo().trim(), tecnico.esConductor(), tecnico.esAyudante(), tecnico.activo());
+        client.upsertBucketRecord(database, ENGINE, BUCKET_TECNICOS, id, DomainMapper.toMap(normalized));
+        return normalized;
+    }
+
+    @Override
+    public Tecnico update(String id, Tecnico tecnico) {
+        if (id == null || id.isBlank() || tecnico == null) {
+            throw new IllegalArgumentException("ID y datos del técnico son obligatorios");
+        }
+        Tecnico updated = new Tecnico(
+                id.trim(),
+                (tecnico.sucursalId() != null && !tecnico.sucursalId().isBlank()) ? tecnico.sucursalId() : DomainMapper.DEFAULT_SUCURSAL,
+                DomainMapper.formatearIdentificacion(tecnico.cedula(), TipoCliente.NATURAL),
+                tecnico.nombreCompleto().trim(),
+                tecnico.cargo().trim(),
+                tecnico.esConductor(),
+                tecnico.esAyudante(),
+                tecnico.activo()
+        );
+        client.upsertBucketRecord(database, ENGINE, BUCKET_TECNICOS, updated.id(), DomainMapper.toMap(updated));
+        return updated;
+    }
+
+    @Override
+    public boolean deleteById(String id) {
+        return id != null && !id.isBlank() && client.deleteBucketRecord(database, ENGINE, BUCKET_TECNICOS, id.trim());
+    }
+
+    @Override
+    public List<Tecnico> findByCargo(String cargo) {
+        if (cargo == null || cargo.isBlank()) return findAll();
+        String needle = cargo.trim().toLowerCase(Locale.ROOT);
+        return findAll().stream()
+                .filter(t -> t.cargo() != null && t.cargo().toLowerCase(Locale.ROOT).contains(needle))
+                .toList();
+    }
+
+    @Override
+    public long count() {
+        return findAll().size();
+    }
+
+    // ================= NORMAS DE ENSAYO =================
+
+    public NormaEnsayo saveNorma(NormaEnsayo n) {
+        String id = (n.id() != null && !n.id().isBlank()) ? n.id().trim() : nextId(BUCKET_NORMAS);
+        NormaEnsayo saved = new NormaEnsayo(id, n.sucursalId(), n.categoria(), n.codigoNorma(), n.descripcion(), n.precioUnitario(), n.activo());
+        client.upsertBucketRecord(database, ENGINE, BUCKET_NORMAS, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    public NormaEnsayo findNormaById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_NORMAS, id.trim());
+        return doc != null ? DomainMapper.toNormaEnsayo(doc, id) : null;
+    }
+
+    public List<NormaEnsayo> findAllNormas() {
+        return client.findAllBucketRecords(database, BUCKET_NORMAS).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toNormaEnsayo(d, ""))
+                .sorted(Comparator.comparing(NormaEnsayo::codigoNorma, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    public boolean deleteNorma(String id) {
+        return id != null && !id.isBlank() && client.deleteBucketRecord(database, ENGINE, BUCKET_NORMAS, id.trim());
+    }
+
+    // ================= CLAUSULAS =================
+
+    public ClausulaCotizacion saveClausula(ClausulaCotizacion c) {
+        String id = (c.id() != null && !c.id().isBlank()) ? c.id().trim() : nextId(BUCKET_CLAUSULAS);
+        ClausulaCotizacion saved = new ClausulaCotizacion(id, c.orden(), c.texto(), c.esGeneral(), c.categoriaAsociada());
+        client.upsertBucketRecord(database, ENGINE, BUCKET_CLAUSULAS, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    public List<ClausulaCotizacion> findAllClausulas() {
+        return client.findAllBucketRecords(database, BUCKET_CLAUSULAS).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toClausula(d, ""))
+                .sorted(Comparator.comparingInt(ClausulaCotizacion::orden))
+                .toList();
+    }
+
+    // ================= CLIENTES =================
+
+    public Cliente saveCliente(Cliente c) {
+        String id = (c.id() != null && !c.id().isBlank()) ? c.id().trim() : nextId(BUCKET_CLIENTES);
+        Cliente saved = new Cliente(
+                id, c.sucursalId(), c.tipoCliente(), c.identificacion(), c.digitoVerificador(),
+                c.nombreORazonSocial(), c.apellido(), c.sedeInstitucional(), c.direccionCompleta(),
+                c.telefono(), c.fax(), c.correoElectronico(), c.observacion(), c.fechaRegistro());
+        client.upsertBucketRecord(database, ENGINE, BUCKET_CLIENTES, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    public Cliente findClienteById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_CLIENTES, id.trim());
+        return doc != null ? DomainMapper.toCliente(doc, id) : null;
+    }
+
+    public List<Cliente> findAllClientes() {
+        return client.findAllBucketRecords(database, BUCKET_CLIENTES).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toCliente(d, ""))
+                .sorted(Comparator.comparing(Cliente::nombreORazonSocial, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    public boolean deleteCliente(String id) {
+        return id != null && !id.isBlank() && client.deleteBucketRecord(database, ENGINE, BUCKET_CLIENTES, id.trim());
+    }
+
+    // ================= PROYECTOS =================
+
+    public Proyecto saveProyecto(Proyecto p) {
+        String id = (p.id() != null && !p.id().isBlank()) ? p.id().trim() : nextId(BUCKET_PROYECTOS);
+        long num = p.numeroSecuencial() > 0 ? p.numeroSecuencial() : nextNumeroProyecto();
+        String codigo = (p.codigoProyecto() != null && !p.codigoProyecto().isBlank())
+                ? p.codigoProyecto() : String.format("PRY-%04d", num);
+        Proyecto saved = new Proyecto(
+                id, p.clienteId(), p.sucursalId(), num, codigo, p.nombreProyecto(),
+                p.direccionUbicacion(), p.telefono(), p.fax(), p.representante());
+        client.upsertBucketRecord(database, ENGINE, BUCKET_PROYECTOS, id, DomainMapper.toMap(saved));
+        seqProyecto.accumulateAndGet(num, Math::max);
+        return saved;
+    }
+
+    public Proyecto findProyectoById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_PROYECTOS, id.trim());
+        return doc != null ? DomainMapper.toProyecto(doc, id) : null;
+    }
+
+    public List<Proyecto> findAllProyectos() {
+        return client.findAllBucketRecords(database, BUCKET_PROYECTOS).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toProyecto(d, ""))
+                .sorted(Comparator.comparingLong(Proyecto::numeroSecuencial))
+                .toList();
+    }
+
+    public List<Proyecto> findProyectosByCliente(String clienteId) {
+        if (clienteId == null || clienteId.isBlank()) return List.of();
+        return findAllProyectos().stream()
+                .filter(p -> clienteId.trim().equals(p.clienteId()))
+                .toList();
+    }
+
+    public boolean deleteProyecto(String id) {
+        return id != null && !id.isBlank() && client.deleteBucketRecord(database, ENGINE, BUCKET_PROYECTOS, id.trim());
+    }
+
+    // ================= COTIZACIONES =================
+
+    public Cotizacion saveCotizacion(Cotizacion c) {
+        String id = (c.id() != null && !c.id().isBlank()) ? c.id().trim() : nextId(BUCKET_COTIZACIONES);
+        Cotizacion saved = new Cotizacion(
+                id, c.sucursalId(), c.numeroCotizacion(), c.codigoCotizacion(), c.fechaEmision(),
+                c.laboratorio(), c.categoriaEnsayo(), c.lugarEnsayo(), c.clienteId(), c.proyectoId(),
+                c.items(), c.costoTotal(), c.diasHabilesEntrega(), c.observacion(), c.clausulasIds(),
+                c.estado(), c.usuarioEmisorId(), c.timestampCreacion());
+        client.upsertBucketRecord(database, ENGINE, BUCKET_COTIZACIONES, id, DomainMapper.toMap(saved));
+        seqCotizacion.accumulateAndGet(saved.numeroCotizacion(), Math::max);
+        return saved;
+    }
+
+    public Cotizacion findCotizacionById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_COTIZACIONES, id.trim());
+        return doc != null ? DomainMapper.toCotizacion(doc, id) : null;
+    }
+
+    public List<Cotizacion> findAllCotizaciones() {
+        return client.findAllBucketRecords(database, BUCKET_COTIZACIONES).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toCotizacion(d, ""))
+                .sorted(Comparator.comparingLong(Cotizacion::numeroCotizacion).reversed())
+                .toList();
+    }
+
+    // ================= ORDENES DE TRABAJO =================
+
+    public OrdenTrabajo saveOrden(OrdenTrabajo o) {
+        String id = (o.id() != null && !o.id().isBlank()) ? o.id().trim() : nextId(BUCKET_ORDENES);
+        OrdenTrabajo saved = new OrdenTrabajo(
+                id, o.sucursalId(), o.numeroOrden(), o.codigoOrden(), o.cotizacionId(), o.fechaRegistro(),
+                o.laboratorio(), o.departamento(), o.categoriaEnsayo(), o.clienteId(), o.proyectoId(),
+                o.tecnicosAsignadosIds(), o.conductorAyudanteId(), o.tipoServicio(), o.numeroConvenio(),
+                o.notaSolicitud(), o.modalidadPago(), o.items(), o.granTotal(), o.abonoSugerido(),
+                o.abonoRegistrado(), o.saldoPendiente(), o.tipoMuestra(), o.descripcionMuestra(),
+                o.diasConservacionMuestra(), o.especificacionesMuestra(), o.codigoInformeCEI(),
+                o.historialAjustes(), o.estado(), o.motivoAnulacion(), o.usuarioRegistroId(), o.timestampCreacion());
+        client.upsertBucketRecord(database, ENGINE, BUCKET_ORDENES, id, DomainMapper.toMap(saved));
+        seqOrden.accumulateAndGet(saved.numeroOrden(), Math::max);
+        return saved;
+    }
+
+    public OrdenTrabajo findOrdenById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_ORDENES, id.trim());
+        return doc != null ? DomainMapper.toOrdenTrabajo(doc, id) : null;
+    }
+
+    public List<OrdenTrabajo> findAllOrdenes() {
+        return client.findAllBucketRecords(database, BUCKET_ORDENES).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toOrdenTrabajo(d, ""))
+                .sorted(Comparator.comparingLong(OrdenTrabajo::numeroOrden).reversed())
+                .toList();
+    }
+
+    // ================= FACTURAS =================
+
+    public Factura saveFactura(Factura f) {
+        String id = (f.id() != null && !f.id().isBlank()) ? f.id().trim() : nextId(BUCKET_FACTURAS);
+        Factura saved = new Factura(
+                id, f.sucursalId(), f.ordenTrabajoId(), f.numeroFacturaFiscal(), f.fechaFactura(),
+                f.subtotalServicios(), f.cargoTransporte(), f.cargoHonorariosTecnicos(), f.descuento(),
+                f.totalAPagar(), f.estado(), f.usuarioFacturadorId());
+        client.upsertBucketRecord(database, ENGINE, BUCKET_FACTURAS, id, DomainMapper.toMap(saved));
+        seqFactura.accumulateAndGet(saved.numeroFacturaFiscal(), Math::max);
+        return saved;
+    }
+
+    public Factura findFacturaById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_FACTURAS, id.trim());
+        return doc != null ? DomainMapper.toFactura(doc, id) : null;
+    }
+
+    public List<Factura> findAllFacturas() {
+        return client.findAllBucketRecords(database, BUCKET_FACTURAS).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toFactura(d, ""))
+                .sorted(Comparator.comparingLong(Factura::numeroFacturaFiscal).reversed())
+                .toList();
+    }
+}

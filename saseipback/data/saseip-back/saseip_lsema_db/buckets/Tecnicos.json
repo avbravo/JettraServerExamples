@@ -1,0 +1,6 @@
+[
+  {"cedula":"7-701-1122","esAyudante":false,"activo":true,"nombreCompleto":"Roger Rodríguez","id":"TEC-01","cargo":"Técnico de Laboratorio Senior","sucursalId":"UTP-AZUERO","esConductor":false,"_id":"TEC-01"},
+  {"cedula":"7-705-3344","esAyudante":false,"activo":true,"nombreCompleto":"Cindy Santamaría","id":"TEC-02","cargo":"Analista de Suelos y Materiales","sucursalId":"UTP-AZUERO","esConductor":false,"_id":"TEC-02"},
+  {"cedula":"7-710-5566","esAyudante":true,"activo":true,"nombreCompleto":"Donado Calderón","id":"TEC-03","cargo":"Logística de Campo","sucursalId":"UTP-AZUERO","esConductor":true,"_id":"TEC-03"},
+  {"cedula":"6-712-8899","esAyudante":true,"activo":true,"nombreCompleto":"Emilio Atencio","id":"TEC-04","cargo":"Técnico de Concreto y Ensayos","sucursalId":"UTP-AZUERO","esConductor":false,"_id":"TEC-04"}
+]

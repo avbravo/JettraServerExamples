@@ -1,0 +1,606 @@
+package io.jettra.saseip.back.util;
+
+import io.jettra.json.JsonArray;
+import io.jettra.json.JsonObject;
+import io.jettra.saseip.domain.*;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.*;
+
+/**
+ * Conversor bidireccional entre los Records del dominio SASEIP y mapas JSON/JettraStore,
+ * además de utilidades de formateo de Cédula/RUC panameño.
+ */
+public final class DomainMapper {
+
+    public static final String DEFAULT_SUCURSAL = "UTP-AZUERO";
+
+    private DomainMapper() {
+    }
+
+    /**
+     * Formatea una cédula panameña eliminando caracteres inválidos y aplicando máscara #-#-####.
+     * Si ya posee prefijo provincial válido (ej. PE, E, N, NT) o guiones de RUC, normaliza espacios y mayúsculas.
+     */
+    public static String formatearIdentificacion(String raw, TipoCliente tipo) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String clean = raw.trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", "");
+        if (tipo == TipoCliente.JURIDICO || clean.contains("NT") || clean.startsWith("PE-") || clean.startsWith("E-") || clean.startsWith("N-")) {
+            return clean;
+        }
+        if (clean.contains("-")) {
+            return clean;
+        }
+        String digits = clean.replaceAll("[^0-9]", "");
+        if (digits.length() >= 6) {
+            return digits.substring(0, 1) + "-" + digits.substring(1, 4) + "-" + digits.substring(4);
+        }
+        if (digits.length() >= 3) {
+            return digits.substring(0, 1) + "-" + digits.substring(1);
+        }
+        return clean;
+    }
+
+    public static Map<String, Object> toMap(EmpresaInstitucion e) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", e.id());
+        m.put("nombre", e.nombre());
+        m.put("siglas", e.siglas());
+        m.put("ruc", e.ruc());
+        m.put("dv", e.dv());
+        m.put("direccionSedeCentral", e.direccionSedeCentral());
+        return m;
+    }
+
+    public static EmpresaInstitucion toEmpresa(Map<?, ?> m) {
+        return new EmpresaInstitucion(
+                str(m, "id"), str(m, "nombre"), str(m, "siglas"),
+                str(m, "ruc"), str(m, "dv"), str(m, "direccionSedeCentral"));
+    }
+
+    public static Map<String, Object> toMap(Sucursal s) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", s.id());
+        m.put("empresaId", s.empresaId());
+        m.put("nombreSede", s.nombreSede());
+        m.put("codigoCentro", s.codigoCentro());
+        m.put("provincia", s.provincia());
+        m.put("direccion", s.direccion());
+        m.put("telefono", s.telefono());
+        return m;
+    }
+
+    public static Sucursal toSucursal(Map<?, ?> m) {
+        return new Sucursal(
+                str(m, "id"), str(m, "empresaId"), str(m, "nombreSede"),
+                str(m, "codigoCentro"), str(m, "provincia"), str(m, "direccion"), str(m, "telefono"));
+    }
+
+    public static Map<String, Object> toMap(Tecnico t) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", t.id());
+        m.put("sucursalId", t.sucursalId());
+        m.put("cedula", t.cedula());
+        m.put("nombreCompleto", t.nombreCompleto());
+        m.put("cargo", t.cargo());
+        m.put("esConductor", t.esConductor());
+        m.put("esAyudante", t.esAyudante());
+        m.put("activo", t.activo());
+        return m;
+    }
+
+    public static Tecnico toTecnico(Map<?, ?> m) {
+        String id = strOr(m, "id", "");
+        return new Tecnico(
+                id,
+                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                formatearIdentificacion(strOr(m, "cedula", ""), TipoCliente.NATURAL),
+                strOr(m, "nombreCompleto", ""),
+                strOr(m, "cargo", "Técnico de Laboratorio"),
+                bool(m, "esConductor", false),
+                bool(m, "esAyudante", false),
+                bool(m, "activo", true)
+        );
+    }
+
+    public static Map<String, Object> toMap(NormaEnsayo n) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", n.id());
+        m.put("sucursalId", n.sucursalId());
+        m.put("categoria", n.categoria().name());
+        m.put("categoriaDescripcion", n.categoria().getDescripcion());
+        m.put("codigoNorma", n.codigoNorma());
+        m.put("descripcion", n.descripcion());
+        m.put("precioUnitario", n.precioUnitario().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("activo", n.activo());
+        return m;
+    }
+
+    public static NormaEnsayo toNormaEnsayo(Map<?, ?> m, String fallbackId) {
+        String id = strOr(m, "id", fallbackId);
+        CategoriaEnsayo cat = parseEnum(CategoriaEnsayo.class, str(m, "categoria"), CategoriaEnsayo.OTROS);
+        return new NormaEnsayo(
+                id,
+                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                cat,
+                strOr(m, "codigoNorma", ""),
+                strOr(m, "descripcion", ""),
+                bd(m, "precioUnitario", BigDecimal.ZERO),
+                bool(m, "activo", true)
+        );
+    }
+
+    public static Map<String, Object> toMap(ClausulaCotizacion c) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.id());
+        m.put("orden", c.orden());
+        m.put("texto", c.texto());
+        m.put("esGeneral", c.esGeneral());
+        m.put("categoriaAsociada", c.categoriaAsociada() != null ? c.categoriaAsociada().name() : null);
+        return m;
+    }
+
+    public static ClausulaCotizacion toClausula(Map<?, ?> m, String fallbackId) {
+        String catStr = str(m, "categoriaAsociada");
+        CategoriaEnsayo cat = (catStr != null && !catStr.isBlank())
+                ? parseEnum(CategoriaEnsayo.class, catStr, null)
+                : null;
+        return new ClausulaCotizacion(
+                strOr(m, "id", fallbackId),
+                intVal(m, "orden", 1),
+                strOr(m, "texto", ""),
+                bool(m, "esGeneral", true),
+                cat
+        );
+    }
+
+    public static Map<String, Object> toMap(Cliente c) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.id());
+        m.put("sucursalId", c.sucursalId());
+        m.put("tipoCliente", c.tipoCliente().name());
+        m.put("identificacion", c.identificacion());
+        m.put("digitoVerificador", c.digitoVerificador());
+        m.put("nombreORazonSocial", c.nombreORazonSocial());
+        m.put("apellido", c.apellido());
+        m.put("sedeInstitucional", c.sedeInstitucional());
+        m.put("direccionCompleta", c.direccionCompleta());
+        m.put("telefono", c.telefono());
+        m.put("fax", c.fax());
+        m.put("correoElectronico", c.correoElectronico());
+        m.put("observacion", c.observacion());
+        m.put("fechaRegistro", c.fechaRegistro() != null ? c.fechaRegistro().toString() : Instant.now().toString());
+        return m;
+    }
+
+    public static Cliente toCliente(Map<?, ?> m, String fallbackId) {
+        TipoCliente tipo = parseEnum(TipoCliente.class, str(m, "tipoCliente"), TipoCliente.NATURAL);
+        String rawId = strOr(m, "identificacion", "");
+        String formattedId = formatearIdentificacion(rawId, tipo);
+        return new Cliente(
+                strOr(m, "id", fallbackId),
+                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                tipo,
+                formattedId,
+                strOr(m, "digitoVerificador", "0"),
+                strOr(m, "nombreORazonSocial", ""),
+                strOr(m, "apellido", ""),
+                strOr(m, "sedeInstitucional", "Centro Regional de Azuero"),
+                strOr(m, "direccionCompleta", ""),
+                strOr(m, "telefono", ""),
+                strOr(m, "fax", ""),
+                strOr(m, "correoElectronico", ""),
+                strOr(m, "observacion", ""),
+                parseInstant(str(m, "fechaRegistro"))
+        );
+    }
+
+    public static Map<String, Object> toMap(Proyecto p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", p.id());
+        m.put("clienteId", p.clienteId());
+        m.put("sucursalId", p.sucursalId());
+        m.put("numeroSecuencial", p.numeroSecuencial());
+        m.put("codigoProyecto", p.codigoProyecto());
+        m.put("nombreProyecto", p.nombreProyecto());
+        m.put("direccionUbicacion", p.direccionUbicacion());
+        m.put("telefono", p.telefono());
+        m.put("fax", p.fax());
+        if (p.representante() != null) {
+            Map<String, Object> rep = new LinkedHashMap<>();
+            rep.put("identificacion", p.representante().identificacion());
+            rep.put("digitoVerificador", p.representante().digitoVerificador());
+            rep.put("nombreCompleto", p.representante().nombreCompleto());
+            rep.put("telefono", p.representante().telefono());
+            m.put("representante", rep);
+        }
+        return m;
+    }
+
+    public static Proyecto toProyecto(Map<?, ?> m, String fallbackId) {
+        Map<?, ?> repMap = asMap(m.get("representante"));
+        RepresentanteProyecto rep = null;
+        if (repMap != null && str(repMap, "nombreCompleto") != null && !str(repMap, "nombreCompleto").isBlank()) {
+            rep = new RepresentanteProyecto(
+                    strOr(repMap, "identificacion", "N/A"),
+                    strOr(repMap, "digitoVerificador", "0"),
+                    strOr(repMap, "nombreCompleto", ""),
+                    strOr(repMap, "telefono", "")
+            );
+        } else if (str(m, "representanteNombre") != null && !str(m, "representanteNombre").isBlank()) {
+            rep = new RepresentanteProyecto(
+                    strOr(m, "representanteIdentificacion", "N/A"),
+                    strOr(m, "representanteDv", "0"),
+                    strOr(m, "representanteNombre", ""),
+                    strOr(m, "representanteTelefono", "")
+            );
+        }
+        return new Proyecto(
+                strOr(m, "id", fallbackId),
+                strOr(m, "clienteId", ""),
+                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                longVal(m, "numeroSecuencial", 0L),
+                strOr(m, "codigoProyecto", ""),
+                strOr(m, "nombreProyecto", ""),
+                strOr(m, "direccionUbicacion", ""),
+                strOr(m, "telefono", ""),
+                strOr(m, "fax", ""),
+                rep
+        );
+    }
+
+    public static Map<String, Object> toMap(DetalleItemServicio d) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", d.id());
+        m.put("normaEnsayoId", d.normaEnsayoId());
+        m.put("codigoNorma", d.codigoNorma());
+        m.put("descripcion", d.descripcion());
+        m.put("cantidad", d.cantidad().doubleValue());
+        m.put("precioUnitario", d.precioUnitario().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("totalRenglon", d.totalRenglon().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        return m;
+    }
+
+    public static List<DetalleItemServicio> parseItems(Object rawItems) {
+        List<DetalleItemServicio> result = new ArrayList<>();
+        int idx = 1;
+        for (Object item : asList(rawItems)) {
+            Map<?, ?> im = asMap(item);
+            if (im != null) {
+                String id = strOr(im, "id", "ITEM-" + (idx++));
+                String normaId = strOr(im, "normaEnsayoId", "");
+                String codigoNorma = strOr(im, "codigoNorma", "");
+                String desc = strOr(im, "descripcion", "");
+                BigDecimal cant = bd(im, "cantidad", BigDecimal.ONE);
+                BigDecimal pu = bd(im, "precioUnitario", BigDecimal.ZERO);
+                result.add(DetalleItemServicio.calcular(id, normaId, codigoNorma, desc, cant, pu));
+            }
+        }
+        return result;
+    }
+
+    public static Map<String, Object> toMap(Cotizacion c) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.id());
+        m.put("sucursalId", c.sucursalId());
+        m.put("numeroCotizacion", c.numeroCotizacion());
+        m.put("codigoCotizacion", c.codigoCotizacion());
+        m.put("fechaEmision", c.fechaEmision() != null ? c.fechaEmision().toString() : LocalDate.now().toString());
+        m.put("laboratorio", c.laboratorio());
+        m.put("categoriaEnsayo", c.categoriaEnsayo() != null ? c.categoriaEnsayo().name() : CategoriaEnsayo.OTROS.name());
+        m.put("categoriaDescripcion", c.categoriaEnsayo() != null ? c.categoriaEnsayo().getDescripcion() : CategoriaEnsayo.OTROS.getDescripcion());
+        m.put("lugarEnsayo", c.lugarEnsayo());
+        m.put("clienteId", c.clienteId());
+        m.put("proyectoId", c.proyectoId());
+        m.put("items", c.items().stream().map(DomainMapper::toMap).toList());
+        m.put("costoTotal", c.costoTotal().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("diasHabilesEntrega", c.diasHabilesEntrega());
+        m.put("observacion", c.observacion());
+        m.put("clausulasIds", c.clausulasIds());
+        m.put("estado", c.estado() != null ? c.estado().name() : EstadoDocumento.EMITIDO.name());
+        m.put("usuarioEmisorId", c.usuarioEmisorId());
+        m.put("timestampCreacion", c.timestampCreacion() != null ? c.timestampCreacion().toString() : Instant.now().toString());
+        return m;
+    }
+
+    public static Cotizacion toCotizacion(Map<?, ?> m, String fallbackId) {
+        List<DetalleItemServicio> items = parseItems(m.get("items"));
+        BigDecimal total = items.stream()
+                .map(DetalleItemServicio::totalRenglon)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        if (items.isEmpty() && m.get("costoTotal") != null) {
+            total = bd(m, "costoTotal", BigDecimal.ZERO);
+        }
+        return new Cotizacion(
+                strOr(m, "id", fallbackId),
+                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                longVal(m, "numeroCotizacion", 0L),
+                strOr(m, "codigoCotizacion", ""),
+                parseLocalDate(str(m, "fechaEmision")),
+                strOr(m, "laboratorio", "Lab. de Suelo y Ensayo de Materiales de Azuero"),
+                parseEnum(CategoriaEnsayo.class, str(m, "categoriaEnsayo"), CategoriaEnsayo.OTROS),
+                strOr(m, "lugarEnsayo", "Prov. Los Santos"),
+                strOr(m, "clienteId", ""),
+                strOr(m, "proyectoId", ""),
+                items,
+                total,
+                intVal(m, "diasHabilesEntrega", 15),
+                strOr(m, "observacion", ""),
+                parseStringList(m.get("clausulasIds")),
+                parseEnum(EstadoDocumento.class, str(m, "estado"), EstadoDocumento.EMITIDO),
+                strOr(m, "usuarioEmisorId", "admin"),
+                parseInstant(str(m, "timestampCreacion"))
+        );
+    }
+
+    public static Map<String, Object> toMap(AjusteOrden a) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", a.id());
+        m.put("fechaAjuste", a.fechaAjuste() != null ? a.fechaAjuste().toString() : Instant.now().toString());
+        m.put("motivo", a.motivo());
+        m.put("costoAnterior", a.costoAnterior().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("costoNuevo", a.costoNuevo().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("usuarioAjustadorId", a.usuarioAjustadorId());
+        return m;
+    }
+
+    public static Map<String, Object> toMap(OrdenTrabajo o) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", o.id());
+        m.put("sucursalId", o.sucursalId());
+        m.put("numeroOrden", o.numeroOrden());
+        m.put("codigoOrden", o.codigoOrden());
+        m.put("cotizacionId", o.cotizacionId());
+        m.put("fechaRegistro", o.fechaRegistro() != null ? o.fechaRegistro().toString() : LocalDate.now().toString());
+        m.put("laboratorio", o.laboratorio());
+        m.put("departamento", o.departamento() != null ? o.departamento().name() : Departamento.CENTRO_EXPERIMENTAL.name());
+        m.put("categoriaEnsayo", o.categoriaEnsayo() != null ? o.categoriaEnsayo().name() : CategoriaEnsayo.OTROS.name());
+        m.put("clienteId", o.clienteId());
+        m.put("proyectoId", o.proyectoId());
+        m.put("tecnicosAsignadosIds", o.tecnicosAsignadosIds());
+        m.put("conductorAyudanteId", o.conductorAyudanteId());
+        m.put("tipoServicio", o.tipoServicio() != null ? o.tipoServicio().name() : TipoServicioOrden.EXTERNA.name());
+        m.put("numeroConvenio", o.numeroConvenio());
+        m.put("notaSolicitud", o.notaSolicitud());
+        m.put("modalidadPago", o.modalidadPago() != null ? o.modalidadPago().name() : ModalidadPago.CONTADO.name());
+        m.put("items", o.items().stream().map(DomainMapper::toMap).toList());
+        m.put("granTotal", o.granTotal().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("abonoSugerido", o.abonoSugerido().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("abonoRegistrado", o.abonoRegistrado().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("saldoPendiente", o.saldoPendiente().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("tipoMuestra", o.tipoMuestra() != null ? o.tipoMuestra().name() : TipoMuestra.CONCRETO.name());
+        m.put("descripcionMuestra", o.descripcionMuestra());
+        m.put("diasConservacionMuestra", o.diasConservacionMuestra());
+        m.put("especificacionesMuestra", o.especificacionesMuestra());
+        m.put("codigoInformeCEI", o.codigoInformeCEI());
+        m.put("historialAjustes", o.historialAjustes().stream().map(DomainMapper::toMap).toList());
+        m.put("estado", o.estado() != null ? o.estado().name() : EstadoDocumento.EN_PROCESO.name());
+        m.put("motivoAnulacion", o.motivoAnulacion());
+        m.put("usuarioRegistroId", o.usuarioRegistroId());
+        m.put("timestampCreacion", o.timestampCreacion() != null ? o.timestampCreacion().toString() : Instant.now().toString());
+        return m;
+    }
+
+    public static OrdenTrabajo toOrdenTrabajo(Map<?, ?> m, String fallbackId) {
+        List<AjusteOrden> ajustes = new ArrayList<>();
+        for (Object obj : asList(m.get("historialAjustes"))) {
+            Map<?, ?> am = asMap(obj);
+            if (am != null) {
+                ajustes.add(new AjusteOrden(
+                        strOr(am, "id", UUID.randomUUID().toString()),
+                        parseInstant(str(am, "fechaAjuste")),
+                        strOr(am, "motivo", ""),
+                        bd(am, "costoAnterior", BigDecimal.ZERO),
+                        bd(am, "costoNuevo", BigDecimal.ZERO),
+                        strOr(am, "usuarioAjustadorId", "admin")
+                ));
+            }
+        }
+        return new OrdenTrabajo(
+                strOr(m, "id", fallbackId),
+                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                longVal(m, "numeroOrden", 0L),
+                strOr(m, "codigoOrden", ""),
+                strOr(m, "cotizacionId", ""),
+                parseLocalDate(str(m, "fechaRegistro")),
+                strOr(m, "laboratorio", "Lab. de Suelo y Ensayo de Materiales de Azuero"),
+                parseEnum(Departamento.class, str(m, "departamento"), Departamento.CENTRO_EXPERIMENTAL),
+                parseEnum(CategoriaEnsayo.class, str(m, "categoriaEnsayo"), CategoriaEnsayo.OTROS),
+                strOr(m, "clienteId", ""),
+                strOr(m, "proyectoId", ""),
+                parseStringList(m.get("tecnicosAsignadosIds")),
+                strOr(m, "conductorAyudanteId", ""),
+                parseEnum(TipoServicioOrden.class, str(m, "tipoServicio"), TipoServicioOrden.EXTERNA),
+                strOr(m, "numeroConvenio", ""),
+                strOr(m, "notaSolicitud", ""),
+                parseEnum(ModalidadPago.class, str(m, "modalidadPago"), ModalidadPago.CONTADO),
+                parseItems(m.get("items")),
+                bd(m, "granTotal", BigDecimal.ZERO),
+                bd(m, "abonoSugerido", BigDecimal.ZERO),
+                bd(m, "abonoRegistrado", BigDecimal.ZERO),
+                bd(m, "saldoPendiente", BigDecimal.ZERO),
+                parseEnum(TipoMuestra.class, str(m, "tipoMuestra"), TipoMuestra.CONCRETO),
+                strOr(m, "descripcionMuestra", "Concreto"),
+                intVal(m, "diasConservacionMuestra", 60),
+                strOr(m, "especificacionesMuestra", ""),
+                strOr(m, "codigoInformeCEI", ""),
+                ajustes,
+                parseEnum(EstadoDocumento.class, str(m, "estado"), EstadoDocumento.EN_PROCESO),
+                strOr(m, "motivoAnulacion", ""),
+                strOr(m, "usuarioRegistroId", "admin"),
+                parseInstant(str(m, "timestampCreacion"))
+        );
+    }
+
+    public static Map<String, Object> toMap(Factura f) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", f.id());
+        m.put("sucursalId", f.sucursalId());
+        m.put("ordenTrabajoId", f.ordenTrabajoId());
+        m.put("numeroFacturaFiscal", f.numeroFacturaFiscal());
+        m.put("fechaFactura", f.fechaFactura() != null ? f.fechaFactura().toString() : LocalDate.now().toString());
+        m.put("subtotalServicios", f.subtotalServicios().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("cargoTransporte", f.cargoTransporte().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("cargoHonorariosTecnicos", f.cargoHonorariosTecnicos().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("descuento", f.descuento().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("totalAPagar", f.totalAPagar().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("estado", f.estado() != null ? f.estado().name() : EstadoDocumento.EMITIDO.name());
+        m.put("usuarioFacturadorId", f.usuarioFacturadorId());
+        return m;
+    }
+
+    public static Factura toFactura(Map<?, ?> m, String fallbackId) {
+        return new Factura(
+                strOr(m, "id", fallbackId),
+                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                strOr(m, "ordenTrabajoId", ""),
+                longVal(m, "numeroFacturaFiscal", 0L),
+                parseLocalDate(str(m, "fechaFactura")),
+                bd(m, "subtotalServicios", BigDecimal.ZERO),
+                bd(m, "cargoTransporte", BigDecimal.ZERO),
+                bd(m, "cargoHonorariosTecnicos", BigDecimal.ZERO),
+                bd(m, "descuento", BigDecimal.ZERO),
+                bd(m, "totalAPagar", BigDecimal.ZERO),
+                parseEnum(EstadoDocumento.class, str(m, "estado"), EstadoDocumento.EMITIDO),
+                strOr(m, "usuarioFacturadorId", "admin")
+        );
+    }
+
+    public static Map<String, Object> toMap(FilaInformeMensualMatriz r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("nombreMes", r.nombreMes());
+        m.put("mesNumero", r.mesNumero());
+        m.put("capacidadSoporteSuelo", r.capacidadSoporteSuelo().doubleValue());
+        m.put("compresionBloquesCilindros", r.compresionBloquesCilindros().doubleValue());
+        m.put("sueloSubrasantes", r.sueloSubrasantes().doubleValue());
+        m.put("otros", r.otros().doubleValue());
+        m.put("percolacion", r.percolacion().doubleValue());
+        m.put("concreto", r.concreto().doubleValue());
+        m.put("materiales", r.materiales().doubleValue());
+        m.put("agrimensura", r.agrimensura().doubleValue());
+        m.put("totalMes", r.totalMes().doubleValue());
+        return m;
+    }
+
+    public static Map<String, Object> toMap(FilaReporteCotizacionOrdenExcel r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("secuencial", r.secuencial());
+        m.put("fecha", r.fecha() != null ? r.fecha().toString() : "");
+        m.put("nombreCliente", r.nombreCliente());
+        m.put("detalleCotizacion", r.detalleCotizacion());
+        m.put("costoBalboas", r.costoBalboas().setScale(2, RoundingMode.HALF_UP).doubleValue());
+        m.put("responsableTecnico", r.responsableTecnico());
+        m.put("emitidoPorUsuario", r.emitidoPorUsuario());
+        return m;
+    }
+
+    // ---- Helpers seguros ----
+
+    public static Map<?, ?> asMap(Object obj) {
+        if (obj instanceof JsonObject jo) return jo.getMap();
+        if (obj instanceof Map<?, ?> m) return m;
+        return null;
+    }
+
+    public static List<?> asList(Object obj) {
+        if (obj instanceof JsonArray ja) return ja.getList();
+        if (obj instanceof List<?> l) return l;
+        return List.of();
+    }
+
+    public static List<String> parseStringList(Object obj) {
+        List<String> out = new ArrayList<>();
+        for (Object item : asList(obj)) {
+            if (item != null && !String.valueOf(item).isBlank()) {
+                out.add(String.valueOf(item).trim());
+            }
+        }
+        return out;
+    }
+
+    public static String str(Map<?, ?> m, String key) {
+        if (m == null) return null;
+        Object v = m.get(key);
+        return v == null ? null : String.valueOf(v);
+    }
+
+    public static String strOr(Map<?, ?> m, String key, String def) {
+        String v = str(m, key);
+        return (v == null || v.isBlank()) ? def : v.trim();
+    }
+
+    public static boolean bool(Map<?, ?> m, String key, boolean def) {
+        if (m == null || m.get(key) == null) return def;
+        Object v = m.get(key);
+        if (v instanceof Boolean b) return b;
+        return Boolean.parseBoolean(String.valueOf(v));
+    }
+
+    public static int intVal(Map<?, ?> m, String key, int def) {
+        if (m == null || m.get(key) == null) return def;
+        Object v = m.get(key);
+        if (v instanceof Number n) return n.intValue();
+        try {
+            return Integer.parseInt(String.valueOf(v).trim());
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    public static long longVal(Map<?, ?> m, String key, long def) {
+        if (m == null || m.get(key) == null) return def;
+        Object v = m.get(key);
+        if (v instanceof Number n) return n.longValue();
+        try {
+            return Long.parseLong(String.valueOf(v).trim());
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    public static BigDecimal bd(Map<?, ?> m, String key, BigDecimal def) {
+        if (m == null || m.get(key) == null) return def;
+        Object v = m.get(key);
+        if (v instanceof BigDecimal b) return b.setScale(2, RoundingMode.HALF_UP);
+        if (v instanceof Number n) return BigDecimal.valueOf(n.doubleValue()).setScale(2, RoundingMode.HALF_UP);
+        try {
+            String s = String.valueOf(v).trim();
+            return s.isEmpty() ? def : new BigDecimal(s).setScale(2, RoundingMode.HALF_UP);
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    public static <E extends Enum<E>> E parseEnum(Class<E> enumType, String raw, E def) {
+        if (raw == null || raw.isBlank()) return def;
+        try {
+            return Enum.valueOf(enumType, raw.trim().toUpperCase(Locale.ROOT));
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    public static LocalDate parseLocalDate(String raw) {
+        if (raw == null || raw.isBlank()) return LocalDate.now();
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (Exception e) {
+            return LocalDate.now();
+        }
+    }
+
+    public static Instant parseInstant(String raw) {
+        if (raw == null || raw.isBlank()) return Instant.now();
+        try {
+            return Instant.parse(raw.trim());
+        } catch (Exception e) {
+            return Instant.now();
+        }
+    }
+}

@@ -1,0 +1,371 @@
+package io.jettra.saseip.back;
+
+import io.jettra.json.JettraJson;
+import io.jettra.rest.annotations.GET;
+import io.jettra.rest.annotations.POST;
+import io.jettra.rest.annotations.Path;
+import io.jettra.rest.annotations.PermitAll;
+import io.jettra.rest.annotations.Secured;
+import io.jettra.rest.annotations.accreditation.RolesAllowed;
+import io.jettra.saseip.back.repository.TecnicoRestRepository;
+import io.jettra.saseip.domain.CategoriaEnsayo;
+import io.jettra.saseip.domain.ModalidadPago;
+import io.jettra.saseip.domain.Tecnico;
+import io.jettra.saseip.domain.TipoMuestra;
+import io.jettra.saseip.domain.TipoServicioOrden;
+import io.jettra.test.annotation.AfterAll;
+import io.jettra.test.annotation.BeforeAll;
+import io.jettra.test.annotation.DisplayName;
+import io.jettra.test.annotation.NotRequiresRunningServer;
+import io.jettra.test.annotation.Test;
+
+import java.lang.reflect.Method;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.util.*;
+
+import static io.jettra.test.core.JettraAssert.*;
+
+@NotRequiresRunningServer
+public class SaseipBackTest {
+
+    private static final JettraJson JSON = new JettraJson();
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    private static java.nio.file.Path tempDir;
+    private static App app;
+    private static int port;
+    private static String adminToken;
+    private static String recepcionToken;
+    private static String operador2Token;
+
+    @BeforeAll
+    public static void setup() throws Exception {
+        tempDir = Files.createTempDirectory("saseip_back_test_");
+        int httpPort = findFreePort();
+
+        java.nio.file.Path storageDir = tempDir.resolve("storage");
+        java.nio.file.Path dataDir = tempDir.resolve("server-data");
+        Files.createDirectories(storageDir);
+        Files.createDirectories(dataDir);
+        java.nio.file.Path clusterConfig = tempDir.resolve("cluster.config");
+        Files.writeString(clusterConfig, """
+                cluster.name=saseip-test-cluster
+                cluster.multinode.active=on
+                cluster.consensus.protocol=RAFT
+                cluster.healthcheck.timeout.ms=60
+                jettra.database=saseip_lsema_db
+                jettra.user=admin
+                jettra.password=admin-jettra
+                jettra.role=admin
+                cluster.node.1.id=node-01
+                cluster.node.1.role=PRIMARY
+                cluster.node.1.ip=127.0.0.1
+                cluster.node.1.grpc.port=59501
+                cluster.node.1.rest.port=61501
+                cluster.node.2.id=node-02
+                cluster.node.2.role=SECONDARY
+                cluster.node.2.ip=127.0.0.1
+                cluster.node.2.grpc.port=59502
+                cluster.node.2.rest.port=61502
+                """);
+
+        System.setProperty("cluster.config.path", clusterConfig.toAbsolutePath().toString());
+        System.setProperty("jettra.storage.path", storageDir.toAbsolutePath().toString());
+        System.setProperty("jettra.database", "saseip_lsema_db");
+        System.setProperty("server.port", String.valueOf(httpPort));
+        System.setProperty("data.dir", dataDir.toAbsolutePath().toString());
+        System.setProperty("security.db.path", dataDir.resolve("securitydb").toAbsolutePath().toString());
+
+        app = new App();
+        app.startApplication(new String[0]);
+        port = app.getServer().getPort();
+
+        adminToken = login("saseip.admin", "pass123");
+        recepcionToken = login("lsema.recepcion", "lsema2025");
+        operador2Token = login("operador2", "op2025");
+    }
+
+    @AfterAll
+    public static void teardown() {
+        if (app != null) app.stop();
+        System.clearProperty("cluster.config.path");
+        System.clearProperty("jettra.storage.path");
+        System.clearProperty("jettra.database");
+        System.clearProperty("server.port");
+        System.clearProperty("data.dir");
+        System.clearProperty("security.db.path");
+    }
+
+    private static String login(String user, String pass) throws Exception {
+        HttpResponse<String> res = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/auth/login"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"username\":\"" + user + "\",\"password\":\"" + pass + "\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, res.statusCode(), "Login debe retornar 200 para " + user);
+        Map<?, ?> body = JSON.fromJson(res.body(), Map.class);
+        return String.valueOf(body.get("rawToken"));
+    }
+
+    @Test
+    @DisplayName("SASEIP-1: @RestRepository genera TecnicoRestRepository con seguridad y endpoints públicos/restringidos")
+    public void testTecnicoRestRepositoryCompileTimeAndHttp() throws Exception {
+        Class<?> clazz = TecnicoRestRepository.class;
+        assertTrue(clazz.isAnnotationPresent(Path.class));
+        assertEquals("/api/v1/tecnicos", clazz.getAnnotation(Path.class).value());
+        assertTrue(clazz.isAnnotationPresent(Secured.class));
+
+        Method findAll = clazz.getMethod("findAll");
+        assertTrue(findAll.isAnnotationPresent(GET.class));
+        assertTrue(findAll.isAnnotationPresent(PermitAll.class));
+
+        Method save = clazz.getMethod("save", Tecnico.class);
+        assertTrue(save.isAnnotationPresent(POST.class));
+        assertTrue(save.isAnnotationPresent(RolesAllowed.class));
+
+        // GET /api/v1/tecnicos es @PermitAll (público sin JWT)
+        HttpResponse<String> pub = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/tecnicos")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, pub.statusCode());
+        assertTrue(pub.body().contains("Roger Rodríguez"));
+
+        // POST /api/v1/tecnicos sin token -> 401
+        HttpResponse<String> unauth = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/tecnicos"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"TEC-99\",\"sucursalId\":\"UTP-AZUERO\",\"cedula\":\"77019988\",\"nombreCompleto\":\"Luis Mora\",\"cargo\":\"Operador de Campo\",\"esConductor\":true,\"esAyudante\":false,\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, unauth.statusCode());
+
+        // POST con JWT -> 201 y formatea cédula #-#-####
+        HttpResponse<String> created = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/tecnicos"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"TEC-99\",\"sucursalId\":\"UTP-AZUERO\",\"cedula\":\"77019988\",\"nombreCompleto\":\"Luis Mora\",\"cargo\":\"Operador de Campo\",\"esConductor\":true,\"esAyudante\":false,\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, created.statusCode());
+        assertTrue(created.body().contains("7-701-9988"));
+    }
+
+    @Test
+    @DisplayName("SASEIP-2: Flujo completo Cliente DG-013 (corrección ID) -> Proyecto -> Cotización dinámica (>10 ítems) -> Orden -> Ajuste -> Factura")
+    public void testEndToEndLaboratoryWorkflow() throws Exception {
+        // 1. Crear cliente con cédula sin formatear y DV vacío (debe quedar "0")
+        HttpResponse<String> cliRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "tipoCliente":"NATURAL",
+                                  "identificacion":"77024455",
+                                  "nombreORazonSocial":"María",
+                                  "apellido":"Castillo",
+                                  "direccionCompleta":"Chitré, Herrera",
+                                  "telefono":"6611-2233",
+                                  "correoElectronico":"maria.castillo@utp.ac.pa"
+                                }
+                                """))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, cliRes.statusCode());
+        Map<?, ?> cli = JSON.fromJson(cliRes.body(), Map.class);
+        String cliId = String.valueOf(cli.get("id"));
+        assertEquals("7-702-4455", cli.get("identificacion"));
+        assertEquals("0", cli.get("digitoVerificador"));
+
+        // 2. Corregir identificación histórica
+        HttpResponse<String> fixRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes/" + cliId + "/corregir-identificacion"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("{\"identificacionCorrecta\":\"7-702-9999\",\"digitoVerificador\":\"4\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, fixRes.statusCode());
+        assertTrue(fixRes.body().contains("7-702-9999"));
+
+        // 3. Crear Proyecto con representante de obra
+        HttpResponse<String> pryRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/proyectos"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "clienteId":"%s",
+                                  "nombreProyecto":"Residencial Azuero Norte",
+                                  "direccionUbicacion":"La Villa de Los Santos",
+                                  "telefono":"6600-1122",
+                                  "representante":{
+                                    "identificacion":"7-700-1234",
+                                    "digitoVerificador":"0",
+                                    "nombreCompleto":"Ing. Pedro Díaz",
+                                    "telefono":"6600-9988"
+                                  }
+                                }
+                                """.formatted(cliId)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, pryRes.statusCode());
+        Map<?, ?> pry = JSON.fromJson(pryRes.body(), Map.class);
+        String pryId = String.valueOf(pry.get("id"));
+
+        // 4. Crear Cotización dinámica con 12 renglones (> límite legado de 10) en categoría SPT
+        List<Map<String, Object>> twelveItems = new ArrayList<>();
+        for (int i = 1; i <= 12; i++) {
+            twelveItems.add(Map.of(
+                    "normaEnsayoId", "NRM-D1586",
+                    "codigoNorma", "ASTM D1586",
+                    "descripcion", "Sondeo SPT #" + i,
+                    "cantidad", 1,
+                    "precioUnitario", 100.0
+            ));
+        }
+        Map<String, Object> cotPayload = Map.of(
+                "clienteId", cliId,
+                "proyectoId", pryId,
+                "categoriaEnsayo", CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO.name(),
+                "lugarEnsayo", "La Villa de Los Santos",
+                "diasHabilesEntrega", 15,
+                "items", twelveItems
+        );
+        HttpResponse<String> cotRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/cotizaciones"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(cotPayload)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, cotRes.statusCode());
+        Map<?, ?> cot = JSON.fromJson(cotRes.body(), Map.class);
+        String cotId = String.valueOf(cot.get("id"));
+        assertEquals(1200.0, ((Number) cot.get("costoTotal")).doubleValue());
+        assertEquals("lsema.recepcion", cot.get("usuarioEmisorId"));
+        assertTrue(cotRes.body().contains("ASTM D1586"), "Debe anexar cláusula específica SPT (cláusula 8)");
+
+        // 5. Convertir a Orden de Trabajo (con abono 50% y conservación 60 días)
+        Map<String, Object> ordPayload = Map.of(
+                "cotizacionId", cotId,
+                "tecnicosAsignadosIds", List.of("TEC-01", "TEC-02"),
+                "conductorAyudanteId", "TEC-03",
+                "tipoServicio", TipoServicioOrden.EXTERNA.name(),
+                "modalidadPago", ModalidadPago.CREDITO.name(),
+                "tipoMuestra", TipoMuestra.SUELO.name(),
+                "descripcionMuestra", "Muestras SPT",
+                "especificacionesMuestra", "Informe a los 14 días"
+        );
+        HttpResponse<String> ordRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/ordenes"))
+                        .header("Authorization", "Bearer " + operador2Token)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(ordPayload)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, ordRes.statusCode());
+        Map<?, ?> ord = JSON.fromJson(ordRes.body(), Map.class);
+        String ordId = String.valueOf(ord.get("id"));
+        assertEquals(600.0, ((Number) ord.get("abonoSugerido")).doubleValue());
+        assertEquals(60, ((Number) ord.get("diasConservacionMuestra")).intValue());
+        assertEquals("operador2", ord.get("usuarioRegistroId"));
+        assertTrue(String.valueOf(ord.get("codigoInformeCEI")).startsWith("LSEMA-"));
+
+        // 6. Ajuste de orden: SECRETARIA_RECEPCION -> 403 Forbidden; ADMIN -> 200 OK con historial inmutable
+        HttpResponse<String> forbAdj = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/ordenes/" + ordId + "/ajuste"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"costoNuevo\":1100.0,\"motivo\":\"Descuento institucional\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, forbAdj.statusCode());
+
+        HttpResponse<String> okAdj = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/ordenes/" + ordId + "/ajuste"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"costoNuevo\":1100.0,\"motivo\":\"Ajuste por profundidad real\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, okAdj.statusCode());
+        assertTrue(okAdj.body().contains("Ajuste por profundidad real"));
+        assertTrue(okAdj.body().contains("AJUSTADO"));
+
+        // 7. Emitir factura externa con transporte y honorarios
+        HttpResponse<String> facRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/facturas"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"ordenTrabajoId\":\"" + ordId + "\",\"cargoTransporte\":50.0,\"cargoHonorariosTecnicos\":25.0,\"descuento\":0.0}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, facRes.statusCode());
+        Map<?, ?> fac = JSON.fromJson(facRes.body(), Map.class);
+        assertEquals(1175.0, ((Number) fac.get("totalAPagar")).doubleValue());
+    }
+
+    @Test
+    @DisplayName("SASEIP-3: Matriz anual RA-LSEMA-0002 (firma dinámica), Excel (.xlsx) y Swagger-UI")
+    public void testReportsExcelAndSwagger() throws Exception {
+        // Matriz anual firmada dinámicamente por operador2 (NO hardcoded)
+        HttpResponse<String> matRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/informes/matriz-anual?metrica=INGRESOS&segmentacion=GLOBAL"))
+                        .header("Authorization", "Bearer " + operador2Token)
+                        .GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, matRes.statusCode());
+        assertTrue(matRes.body().contains("\"emitidoPor\":\"operador2\"") || matRes.body().contains("\"emitidoPor\": \"operador2\""));
+        assertTrue(matRes.body().contains("RA-LSEMA-0002"));
+
+        // Descarga Excel .xlsx (magic header PK\x03\x04 de ZIP OOXML)
+        HttpResponse<byte[]> xlsxRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/informes/exportar-xlsx?tipo=ORDEN"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, xlsxRes.statusCode());
+        byte[] bytes = xlsxRes.body();
+        assertTrue(bytes.length > 200, "El archivo .xlsx debe tener contenido válido");
+        assertEquals((byte) 'P', bytes[0]);
+        assertEquals((byte) 'K', bytes[1]);
+
+        // Swagger-UI y OpenAPI JSON
+        HttpResponse<String> swg = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, swg.statusCode());
+        assertTrue(swg.body().contains("TecnicoRestRepository"));
+        assertTrue(swg.body().contains("/api/v1/tecnicos"));
+    }
+
+    private static int findFreePort() {
+        try (ServerSocket ss = new ServerSocket(0)) {
+            ss.setReuseAddress(true);
+            return ss.getLocalPort();
+        } catch (Exception e) {
+            return 9584;
+        }
+    }
+}

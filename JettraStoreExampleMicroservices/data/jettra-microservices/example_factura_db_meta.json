@@ -1,7 +1,7 @@
 {
   "databaseName": "example_factura_db",
   "storageMode": "OFF-HEAP",
-  "savedAt": 1796841798171,
+  "savedAt": 1796844257894,
   "memTableUsedBytes": 576,
   "buckets": ["Clientes", "Facturas", "Personas"],
   "bucketSchemas": [

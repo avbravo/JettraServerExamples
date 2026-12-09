@@ -1,0 +1,354 @@
+package io.jettra.saseip.web.client;
+
+import io.jettra.json.JettraJson;
+import io.jettra.json.JsonArray;
+import io.jettra.json.JsonObject;
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.*;
+
+/**
+ * Implementación HTTP del cliente MicroProfile Rest Client {@link SaseipBackendRestClient}.
+ * Inyecta el token JWT Bearer del operador en sesión activa en cada solicitud hacia {@code SASEIPBACK}.
+ */
+@RegisterRestClient(configKey = "saseip-backend")
+public class SaseipApiClient implements SaseipBackendRestClient {
+
+    private static final JettraJson JSON = new JettraJson();
+
+    private final String baseUrl;
+    private final HttpClient http;
+
+    public SaseipApiClient() {
+        this(resolveConfiguredBaseUrl());
+    }
+
+    public SaseipApiClient(String baseUrl) {
+        this.baseUrl = normalize(baseUrl);
+        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    }
+
+    public static String resolveConfiguredBaseUrl() {
+        String sys = System.getProperty("saseip.backend.url");
+        if (sys != null && !sys.isBlank()) return normalize(sys);
+        String env = System.getenv("SASEIP_BACKEND_URL");
+        if (env != null && !env.isBlank()) return normalize(env);
+        try {
+            return normalize(ConfigProvider.getConfig()
+                    .getOptionalValue("saseip-backend/mp-rest/url", String.class)
+                    .orElse("http://localhost:8084"));
+        } catch (Exception e) {
+            return "http://localhost:8084";
+        }
+    }
+
+    public String getBaseUrl() {
+        return baseUrl;
+    }
+
+    public record LoginResult(boolean ok, String username, String jwtToken, List<String> roles, String error) {
+    }
+
+    public LoginResult authenticate(String username, String password) {
+        try {
+            String payload = JSON.toJson(Map.of("username", username, "password", password));
+            HttpResponse<String> res = send("POST", "/api/auth/login", null, payload);
+            if (res.statusCode() == 200) {
+                Map<String, Object> body = toStringKeyMap(JSON.fromJson(res.body(), Map.class));
+                String rawToken = body.get("rawToken") != null
+                        ? String.valueOf(body.get("rawToken"))
+                        : String.valueOf(body.getOrDefault("token", "")).replace("Bearer ", "");
+                List<String> roles = new ArrayList<>();
+                for (Object r : asList(body.get("roles"))) {
+                    if (r != null) roles.add(String.valueOf(r));
+                }
+                return new LoginResult(true, String.valueOf(body.getOrDefault("username", username)), rawToken, roles, null);
+            }
+            return new LoginResult(false, username, null, List.of(), extractError(res.body(), "Credenciales inválidas"));
+        } catch (Exception e) {
+            return new LoginResult(false, username, null, List.of(), "No se pudo conectar con SASEIPBACK (" + baseUrl + "): " + e.getMessage());
+        }
+    }
+
+    @Override
+    public Map<String, Object> getSystemInfo() {
+        return getMap("/api/v1/system/info", null);
+    }
+
+    @Override
+    public List<Map<String, Object>> listClientes(String auth, String query) {
+        String path = (query != null && !query.isBlank()) ? "/api/v1/clientes?q=" + enc(query) : "/api/v1/clientes";
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> createCliente(String auth, Map<String, Object> cliente) {
+        return postMap("/api/v1/clientes", auth, cliente);
+    }
+
+    @Override
+    public Map<String, Object> corregirIdentificacion(String auth, String id, Map<String, Object> body) {
+        return putMap("/api/v1/clientes/" + enc(id) + "/corregir-identificacion", auth, body);
+    }
+
+    @Override
+    public List<Map<String, Object>> listProyectos(String auth, String clienteId) {
+        String path = (clienteId != null && !clienteId.isBlank())
+                ? "/api/v1/proyectos?clienteId=" + enc(clienteId) : "/api/v1/proyectos";
+        return getList(path, auth);
+    }
+
+    public Map<String, Object> nextProyectoNumero(String auth) {
+        return getMap("/api/v1/proyectos/siguiente-numero", auth);
+    }
+
+    @Override
+    public Map<String, Object> createProyecto(String auth, Map<String, Object> proyecto) {
+        return postMap("/api/v1/proyectos", auth, proyecto);
+    }
+
+    @Override
+    public List<Map<String, Object>> listTecnicos() {
+        return getList("/api/v1/tecnicos", null);
+    }
+
+    @Override
+    public Map<String, Object> createTecnico(String auth, Map<String, Object> tecnico) {
+        return postMap("/api/v1/tecnicos", auth, tecnico);
+    }
+
+    @Override
+    public List<Map<String, Object>> listNormas(String categoria) {
+        String path = (categoria != null && !categoria.isBlank()) ? "/api/v1/normas?categoria=" + enc(categoria) : "/api/v1/normas";
+        return getList(path, null);
+    }
+
+    @Override
+    public Map<String, Object> createNorma(String auth, Map<String, Object> norma) {
+        return postMap("/api/v1/normas", auth, norma);
+    }
+
+    public List<Map<String, Object>> listClausulas() {
+        return getList("/api/v1/clausulas", null);
+    }
+
+    @Override
+    public List<Map<String, Object>> listCotizaciones(String auth) {
+        return getList("/api/v1/cotizaciones", auth);
+    }
+
+    public Map<String, Object> getCotizacion(String auth, String id) {
+        return getMap("/api/v1/cotizaciones/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createCotizacion(String auth, Map<String, Object> cotizacion) {
+        return postMap("/api/v1/cotizaciones", auth, cotizacion);
+    }
+
+    @Override
+    public List<Map<String, Object>> listOrdenes(String auth, String departamento) {
+        String path = (departamento != null && !departamento.isBlank())
+                ? "/api/v1/ordenes?departamento=" + enc(departamento) : "/api/v1/ordenes";
+        return getList(path, auth);
+    }
+
+    public Map<String, Object> getOrden(String auth, String id) {
+        return getMap("/api/v1/ordenes/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createOrden(String auth, Map<String, Object> orden) {
+        return postMap("/api/v1/ordenes", auth, orden);
+    }
+
+    public Map<String, Object> ajustarOrden(String auth, String id, double costoNuevo, String motivo) {
+        return postMap("/api/v1/ordenes/" + enc(id) + "/ajuste", auth,
+                Map.of("costoNuevo", costoNuevo, "motivo", motivo));
+    }
+
+    public Map<String, Object> anularOrden(String auth, String id, String motivo) {
+        return postMap("/api/v1/ordenes/" + enc(id) + "/anular", auth, Map.of("motivo", motivo));
+    }
+
+    @Override
+    public List<Map<String, Object>> listFacturas(String auth) {
+        return getList("/api/v1/facturas", auth);
+    }
+
+    public Map<String, Object> getFactura(String auth, String id) {
+        return getMap("/api/v1/facturas/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createFactura(String auth, Map<String, Object> factura) {
+        return postMap("/api/v1/facturas", auth, factura);
+    }
+
+    public Map<String, Object> reimprimir(String auth, String tipo, String numero) {
+        return getMap("/api/v1/reimprimir/" + enc(tipo) + "/" + enc(numero), auth);
+    }
+
+    public Map<String, Object> getMatrizAnual(String auth, int anio, String departamento, String metrica, String seg) {
+        StringBuilder q = new StringBuilder("/api/v1/informes/matriz-anual?anio=").append(anio);
+        if (departamento != null && !departamento.isBlank() && !"TODOS".equalsIgnoreCase(departamento)) {
+            q.append("&departamento=").append(enc(departamento));
+        }
+        if (metrica != null && !metrica.isBlank()) q.append("&metrica=").append(enc(metrica));
+        if (seg != null && !seg.isBlank()) q.append("&segmentacion=").append(enc(seg));
+        return getMap(q.toString(), auth);
+    }
+
+    public Map<String, Object> getReporteMensual(String auth, int anio, int mes, String tipo) {
+        return getMap("/api/v1/informes/mensual?anio=" + anio + "&mes=" + mes + "&tipo=" + enc(tipo), auth);
+    }
+
+    public byte[] downloadExcelXlsx(String auth, int anio, int mes, String tipo) {
+        try {
+            HttpRequest.Builder req = HttpRequest.newBuilder()
+                    .uri(URI.create(baseUrl + "/api/v1/informes/exportar-xlsx?anio=" + anio + "&mes=" + mes + "&tipo=" + enc(tipo)))
+                    .timeout(Duration.ofSeconds(15))
+                    .GET();
+            if (auth != null && !auth.isBlank()) {
+                req.header("Authorization", auth.startsWith("Bearer ") ? auth : "Bearer " + auth);
+            }
+            HttpResponse<byte[]> res = http.send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                return res.body();
+            }
+            throw new IllegalStateException("Error exportando Excel [HTTP " + res.statusCode() + "]");
+        } catch (Exception e) {
+            throw new RuntimeException(e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public void close() {
+        http.close();
+    }
+
+    // ---- Helpers HTTP ----
+
+    private Map<String, Object> getMap(String path, String auth) {
+        try {
+            HttpResponse<String> res = send("GET", path, auth, null);
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                return toStringKeyMap(JSON.fromJson(res.body(), Map.class));
+            }
+            return Map.of("error", extractError(res.body(), "HTTP " + res.statusCode()));
+        } catch (Exception e) {
+            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error de conexión");
+        }
+    }
+
+    private List<Map<String, Object>> getList(String path, String auth) {
+        try {
+            HttpResponse<String> res = send("GET", path, auth, null);
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                List<?> raw = JSON.fromJson(res.body(), List.class);
+                List<Map<String, Object>> out = new ArrayList<>();
+                if (raw != null) {
+                    for (Object item : raw) {
+                        if (item instanceof JsonObject jo) out.add(toStringKeyMap(jo.getMap()));
+                        else if (item instanceof Map<?, ?> m) out.add(toStringKeyMap(m));
+                    }
+                }
+                return out;
+            }
+        } catch (Exception ignored) {
+        }
+        return List.of();
+    }
+
+    private Map<String, Object> postMap(String path, String auth, Map<String, Object> payload) {
+        try {
+            HttpResponse<String> res = send("POST", path, auth, JSON.toJson(payload));
+            Map<String, Object> map = toStringKeyMap(JSON.fromJson(res.body(), Map.class));
+            if (res.statusCode() < 200 || res.statusCode() >= 300) {
+                map.putIfAbsent("error", extractError(res.body(), "HTTP " + res.statusCode()));
+            }
+            return map;
+        } catch (Exception e) {
+            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error POST");
+        }
+    }
+
+    private Map<String, Object> putMap(String path, String auth, Map<String, Object> payload) {
+        try {
+            HttpResponse<String> res = send("PUT", path, auth, JSON.toJson(payload));
+            Map<String, Object> map = toStringKeyMap(JSON.fromJson(res.body(), Map.class));
+            if (res.statusCode() < 200 || res.statusCode() >= 300) {
+                map.putIfAbsent("error", extractError(res.body(), "HTTP " + res.statusCode()));
+            }
+            return map;
+        } catch (Exception e) {
+            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error PUT");
+        }
+    }
+
+    private HttpResponse<String> send(String method, String path, String auth, String jsonBody) throws Exception {
+        HttpRequest.Builder req = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + path))
+                .timeout(Duration.ofSeconds(10))
+                .header("Accept", "application/json");
+        if (auth != null && !auth.isBlank()) {
+            req.header("Authorization", auth.startsWith("Bearer ") ? auth : "Bearer " + auth);
+        }
+        if (jsonBody != null) {
+            req.header("Content-Type", "application/json");
+            req.method(method, HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+        } else {
+            req.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+        return http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private static String extractError(String body, String fallback) {
+        try {
+            Map<?, ?> m = JSON.fromJson(body, Map.class);
+            if (m != null && m.get("error") != null) return String.valueOf(m.get("error"));
+            if (m != null && m.get("message") != null) return String.valueOf(m.get("message"));
+        } catch (Exception ignored) {}
+        return fallback;
+    }
+
+    public static Map<String, Object> toStringKeyMap(Map<?, ?> raw) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (raw == null) return out;
+        raw.forEach((k, v) -> out.put(String.valueOf(k), unwrap(v)));
+        return out;
+    }
+
+    private static Object unwrap(Object v) {
+        if (v instanceof JsonObject jo) return toStringKeyMap(jo.getMap());
+        if (v instanceof JsonArray ja) {
+            List<Object> l = new ArrayList<>();
+            for (Object it : ja.getList()) l.add(unwrap(it));
+            return l;
+        }
+        return v;
+    }
+
+    public static List<?> asList(Object v) {
+        if (v instanceof JsonArray ja) return ja.getList();
+        if (v instanceof List<?> l) return l;
+        return List.of();
+    }
+
+    private static String enc(String s) {
+        return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+    }
+
+    private static String normalize(String u) {
+        String s = u.trim();
+        return s.endsWith("/") ? s.substring(0, s.length() - 1) : s;
+    }
+}

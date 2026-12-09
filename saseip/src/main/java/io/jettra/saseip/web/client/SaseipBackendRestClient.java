@@ -1,0 +1,87 @@
+package io.jettra.saseip.web.client;
+
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.MediaType;
+import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Contrato Eclipse MicroProfile Rest Client 3.0 para consumir los microservicios de {@code SASEIPBACK}.
+ */
+@RegisterRestClient(configKey = "saseip-backend")
+@Path("/api/v1")
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+public interface SaseipBackendRestClient extends AutoCloseable {
+
+    @GET
+    @Path("/system/info")
+    Map<String, Object> getSystemInfo();
+
+    @GET
+    @Path("/clientes")
+    List<Map<String, Object>> listClientes(@HeaderParam("Authorization") String auth, @QueryParam("q") String query);
+
+    @POST
+    @Path("/clientes")
+    Map<String, Object> createCliente(@HeaderParam("Authorization") String auth, Map<String, Object> cliente);
+
+    @PUT
+    @Path("/clientes/{id}/corregir-identificacion")
+    Map<String, Object> corregirIdentificacion(@HeaderParam("Authorization") String auth,
+                                               @PathParam("id") String id, Map<String, Object> body);
+
+    @GET
+    @Path("/proyectos")
+    List<Map<String, Object>> listProyectos(@HeaderParam("Authorization") String auth, @QueryParam("clienteId") String clienteId);
+
+    @POST
+    @Path("/proyectos")
+    Map<String, Object> createProyecto(@HeaderParam("Authorization") String auth, Map<String, Object> proyecto);
+
+    @GET
+    @Path("/tecnicos")
+    List<Map<String, Object>> listTecnicos();
+
+    @POST
+    @Path("/tecnicos")
+    Map<String, Object> createTecnico(@HeaderParam("Authorization") String auth, Map<String, Object> tecnico);
+
+    @GET
+    @Path("/normas")
+    List<Map<String, Object>> listNormas(@QueryParam("categoria") String categoria);
+
+    @POST
+    @Path("/normas")
+    Map<String, Object> createNorma(@HeaderParam("Authorization") String auth, Map<String, Object> norma);
+
+    @GET
+    @Path("/cotizaciones")
+    List<Map<String, Object>> listCotizaciones(@HeaderParam("Authorization") String auth);
+
+    @POST
+    @Path("/cotizaciones")
+    Map<String, Object> createCotizacion(@HeaderParam("Authorization") String auth, Map<String, Object> cotizacion);
+
+    @GET
+    @Path("/ordenes")
+    List<Map<String, Object>> listOrdenes(@HeaderParam("Authorization") String auth, @QueryParam("departamento") String departamento);
+
+    @POST
+    @Path("/ordenes")
+    Map<String, Object> createOrden(@HeaderParam("Authorization") String auth, Map<String, Object> orden);
+
+    @GET
+    @Path("/facturas")
+    List<Map<String, Object>> listFacturas(@HeaderParam("Authorization") String auth);
+
+    @POST
+    @Path("/facturas")
+    Map<String, Object> createFactura(@HeaderParam("Authorization") String auth, Map<String, Object> factura);
+
+    @Override
+    default void close() {
+    }
+}

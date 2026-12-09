@@ -20,6 +20,8 @@
         <module>JettraStoreExampleMicroservices</module>
         <module>JettraStoreExampleWeb</module>
         <module>JettraStoreExampleSE</module>
+        <module>saseip</module>
+        <module>saseipback</module>
     </modules>
 </project>
 

@@ -1,0 +1,227 @@
+# SASEIPBACK — Manual Técnico y Guía Completa del Backend SASEIP / LSEMA
+
+**Sistema Automatizado de los Servicios Especializados de Ingeniería y Producción (SASEIP)**  
+**Laboratorio de Suelos y Ensayo de Materiales (LSEMA) — Centro Regional de Azuero, Universidad Tecnológica de Panamá (UTP)**
+
+---
+
+## Índice de Contenidos
+
+1. [Visión General y Arquitectura](#1-visión-general-y-arquitectura)
+2. [Requisitos y Estructura del Proyecto](#2-requisitos-y-estructura-del-proyecto)
+3. [Configuración Maven, Clúster JettraStore y MicroProfile](#3-configuración-maven-clúster-jettrastore-y-microprofile)
+4. [Modelo de Dominio en Java 25 (Records y Enumeraciones)](#4-modelo-de-dominio-en-java-25-records-y-enumeraciones)
+5. [Persistencia en JettraStore y Generación `@RestRepository`](#5-persistencia-en-jettrastore-y-generación-restrepository)
+6. [Reglas de Negocio y Flujos LSEMA](#6-reglas-de-negocio-y-flujos-lsema)
+7. [Seguridad JWT, Concurrencia de Operadores y Roles (`JettraSecurityDB`)](#7-seguridad-jwt-concurrencia-de-operadores-y-roles-jettrasecuritydb)
+8. [Catálogo Completo de Endpoints REST y Swagger-UI](#8-catálogo-completo-de-endpoints-rest-y-swagger-ui)
+9. [Informes RA-LSEMA-0002 y Exportación Excel (`.xlsx`)](#9-informes-ra-lsema-0002-y-exportación-excel-xlsx)
+10. [Pruebas con `JettraTest`, Compilación y Despliegue en Docker](#10-pruebas-con-jettratest-compilación-y-despliegue-en-docker)
+
+---
+
+## 1. Visión General y Arquitectura
+
+`SASEIPBACK` es el servidor de microservicios del sistema **SASEIP / LSEMA** construido sobre el ecosistema **`io.jettra`** en **Java 25+**:
+
+- **Servidor Reactivo:** `JettraServer` (NIO + *Virtual Threads* / Project Loom), puerto por defecto **`8084`**.
+- **Persistencia Distribuida:** `JettraStoreDriver` (`JettraClient`) conectado a un clúster **JettraStore** (consenso RAFT) en la base de datos **`saseip_lsema_db`**.
+- **Generación en Compilación:** `JettraRest` (`@RestRepository` + `RestRepositoryProcessor`) genera `TecnicoRestRepository` automáticamente al compilar.
+- **Seguridad y Auditoría Dinámica:** `JettraSecurityDB` + `JettraJWT`. Toda cotización, orden de trabajo, ajuste, anulación, factura y reporte estampa estrictamente el identificador del operador autenticado (cero firmas en código duro).
+- **Alcance Depurado LSEMA:** Los módulos heredados **Acuerdo** y **Caja / Estado de Cuentas** se mantienen excluidos del núcleo operacional por delegación total de cobros, ACH y depósitos al sistema centralizado **SIPAF**.
+
+```mermaid
+flowchart LR
+    Frontend["SASEIP Frontend (JettraFlux :8085)"] -->|HTTP/JSON + Bearer JWT| Server["SASEIPBACK (JettraServer :8084)"]
+    Server --> Sec["JettraSecurityDB + JettraJWT"]
+    Server --> TecRest["TecnicoRestRepository (@RestRepository)"]
+    Server --> CatRest["SaseipCatalogResource (/clientes, /proyectos, /normas, /clausulas)"]
+    Server --> OpsRest["SaseipOperacionesResource (/cotizaciones, /ordenes, /facturas, /informes)"]
+    TecRest --> Repo["SaseipJettraRepository"]
+    CatRest --> Svc["SaseipService (Virtual Threads)"] --> Repo
+    OpsRest --> Svc
+    OpsRest --> Inf["InformeExcelService (RA-0002 + .xlsx)"] --> Repo
+    Repo --> Driver["JettraClient (JettraStoreDriver)"]
+    Driver --> Store["Clúster JettraStore (saseip_lsema_db)"]
+```
+
+---
+
+## 2. Requisitos y Estructura del Proyecto
+
+- **JDK 25+** (`--enable-preview`, `--enable-native-access=ALL-UNNAMED`)
+- **Apache Maven 3.9+**
+
+```text
+SASEIPBACK/
+├── pom.xml
+├── Dockerfile
+├── guide/book.md
+└── src/
+    ├── main/
+    │   ├── java/io/jettra/saseip/
+    │   │   ├── domain/                  # 8 Enums + 16 Records inmutables Java 25
+    │   │   └── back/
+    │   │       ├── App.java
+    │   │       ├── config/ClusterConfigLoader.java
+    │   │       ├── repository/
+    │   │       │   ├── TecnicoRepository.java       (@Repository + @RestRepository)
+    │   │       │   └── SaseipJettraRepository.java  (Persistencia JettraStore)
+    │   │       ├── service/
+    │   │       │   ├── DataInitializer.java         (Bootstrap UTP Azuero)
+    │   │       │   ├── SaseipService.java           (Reglas de negocio LSEMA)
+    │   │       │   └── InformeExcelService.java     (Matriz RA-0002 + OOXML .xlsx)
+    │   │       ├── rest/
+    │   │       │   ├── SaseipCatalogResource.java
+    │   │       │   └── SaseipOperacionesResource.java
+    │   │       └── util/DomainMapper.java
+    │   └── resources/
+    │       ├── cluster.config
+    │       └── META-INF/microprofile-config.properties
+    └── test/java/io/jettra/saseip/back/SaseipBackTest.java
+```
+
+---
+
+## 3. Configuración Maven, Clúster JettraStore y MicroProfile
+
+### 3.1 `src/main/resources/cluster.config`
+```properties
+cluster.name=saseip-lsema-cluster
+cluster.multinode.active=on
+cluster.consensus.protocol=RAFT
+jettra.database=saseip_lsema_db
+jettra.user=admin
+jettra.password=admin-jettra
+jettra.role=admin
+
+cluster.node.1.id=node-01
+cluster.node.1.role=PRIMARY
+cluster.node.1.ip=127.0.0.1
+cluster.node.1.grpc.port=50001
+cluster.node.1.rest.port=60001
+```
+
+### 3.2 `src/main/resources/META-INF/microprofile-config.properties`
+```properties
+server.host=0.0.0.0
+server.port=8084
+server.virtual-threads=true
+storage.mode=JVM_RAM
+data.dir=./data/saseip-back
+security.db.path=./data/saseip-back/securitydb
+jettra.database=saseip_lsema_db
+server.jwt.secret=saseip_utp_azuero_lsema_super_secret_jwt_key_2026
+server.jwt.expiration=86400000
+```
+
+### 3.3 Compilación con `RestRepositoryProcessor`
+En `pom.xml`, `maven-compiler-plugin` habilita `<release>25</release>`, `<parameters>true</parameters>`, `--enable-preview` y el procesador `io.jettra.rest.processor.RestRepositoryProcessor`, generando `TecnicoRestRepository` en `target/generated-sources/annotations/`.
+
+---
+
+## 4. Modelo de Dominio en Java 25 (Records y Enumeraciones)
+
+Paquete `io.jettra.saseip.domain`:
+
+- **Enumeraciones:**
+  - `TipoCliente`: `NATURAL`, `JURIDICO`
+  - `Departamento`: `PRODUCCION`, `CENTRO_EXPERIMENTAL`, `AGRIMENSURA`
+  - `CategoriaEnsayo`: las 8 categorías normadas (`CAPACIDAD_SOPORTE_SUELO`, `COMPRESION_BLOQUES_CILINDROS_VIGUETAS`, `SUELO_SUBRASANTES_SUB_BASE_BASE`, `OTROS`, `PERCOLACION`, `CONCRETO`, `MATERIALES`, `AGRIMENSURA`)
+  - `TipoServicioOrden`: `INTERNA`, `EXTERNA`, `APOYO`, `CONVENIO_ACUERDO`
+  - `ModalidadPago`: `CONTADO`, `CREDITO`, `ACUERDO_CONVENIO`, `APOYO_EXONERACION`
+  - `TipoMuestra`: `CONCRETO`, `SUELO`, `MATERIALES`, `ESTRUCTURA`, `TOPOGRAFIA`, `ALCANTARILLAS_SISTEMAS_ALTERNATIVOS`
+  - `EstadoDocumento`: `BORRADOR`, `EMITIDO`, `APROBADO`, `EN_PROCESO`, `FINALIZADO`, `AJUSTADO`, `ANULADO`
+  - `RolUsuario`: `ADMINISTRADOR`, `JEFE_LABORATORIO`, `SECRETARIA_RECEPCION`, `TECNICO_ANALISTA`
+- **Records Inmutables:**
+  - Organización y seguridad: `EmpresaInstitucion`, `Sucursal`, `UsuarioSistema`
+  - Catálogos: `Tecnico` (sin campos legados `salario`, `rataHora`, `supervisar`, `resumen`), `NormaEnsayo`, `ClausulaCotizacion`
+  - Clientes y Proyectos: `Cliente` (DG-LSEMA-013 con `digitoVerificador` predeterminado `"0"` y `correoElectronico` obligatorio), `RepresentanteProyecto`, `Proyecto`
+  - Operaciones: `DetalleItemServicio` (con fábrica `calcular(...)`), `Cotizacion`, `AjusteOrden`, `OrdenTrabajo`, `Factura`
+  - Informes: `FilaInformeMensualMatriz`, `FilaReporteCotizacionOrdenExcel`
+
+---
+
+## 5. Persistencia en JettraStore y Generación `@RestRepository`
+
+`SaseipJettraRepository` administra los buckets en `saseip_lsema_db`:
+`Empresas`, `Sucursales`, `Tecnicos`, `NormasEnsayo`, `Clausulas`, `Clientes`, `Proyectos`, `Cotizaciones`, `OrdenesTrabajo` y `Facturas`, junto con índices `BTREE` (`idx_clientes_identificacion`, `idx_proyectos_cliente`, `idx_normas_codigo`, `idx_cotizaciones_numero`, `idx_ordenes_numero`, `idx_facturas_numero`) y secuencias atómicas sincronizadas al arranque (`seqProyecto`, `seqCotizacion`, `seqOrden`, `seqFactura`, `seqInformeCei`).
+
+`TecnicoRepository` está anotado con `@RestRepository(path = "/api/v1/tecnicos", resourceName = "TecnicoRestRepository", ...)`, y se registra en `App.java` con `server.registerRestResource(tecnicoRestRepository)`, exponiendo `GET /api/v1/tecnicos` (`@PermitAll`) y operaciones de escritura protegidas por rol.
+
+---
+
+## 6. Reglas de Negocio y Flujos LSEMA
+
+1. **Clientes (DG-LSEMA-013):**
+   - Formateo automático de cédula `#-#-####` (`DomainMapper.formatearIdentificacion`), DV por defecto `"0"` y correo electrónico obligatorio.
+   - Endpoint `PUT /api/v1/clientes/{id}/corregir-identificacion` para corregir Cédulas/RUC históricos sin romper proyectos ni órdenes.
+2. **Proyectos:**
+   - Exige existencia previa del cliente, asigna número secuencial automático (`PRY-0001`, ...) y registra al Ingeniero/Arquitecto residente.
+3. **Cotizaciones Dinámicas (RC-LSEMA-001 / DG-LSEMA-003):**
+   - Elimina el límite legado de 10 renglones; soporta **N renglones ilimitados** recalculados mediante *Virtual Threads*.
+   - Entrega predeterminada en 15 días hábiles.
+   - Anexa automáticamente cláusulas obligatorias (`1–6`, `9–10`) más cláusulas específicas (`7` para Percolación y `8` para SPT ASTM D1586).
+4. **Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018):**
+   - Conversión atómica desde Cotización aprobada (marca la cotización como `APROBADO`) o alta manual.
+   - Calcula abono sugerido del 50%, saldo pendiente y código técnico `LSEMA-00X-AÑO`.
+   - `APOYO` / `APOYO_EXONERACION` fija costo `B/. 0.00` y bloquea emisión de factura fiscal.
+   - Custodia de muestras por defecto de **60 días** (`0 días` / retiro inmediato para `ALCANTARILLAS_SISTEMAS_ALTERNATIVOS`).
+   - **Ajustes y Anulaciones:** exclusivos para `ADMINISTRADOR` o `JEFE_LABORATORIO`, registrando `AjusteOrden` inmutable sin borrado destructivo.
+5. **Facturación Externa:**
+   - Desglosa `subtotalServicios + cargoTransporte + cargoHonorariosTecnicos - descuento = totalAPagar`.
+
+---
+
+## 7. Seguridad JWT, Concurrencia de Operadores y Roles (`JettraSecurityDB`)
+
+Al arrancar, `DataInitializer` siembra los operadores oficiales de UTP Azuero en `JettraSecurityDB`:
+
+| Usuario | Contraseña | Roles | Uso |
+| :--- | :--- | :--- | :--- |
+| `saseip.admin` | `pass123` | `ADMIN`, `ADMINISTRADOR` | Auditoría, normas, ajustes y anulaciones |
+| `ing.lab` | `lab2025` | `MANAGER`, `JEFE_LABORATORIO` | Jefe de laboratorio (normas, ajustes, anulaciones) |
+| `lsema.recepcion` | `lsema2025` | `USER`, `SECRETARIA_RECEPCION` | Operador de recepción, cotizaciones y órdenes |
+| `operador2` | `op2025` | `USER`, `SECRETARIA_RECEPCION`, `TECNICO_ANALISTA` | Segundo operador concurrente simultáneo |
+| `admin` | `admin` | `ADMIN`, `ADMINISTRADOR`, `JEFE_LABORATORIO` | Cuenta maestra por defecto de JettraServer |
+
+---
+
+## 8. Catálogo Completo de Endpoints REST y Swagger-UI
+
+- **Swagger-UI:** `http://localhost:8084/swagger-ui`
+- **OpenAPI 3.0.0:** `http://localhost:8084/openapi.json`
+- **Autenticación:** `POST /api/auth/login`, `GET /api/auth/me`
+- **Sistema (público):** `GET /api/v1/system/ping`, `GET /api/v1/system/info`
+- **Técnicos (`@RestRepository`):** `GET` (público), `GET /{id}`, `GET /count`, `GET /find-by-cargo`, `POST`, `PUT /{id}`, `DELETE /{id}` en `/api/v1/tecnicos`
+- **Clientes:** `GET/POST /api/v1/clientes`, `GET/PUT /api/v1/clientes/{id}`, `PUT /api/v1/clientes/{id}/corregir-identificacion`
+- **Proyectos:** `GET/POST /api/v1/proyectos`, `GET /api/v1/proyectos/siguiente-numero`, `PUT /api/v1/proyectos/{id}`
+- **Normas y Cláusulas:** `GET /api/v1/normas` (público), `POST/PUT/DELETE /api/v1/normas` (Admin/Jefe Lab), `GET /api/v1/clausulas` (público)
+- **Cotizaciones:** `GET/POST /api/v1/cotizaciones`, `GET /api/v1/cotizaciones/{id}`
+- **Órdenes de Trabajo:** `GET/POST /api/v1/ordenes`, `GET /api/v1/ordenes/{id}`, `POST /api/v1/ordenes/{id}/ajuste` (Admin/Jefe Lab), `POST /api/v1/ordenes/{id}/anular` (Admin/Jefe Lab)
+- **Facturas y Reimpresión:** `GET/POST /api/v1/facturas`, `GET /api/v1/facturas/{id}`, `GET /api/v1/reimprimir/{tipo}/{numero}`
+- **Informes:** `GET /api/v1/informes/matriz-anual`, `GET /api/v1/informes/mensual`, `GET /api/v1/informes/exportar-xlsx`
+
+---
+
+## 9. Informes RA-LSEMA-0002 y Exportación Excel (`.xlsx`)
+
+- **`GET /api/v1/informes/matriz-anual?anio=2026&departamento=CENTRO_EXPERIMENTAL&metrica=INGRESOS&segmentacion=GLOBAL`**: devuelve las 12 filas cronológicas (Enero–Diciembre) cruzadas contra las 8 categorías normadas, total por mes, total anual y el campo `emitidoPor` extraído del token JWT activo.
+- **`GET /api/v1/informes/exportar-xlsx?anio=2026&mes=0&tipo=ORDEN`**: genera un archivo binario **Microsoft Excel `.xlsx`** (OOXML SpreadsheetML puro sin dependencias pesadas) listo para descarga inmediata.
+
+---
+
+## 10. Pruebas con `JettraTest`, Compilación y Despliegue en Docker
+
+```bash
+# Compilar y ejecutar toda la suite JettraTest (0% JUnit)
+mvn -f SASEIPBACK/pom.xml clean install
+
+# Ejecutar localmente
+java --enable-preview --enable-native-access=ALL-UNNAMED \
+     -jar SASEIPBACK/target/SASEIPBACK-1.0.0-SNAPSHOT-uber.jar
+
+# Construir imagen Docker (BellSoft Liberica JRE 25 Musl + ZGC + CompactObjectHeaders)
+docker build -t utp-lsema/saseip-back:1.0.0 SASEIPBACK/
+docker run -d -p 8084:8084 --name saseip-back utp-lsema/saseip-back:1.0.0
+```

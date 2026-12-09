@@ -1,0 +1,514 @@
+package io.jettra.saseip.web;
+
+import io.jettra.json.JettraJson;
+import io.jettra.saseip.web.client.SaseipApiClient;
+import io.jettra.saseip.web.flux.*;
+import io.jettra.saseip.web.security.SessionManager;
+import io.jettra.saseip.web.security.UserSession;
+import io.jettra.server.core.JettraServer;
+import io.jettra.server.core.config.ServerConfig;
+import io.jettra.server.core.http.HttpRequest;
+import io.jettra.server.core.http.HttpResponse;
+import io.jettra.server.flux.FluxRenderer;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.*;
+
+/**
+ * Aplicación principal del Frontend Web {@code SASEIP} basado en **JettraFlux**
+ * (Tailwind CSS + Flowbite + HTMX + Vanilla JS) conectado a {@code SASEIPBACK}
+ * mediante Eclipse MicroProfile Rest Client y sesiones JWT concurrentes.
+ */
+public class App {
+
+    private static final JettraJson JSON = new JettraJson();
+
+    private JettraServer server;
+    private SaseipApiClient apiClient;
+    private SessionManager sessionManager;
+    private FluxRenderer fluxRenderer;
+
+    public static void main(String[] args) {
+        App app = new App();
+        app.startApplication(args);
+
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            System.out.println("[SASEIP] Deteniendo Frontend Web JettraFlux...");
+            app.stop();
+        }));
+
+        try {
+            app.getServer().await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public synchronized void startApplication(String[] args) {
+        this.apiClient = new SaseipApiClient();
+        this.sessionManager = new SessionManager();
+        this.fluxRenderer = new FluxRenderer();
+
+        ServerConfig config = ServerConfig.load();
+        String portProp = System.getProperty("server.port", System.getenv("PORT"));
+        if (portProp != null && !portProp.isBlank()) {
+            try { config.setPort(Integer.parseInt(portProp.trim())); } catch (Exception ignored) {}
+        }
+        int activePort = findAvailablePort(config.getPort());
+        config.setPort(activePort);
+
+        this.server = JettraServer.create(config);
+        registerRoutes();
+
+        try {
+            server.start();
+            printBanner(activePort);
+        } catch (IOException e) {
+            throw new RuntimeException("Error iniciando SASEIP Frontend en puerto " + activePort, e);
+        }
+    }
+
+    private void registerRoutes() {
+        // ---- Login & Logout ----
+        server.get("/login", (req, res) -> {
+            String err = req.getQueryParam("err");
+            String html = fluxRenderer.render(new LoginFluxView(err, apiClient.getBaseUrl()), "SASEIP — Acceso Personal Autorizado");
+            res.html(html);
+        });
+
+        server.post("/login", (req, res) -> {
+            Map<String, List<String>> form = parseForm(req);
+            String user = first(form, "username", "");
+            String pass = first(form, "password", "");
+            String sucursal = first(form, "sucursal", "Centro Regional de Azuero - UTP");
+
+            var login = apiClient.authenticate(user, pass);
+            if (!login.ok()) {
+                redirect(res, "/login?err=" + enc(login.error()));
+                return;
+            }
+            UserSession session = sessionManager.createSession(login.username(), sucursal, login.roles(), login.jwtToken());
+            sessionManager.attachCookie(res, session);
+            redirect(res, "/dashboard");
+        });
+
+        server.get("/logout", (req, res) -> {
+            sessionManager.invalidate(req, res);
+            redirect(res, "/login");
+        });
+
+        // ---- Inicio / Dashboard ----
+        server.get("/", (req, res) -> {
+            UserSession s = sessionManager.resolve(req);
+            redirect(res, s != null ? "/dashboard" : "/login");
+        });
+
+        server.get("/dashboard", (req, res) -> withSession(req, res, session -> {
+            Map<String, Object> info = apiClient.getSystemInfo();
+            String content = DashboardFluxView.renderContent(info, session, sessionManager.activeSessionCount());
+            renderPage(res, "Panel Operativo SASEIP / LSEMA", "dashboard", session, req, content);
+        }));
+
+        // ---- Producción & Agrimensura (Vistas de Unidad Ejecutora) ----
+        server.get("/produccion", (req, res) -> withSession(req, res, session -> {
+            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "PRODUCCION");
+            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
+            List<Map<String, Object>> tecs = apiClient.listTecnicos();
+            String content = CotizacionOrdenFluxView.renderOrdenes(cots, tecs, ordenes, "", session);
+            renderPage(res, "Taller de Producción y Maestranza", "produccion", session, req, content);
+        }));
+
+        server.get("/agrimensura", (req, res) -> withSession(req, res, session -> {
+            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "AGRIMENSURA");
+            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
+            List<Map<String, Object>> tecs = apiClient.listTecnicos();
+            String content = CotizacionOrdenFluxView.renderOrdenes(cots, tecs, ordenes, "", session);
+            renderPage(res, "Servicios de Agrimensura y Topografía", "agrimensura", session, req, content);
+        }));
+
+        // ---- Clientes (DG-LSEMA-013) ----
+        server.get("/clientes", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), q);
+            renderPage(res, "Clientes — Formulario DG-LSEMA-013", "clientes", session, req,
+                    ClientesProyectosFluxView.renderClientes(clientes, q));
+        }));
+
+        server.post("/clientes", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("tipoCliente", first(form, "tipoCliente", "NATURAL"));
+            payload.put("identificacion", first(form, "identificacion", ""));
+            payload.put("digitoVerificador", first(form, "digitoVerificador", "0"));
+            payload.put("nombreORazonSocial", first(form, "nombreORazonSocial", ""));
+            payload.put("apellido", first(form, "apellido", ""));
+            payload.put("sedeInstitucional", first(form, "sedeInstitucional", "Centro Regional de Azuero"));
+            payload.put("direccionCompleta", first(form, "direccionCompleta", ""));
+            payload.put("telefono", first(form, "telefono", ""));
+            payload.put("fax", first(form, "fax", ""));
+            payload.put("correoElectronico", first(form, "correoElectronico", ""));
+            payload.put("observacion", first(form, "observacion", ""));
+
+            Map<String, Object> result = apiClient.createCliente(session.jwtToken(), payload);
+            redirectResult(res, "/clientes", result, "Cliente registrado correctamente en DG-LSEMA-013.");
+        }));
+
+        server.post("/clientes/corregir-id", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "clienteId", "");
+            Map<String, Object> result = apiClient.corregirIdentificacion(session.jwtToken(), id, Map.of(
+                    "identificacionCorrecta", first(form, "identificacionCorrecta", ""),
+                    "digitoVerificador", first(form, "digitoVerificador", "0")
+            ));
+            redirectResult(res, "/clientes", result, "Cédula/RUC histórico corregido exitosamente.");
+        }));
+
+        // ---- Proyectos ----
+        server.get("/proyectos", (req, res) -> withSession(req, res, session -> {
+            String clienteId = req.getQueryParam("clienteId");
+            List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), null);
+            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId);
+            renderPage(res, "Proyectos y Representantes en Obra", "proyectos", session, req,
+                    ClientesProyectosFluxView.renderProyectos(clientes, proyectos, clienteId));
+        }));
+
+        server.post("/proyectos", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("clienteId", first(form, "clienteId", ""));
+            payload.put("nombreProyecto", first(form, "nombreProyecto", ""));
+            payload.put("direccionUbicacion", first(form, "direccionUbicacion", ""));
+            payload.put("telefono", first(form, "telefono", ""));
+            payload.put("fax", first(form, "fax", ""));
+            payload.put("representante", Map.of(
+                    "identificacion", first(form, "representanteIdentificacion", "N/A"),
+                    "digitoVerificador", first(form, "representanteDv", "0"),
+                    "nombreCompleto", first(form, "representanteNombre", ""),
+                    "telefono", first(form, "representanteTelefono", "")
+            ));
+            Map<String, Object> result = apiClient.createProyecto(session.jwtToken(), payload);
+            redirectResult(res, "/proyectos", result, "Proyecto registrado con número secuencial automático.");
+        }));
+
+        // ---- Técnicos & Normas ----
+        server.get("/tecnicos", (req, res) -> withSession(req, res, session -> {
+            List<Map<String, Object>> tecnicos = apiClient.listTecnicos();
+            renderPage(res, "Personal Técnico y Logística", "tecnicos", session, req,
+                    TecnicosNormasFluxView.renderTecnicos(tecnicos));
+        }));
+
+        server.post("/tecnicos", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("id", "TEC-" + System.currentTimeMillis());
+            payload.put("sucursalId", "UTP-AZUERO");
+            payload.put("cedula", first(form, "cedula", ""));
+            payload.put("nombreCompleto", first(form, "nombreCompleto", ""));
+            payload.put("cargo", first(form, "cargo", ""));
+            payload.put("esConductor", "true".equalsIgnoreCase(first(form, "esConductor", "false")));
+            payload.put("esAyudante", "true".equalsIgnoreCase(first(form, "esAyudante", "false")));
+            payload.put("activo", true);
+            Map<String, Object> result = apiClient.createTecnico(session.jwtToken(), payload);
+            redirectResult(res, "/tecnicos", result, "Técnico guardado correctamente.");
+        }));
+
+        server.get("/normas", (req, res) -> withSession(req, res, session -> {
+            List<Map<String, Object>> normas = apiClient.listNormas(null);
+            List<Map<String, Object>> clausulas = apiClient.listClausulas();
+            renderPage(res, "Normas ASTM / AASHTO y Tarifas", "normas", session, req,
+                    TecnicosNormasFluxView.renderNormas(normas, clausulas, session));
+        }));
+
+        server.post("/normas", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> payload = Map.of(
+                    "categoria", first(form, "categoria", "OTROS"),
+                    "codigoNorma", first(form, "codigoNorma", ""),
+                    "descripcion", first(form, "descripcion", ""),
+                    "precioUnitario", parseDoubleOr(first(form, "precioUnitario", "0"), 0.0),
+                    "activo", true
+            );
+            Map<String, Object> result = apiClient.createNorma(session.jwtToken(), payload);
+            redirectResult(res, "/normas", result, "Norma y tarifa guardadas en el catálogo.");
+        }));
+
+        // ---- Centro E. I.: Cotizaciones (RC-LSEMA-001 / DG-LSEMA-003) ----
+        server.get("/centro-ei/cotizaciones", (req, res) -> withSession(req, res, session -> {
+            List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), null);
+            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), null);
+            List<Map<String, Object>> normas = apiClient.listNormas(null);
+            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
+            renderPage(res, "Cotizaciones Dinámicas — RC-LSEMA-001", "cotizaciones", session, req,
+                    CotizacionOrdenFluxView.renderCotizaciones(clientes, proyectos, normas, cots));
+        }));
+
+        server.post("/centro-ei/cotizaciones", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String itemsJson = first(form, "itemsJson", "[]");
+            List<?> rawItems = JSON.fromJson(itemsJson, List.class);
+            List<Map<String, Object>> items = new ArrayList<>();
+            if (rawItems != null) {
+                for (Object it : rawItems) {
+                    if (it instanceof io.jettra.json.JsonObject jo) items.add(SaseipApiClient.toStringKeyMap(jo.getMap()));
+                    else if (it instanceof Map<?, ?> m) items.add(SaseipApiClient.toStringKeyMap(m));
+                }
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("clienteId", first(form, "clienteId", ""));
+            payload.put("proyectoId", first(form, "proyectoId", ""));
+            payload.put("categoriaEnsayo", first(form, "categoriaEnsayo", "OTROS"));
+            payload.put("lugarEnsayo", first(form, "lugarEnsayo", ""));
+            payload.put("diasHabilesEntrega", parseIntOr(first(form, "diasHabilesEntrega", "15"), 15));
+            payload.put("observacion", first(form, "observacion", ""));
+            payload.put("items", items);
+
+            Map<String, Object> result = apiClient.createCotizacion(session.jwtToken(), payload);
+            redirectResult(res, "/centro-ei/cotizaciones", result, "Cotización emitida con número secuencial.");
+        }));
+
+        server.get("/centro-ei/cotizaciones/{id}/preview", (req, res) -> withSession(req, res, session -> {
+            Map<String, Object> cot = apiClient.getCotizacion(session.jwtToken(), req.getPathParam("id"));
+            res.html(PrintableDocumentViews.renderCotizacionDg003(cot, session.username()));
+        }));
+
+        // ---- Centro E. I.: Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018) ----
+        server.get("/centro-ei/ordenes", (req, res) -> withSession(req, res, session -> {
+            String fromCot = req.getQueryParam("fromCotizacion");
+            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
+            List<Map<String, Object>> tecs = apiClient.listTecnicos();
+            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null);
+            renderPage(res, "Órdenes de Trabajo — RA-LSEMA-018", "ordenes", session, req,
+                    CotizacionOrdenFluxView.renderOrdenes(cots, tecs, ordenes, fromCot, session));
+        }));
+
+        server.post("/centro-ei/ordenes", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("cotizacionId", first(form, "cotizacionId", ""));
+            payload.put("departamento", first(form, "departamento", "CENTRO_EXPERIMENTAL"));
+            payload.put("tecnicosAsignadosIds", form.getOrDefault("tecnicoId", List.of()));
+            payload.put("conductorAyudanteId", first(form, "conductorAyudanteId", ""));
+            payload.put("tipoServicio", first(form, "tipoServicio", "EXTERNA"));
+            payload.put("modalidadPago", first(form, "modalidadPago", "CREDITO"));
+            payload.put("numeroConvenio", first(form, "numeroConvenio", ""));
+            payload.put("notaSolicitud", first(form, "notaSolicitud", ""));
+            payload.put("tipoMuestra", first(form, "tipoMuestra", "CONCRETO"));
+            payload.put("diasConservacionMuestra", parseIntOr(first(form, "diasConservacionMuestra", "60"), 60));
+            payload.put("especificacionesMuestra", first(form, "especificacionesMuestra", "Informe a los 28 días"));
+            String abono = first(form, "abonoRegistrado", "");
+            if (!abono.isBlank()) payload.put("abonoRegistrado", parseDoubleOr(abono, 0.0));
+
+            Map<String, Object> result = apiClient.createOrden(session.jwtToken(), payload);
+            redirectResult(res, "/centro-ei/ordenes", result, "Orden de Trabajo generada correctamente.");
+        }));
+
+        server.post("/centro-ei/ordenes/ajuste", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.ajustarOrden(
+                    session.jwtToken(),
+                    first(form, "ordenId", ""),
+                    parseDoubleOr(first(form, "costoNuevo", "0"), 0.0),
+                    first(form, "motivo", ""));
+            redirectResult(res, "/centro-ei/ordenes", result, "Ajuste auditable registrado en la Orden.");
+        }));
+
+        server.post("/centro-ei/ordenes/anular", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.anularOrden(
+                    session.jwtToken(), first(form, "ordenId", ""), first(form, "motivo", ""));
+            redirectResult(res, "/centro-ei/ordenes", result, "Orden de Trabajo anulada con traza de auditoría.");
+        }));
+
+        server.get("/centro-ei/ordenes/{id}/preview", (req, res) -> withSession(req, res, session -> {
+            Map<String, Object> ord = apiClient.getOrden(session.jwtToken(), req.getPathParam("id"));
+            res.html(PrintableDocumentViews.renderOrdenRa018(ord, session.username()));
+        }));
+
+        // ---- Facturación Externa & Reimpresión Universal ----
+        server.get("/centro-ei/facturas", (req, res) -> withSession(req, res, session -> {
+            String ordenId = req.getQueryParam("ordenId");
+            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null);
+            List<Map<String, Object>> facturas = apiClient.listFacturas(session.jwtToken());
+            renderPage(res, "Facturación Externa & Reimpresión Universal", "facturas", session, req,
+                    FacturasInformesFluxView.renderFacturasYReimpresion(ordenes, facturas, ordenId));
+        }));
+
+        server.post("/centro-ei/facturas", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> payload = Map.of(
+                    "ordenTrabajoId", first(form, "ordenTrabajoId", ""),
+                    "cargoTransporte", parseDoubleOr(first(form, "cargoTransporte", "0"), 0.0),
+                    "cargoHonorariosTecnicos", parseDoubleOr(first(form, "cargoHonorariosTecnicos", "0"), 0.0),
+                    "descuento", parseDoubleOr(first(form, "descuento", "0"), 0.0)
+            );
+            Map<String, Object> result = apiClient.createFactura(session.jwtToken(), payload);
+            redirectResult(res, "/centro-ei/facturas", result, "Comprobante de Factura emitido exitosamente.");
+        }));
+
+        server.get("/centro-ei/facturas/{id}/preview", (req, res) -> withSession(req, res, session -> {
+            Map<String, Object> fac = apiClient.getFactura(session.jwtToken(), req.getPathParam("id"));
+            res.html(PrintableDocumentViews.renderFactura(fac, session.username()));
+        }));
+
+        server.get("/centro-ei/reimprimir", (req, res) -> withSession(req, res, session -> {
+            String tipo = req.getQueryParam("tipo");
+            String numero = req.getQueryParam("numero");
+            Map<String, Object> doc = apiClient.reimprimir(session.jwtToken(), tipo, numero);
+            if (doc.containsKey("error")) {
+                redirect(res, "/centro-ei/facturas?err=" + enc(String.valueOf(doc.get("error"))));
+                return;
+            }
+            if ("COTIZACION".equalsIgnoreCase(tipo)) {
+                res.html(PrintableDocumentViews.renderCotizacionDg003(doc, session.username()));
+            } else if ("ORDEN".equalsIgnoreCase(tipo)) {
+                res.html(PrintableDocumentViews.renderOrdenRa018(doc, session.username()));
+            } else {
+                res.html(PrintableDocumentViews.renderFactura(doc, session.username()));
+            }
+        }));
+
+        // ---- Informes RA-LSEMA-0002 & Exportación Excel (.xlsx) ----
+        server.get("/informes", (req, res) -> withSession(req, res, session -> {
+            int anio = parseIntOr(req.getQueryParam("anio"), LocalDate.now().getYear());
+            int mes = parseIntOr(req.getQueryParam("mes"), 0);
+            String depto = req.getQueryParam("departamento") != null ? req.getQueryParam("departamento") : "TODOS";
+            String metrica = req.getQueryParam("metrica") != null ? req.getQueryParam("metrica") : "INGRESOS";
+            String seg = req.getQueryParam("segmentacion") != null ? req.getQueryParam("segmentacion") : "GLOBAL";
+            String tipo = req.getQueryParam("tipo") != null ? req.getQueryParam("tipo") : "ORDEN";
+
+            Map<String, Object> matriz = apiClient.getMatrizAnual(session.jwtToken(), anio, depto, metrica, seg);
+            Map<String, Object> mensual = apiClient.getReporteMensual(session.jwtToken(), anio, mes, tipo);
+            renderPage(res, "Informes Administrativos RA-LSEMA-0002 & Excel", "informes", session, req,
+                    FacturasInformesFluxView.renderInformes(matriz, mensual, anio, mes, depto, metrica, seg, tipo, session));
+        }));
+
+        server.get("/informes/exportar-xlsx", (req, res) -> withSession(req, res, session -> {
+            int anio = parseIntOr(req.getQueryParam("anio"), LocalDate.now().getYear());
+            int mes = parseIntOr(req.getQueryParam("mes"), 0);
+            String tipo = req.getQueryParam("tipo") != null ? req.getQueryParam("tipo") : "COTIZACION";
+            byte[] xlsx = apiClient.downloadExcelXlsx(session.jwtToken(), anio, mes, tipo);
+            String filename = String.format("SASEIP_%s_%d_%02d.xlsx", tipo.toUpperCase(Locale.ROOT), anio, Math.max(0, mes));
+            res.contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    .header("Content-Disposition", "attachment; filename=\"" + filename + "\"")
+                    .body(xlsx);
+        }));
+    }
+
+    @FunctionalInterface
+    private interface AuthenticatedHandler {
+        void handle(UserSession session) throws Exception;
+    }
+
+    private void withSession(HttpRequest req, HttpResponse res, AuthenticatedHandler handler) {
+        UserSession session = sessionManager.resolve(req);
+        if (session == null) {
+            redirect(res, "/login");
+            return;
+        }
+        try {
+            handler.handle(session);
+        } catch (Exception e) {
+            res.status(500).html("<h3>Error interno en SASEIP Frontend: " + SaseipLayoutView.esc(e.getMessage()) + "</h3>");
+        }
+    }
+
+    private void renderPage(HttpResponse res, String title, String activeMenu,
+                            UserSession session, HttpRequest req, String contentHtml) {
+        String ok = req.getQueryParam("ok");
+        String err = req.getQueryParam("err");
+        SaseipLayoutView layout = new SaseipLayoutView(title, activeMenu, session, ok, err, contentHtml);
+        res.html(fluxRenderer.render(layout, "SASEIP — " + title));
+    }
+
+    private static void redirectResult(HttpResponse res, String base, Map<String, Object> result, String okMsg) {
+        if (result != null && result.containsKey("error")) {
+            redirect(res, base + "?err=" + enc(String.valueOf(result.get("error"))));
+        } else {
+            redirect(res, base + "?ok=" + enc(okMsg));
+        }
+    }
+
+    private static void redirect(HttpResponse res, String location) {
+        res.status(302).header("Location", location).body("");
+    }
+
+    private static Map<String, List<String>> parseForm(HttpRequest req) {
+        Map<String, List<String>> map = new LinkedHashMap<>();
+        String body = req.getBodyAsString();
+        if (body == null || body.isBlank()) return map;
+        for (String pair : body.split("&")) {
+            if (pair.isEmpty()) continue;
+            int idx = pair.indexOf('=');
+            String k = URLDecoder.decode(idx >= 0 ? pair.substring(0, idx) : pair, StandardCharsets.UTF_8);
+            String v = URLDecoder.decode(idx >= 0 ? pair.substring(idx + 1) : "", StandardCharsets.UTF_8);
+            map.computeIfAbsent(k, x -> new ArrayList<>()).add(v);
+        }
+        return map;
+    }
+
+    private static String first(Map<String, List<String>> form, String key, String def) {
+        List<String> list = form.get(key);
+        return (list == null || list.isEmpty() || list.get(0) == null) ? def : list.get(0).trim();
+    }
+
+    private static int parseIntOr(String s, int def) {
+        if (s == null || s.isBlank()) return def;
+        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return def; }
+    }
+
+    private static double parseDoubleOr(String s, double def) {
+        if (s == null || s.isBlank()) return def;
+        try { return Double.parseDouble(s.trim()); } catch (Exception e) { return def; }
+    }
+
+    private static String enc(String s) {
+        return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+    }
+
+    private void printBanner(int port) {
+        System.out.println("==================================================================================");
+        System.out.println(" [SASEIP] Frontend Web JettraFlux (UTP Azuero - LSEMA) | Java 25+");
+        System.out.println("==================================================================================");
+        System.out.println(" -> Login SASEIP                : http://localhost:" + port + "/login");
+        System.out.println(" -> Dashboard                   : http://localhost:" + port + "/dashboard");
+        System.out.println(" -> Clientes (DG-LSEMA-013)     : http://localhost:" + port + "/clientes");
+        System.out.println(" -> Proyectos                   : http://localhost:" + port + "/proyectos");
+        System.out.println(" -> Técnicos & Normas           : http://localhost:" + port + "/tecnicos | /normas");
+        System.out.println(" -> Cotizaciones (RC-LSEMA-001) : http://localhost:" + port + "/centro-ei/cotizaciones");
+        System.out.println(" -> Órdenes (RA-LSEMA-018)      : http://localhost:" + port + "/centro-ei/ordenes");
+        System.out.println(" -> Facturas & Reimpresión      : http://localhost:" + port + "/centro-ei/facturas");
+        System.out.println(" -> Informes & Excel (.xlsx)    : http://localhost:" + port + "/informes");
+        System.out.println(" -> Backend SASEIPBACK          : " + apiClient.getBaseUrl());
+        System.out.println("==================================================================================");
+    }
+
+    public synchronized void stop() {
+        if (server != null) server.stop();
+        if (apiClient != null) apiClient.close();
+    }
+
+    public JettraServer getServer() { return server; }
+    public SessionManager getSessionManager() { return sessionManager; }
+
+    private int findAvailablePort(int preferredPort) {
+        if (isPortAvailable(preferredPort)) return preferredPort;
+        for (int p = preferredPort + 1; p < preferredPort + 50; p++) {
+            if (isPortAvailable(p)) return p;
+        }
+        return preferredPort;
+    }
+
+    private boolean isPortAvailable(int port) {
+        try (ServerSocket ss = new ServerSocket(port)) {
+            ss.setReuseAddress(true);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+}
