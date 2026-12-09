@@ -158,33 +158,52 @@ public class App {
             renderPage(res, "Servicios de Agrimensura y Topografía", "agrimensura", session, req, content);
         }));
 
-        // ---- Clientes (DG-LSEMA-013) con Datatable Paginado ----
+        // ---- Clientes (DG-LSEMA-013) con Datatable Paginado y CRUD completo ----
         server.get("/clientes", (req, res) -> withSession(req, res, session -> {
             String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
             int page = parseIntOr(req.getQueryParam("page"), 1);
             int size = parseIntOr(req.getQueryParam("size"), 10);
             List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), q);
+            Map<String, Object> editingCliente = null;
+            if (editId != null && !editId.isBlank()) {
+                for (Map<String, Object> c : clientes) {
+                    if (editId.equals(String.valueOf(c.get("id")))) {
+                        editingCliente = c;
+                        break;
+                    }
+                }
+                if (editingCliente == null) {
+                    Map<String, Object> fetched = apiClient.getCliente(session.jwtToken(), editId);
+                    if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
+                        editingCliente = fetched;
+                    }
+                }
+            }
             renderPage(res, "Clientes — Formulario DG-LSEMA-013", "clientes", session, req,
-                    ClientesProyectosFluxView.buildClientes(clientes, q, page, size));
+                    ClientesProyectosFluxView.buildClientes(clientes, editingCliente, q, page, size));
         }));
 
         server.post("/clientes", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("tipoCliente", first(form, "tipoCliente", "NATURAL"));
-            payload.put("identificacion", first(form, "identificacion", ""));
-            payload.put("digitoVerificador", first(form, "digitoVerificador", "0"));
-            payload.put("nombreORazonSocial", first(form, "nombreORazonSocial", ""));
-            payload.put("apellido", first(form, "apellido", ""));
-            payload.put("sedeInstitucional", first(form, "sedeInstitucional", "Centro Regional de Azuero"));
-            payload.put("direccionCompleta", first(form, "direccionCompleta", ""));
-            payload.put("telefono", first(form, "telefono", ""));
-            payload.put("fax", first(form, "fax", ""));
-            payload.put("correoElectronico", first(form, "correoElectronico", ""));
-            payload.put("observacion", first(form, "observacion", ""));
-
+            Map<String, Object> payload = buildClientePayload(form);
             Map<String, Object> result = apiClient.createCliente(session.jwtToken(), payload);
             redirectResult(res, "/clientes", result, "Cliente registrado correctamente en DG-LSEMA-013.");
+        }));
+
+        server.post("/clientes/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "clienteId", "");
+            Map<String, Object> payload = buildClientePayload(form);
+            Map<String, Object> result = apiClient.updateCliente(session.jwtToken(), id, payload);
+            redirectResult(res, "/clientes", result, "Cliente actualizado correctamente.");
+        }));
+
+        server.post("/clientes/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "clienteId", "");
+            Map<String, Object> result = apiClient.deleteCliente(session.jwtToken(), id);
+            redirectResult(res, "/clientes", result, "Cliente eliminado correctamente.");
         }));
 
         server.post("/clientes/corregir-id", (req, res) -> withSession(req, res, session -> {
@@ -463,6 +482,22 @@ public class App {
         SaseipLayoutView layout = new SaseipLayoutView(
                 title, activeMenu, session, apiClient.getBaseUrl(), ok, err, contentWidget);
         res.html(fluxRenderer.render(layout, "SASEIP — " + title));
+    }
+
+    private static Map<String, Object> buildClientePayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tipoCliente", first(form, "tipoCliente", "NATURAL"));
+        payload.put("identificacion", first(form, "identificacion", ""));
+        payload.put("digitoVerificador", first(form, "digitoVerificador", "0"));
+        payload.put("nombreORazonSocial", first(form, "nombreORazonSocial", ""));
+        payload.put("apellido", first(form, "apellido", ""));
+        payload.put("sedeInstitucional", first(form, "sedeInstitucional", "Centro Regional de Azuero"));
+        payload.put("direccionCompleta", first(form, "direccionCompleta", ""));
+        payload.put("telefono", first(form, "telefono", ""));
+        payload.put("fax", first(form, "fax", ""));
+        payload.put("correoElectronico", first(form, "correoElectronico", ""));
+        payload.put("observacion", first(form, "observacion", ""));
+        return payload;
     }
 
     private static void redirectResult(HttpResponse res, String base, Map<String, Object> result, String okMsg) {

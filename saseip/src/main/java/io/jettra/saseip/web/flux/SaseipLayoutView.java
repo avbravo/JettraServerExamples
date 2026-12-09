@@ -86,19 +86,20 @@ public class SaseipLayoutView extends FluxView {
                 .attribute("title", "Colapsar / Expandir menú SASEIP"));
 
         Div brandBadge = Div.of(Text.of("SL"));
-        brandBadge.modifier(new Modifier().cssClass("flux-brand-badge"));
+        brandBadge.modifier(new Modifier().cssClass("flux-brand-badge hide-xs"));
 
         Div brandTitle = Div.of(
                 Text.of("SASEIP • LSEMA").modifier(new Modifier()
-                        .style("font-weight: 800; font-size: 1.08rem; letter-spacing: -0.02em; color: #ffffff;")),
+                        .cssClass("flux-brand-name")
+                        .style("font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; color: #ffffff; white-space: nowrap;")),
                 Badge.of("UTP Azuero • JettraFlux").modifier(new Modifier()
                         .cssClass("hide-mobile")
                         .style("font-size: 0.72rem; font-weight: 700; background: rgba(168, 85, 247, 0.28); border: 1px solid rgba(192, 132, 252, 0.45); color: #f3e8ff; padding: 0.15rem 0.55rem; border-radius: 9999px;"))
         );
-        brandTitle.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"));
+        brandTitle.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.5rem; flex-wrap: nowrap; min-width: 0;"));
 
         Row leftGroup = Row.of(hamburgerBtn, brandBadge, brandTitle);
-        leftGroup.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.75rem;"));
+        leftGroup.modifier(new Modifier().cssClass("top-left-group"));
 
         // Botón conmutador de tema Claro / Oscuro
         Span themeIcon = Span.of("🌙");
@@ -118,7 +119,7 @@ public class SaseipLayoutView extends FluxView {
         // Reloj del servidor (UTC-5 Panamá)
         String serverTime = ZonedDateTime.now(ZoneOffset.ofHours(-5))
                 .format(DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a 'UTC-5'"));
-        Div clockBadge = Div.of(RawHtml.of("🕒 " + esc(serverTime)));
+        Div clockBadge = Div.of(Text.of("🕒 " + serverTime));
         clockBadge.modifier(new Modifier()
                 .cssClass("hide-tablet")
                 .style("background: rgba(15, 23, 42, 0.45); border: 1px solid rgba(148, 163, 184, 0.25); color: #e2e8f0; font-size: 0.76rem; padding: 0.3rem 0.6rem; border-radius: 6px; font-family: monospace;"));
@@ -143,8 +144,8 @@ public class SaseipLayoutView extends FluxView {
 
         Link logoutLink = Link.of("/logout", "Cerrar Sesión");
         logoutLink.modifier(new Modifier()
-                .cssClass("app-btn-danger")
-                .style("text-decoration: none; font-size: 0.78rem; padding: 0.35rem 0.72rem; color: #ffffff; border-radius: 6px; font-weight: 600; display: inline-flex; align-items: center;"));
+                .cssClass("app-btn-danger top-logout-btn")
+                .style("text-decoration: none; font-size: 0.78rem; padding: 0.35rem 0.72rem; color: #ffffff; border-radius: 6px; font-weight: 600; display: inline-flex; align-items: center; white-space: nowrap;"));
 
         Row rightGroup = Row.of(themeBtn, clockBadge, jwtBadge, userInfo, logoutLink);
         rightGroup.modifier(new Modifier().cssClass("top-right-group"));
@@ -377,22 +378,32 @@ public class SaseipLayoutView extends FluxView {
             }
 
             * { box-sizing: border-box; }
-            body, body.flux-template-body, .flux-template-body {
+            html, body, body.flux-template-body, .flux-template-body {
               margin: 0;
+              padding: 0;
+              width: 100%;
+              max-width: 100%;
+              overflow-x: clip;
               font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
               background-color: var(--bg-body) !important;
               color: var(--text-main) !important;
               transition: background-color 0.2s ease, color 0.2s ease;
             }
-            #jettra-flux-root { min-height: 100vh; display: flex; flex-direction: column; }
+            #jettra-flux-root {
+              min-height: 100vh; width: 100%; max-width: 100%;
+              display: flex; flex-direction: column; overflow-x: clip;
+            }
 
             .flux-layout-top {
               height: 62px;
+              width: 100%;
+              max-width: 100%;
               background: var(--bg-top);
               color: #ffffff;
               display: flex;
               align-items: center;
               justify-content: space-between;
+              gap: 0.5rem;
               padding: 0 1.25rem;
               position: sticky;
               top: 0;
@@ -404,11 +415,12 @@ public class SaseipLayoutView extends FluxView {
               background: linear-gradient(135deg, #a855f7, #38bdf8);
               color: #ffffff;
               width: 36px; height: 36px; border-radius: 10px;
-              display: flex; align-items: center; justify-content: center;
+              display: flex; align-items: center; justify-content: center; flex-shrink: 0;
               font-weight: 900; font-size: 0.92rem;
               box-shadow: 0 2px 8px rgba(168, 85, 247, 0.45);
             }
-            .top-right-group { display: flex; align-items: center; gap: 0.65rem; }
+            .top-left-group { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+            .top-right-group { display: flex; align-items: center; gap: 0.55rem; flex-shrink: 0; }
 
             .hamburger-btn {
               display: inline-flex !important; flex-direction: column !important; justify-content: space-around !important;
@@ -429,7 +441,7 @@ public class SaseipLayoutView extends FluxView {
               display: inline-flex !important; align-items: center !important; gap: 0.35rem !important;
             }
 
-            .flux-layout-wrapper { display: flex; flex: 1; position: relative; }
+            .flux-layout-wrapper { display: flex; flex: 1; position: relative; width: 100%; max-width: 100%; min-width: 0; }
             .flux-layout-left {
               width: var(--sidebar-width);
               background: var(--bg-sidebar);
@@ -467,12 +479,12 @@ public class SaseipLayoutView extends FluxView {
             }
 
             .flux-layout-center {
-              flex: 1; padding: 1.5rem; overflow-x: hidden;
-              max-width: 1460px; margin: 0 auto; width: 100%;
+              flex: 1; min-width: 0; max-width: 1460px; width: 100%;
+              padding: 1.5rem; overflow-x: clip; margin: 0 auto;
             }
             .flux-center-toolbar {
               display: flex; justify-content: space-between; align-items: center;
-              flex-wrap: wrap; gap: 0.9rem; margin-bottom: 1.25rem;
+              flex-wrap: wrap; gap: 0.9rem; margin-bottom: 1.25rem; min-width: 0; max-width: 100%;
               padding-bottom: 0.9rem; border-bottom: 1px solid var(--border-subtle);
             }
             .flux-pill-badge {
@@ -481,12 +493,12 @@ public class SaseipLayoutView extends FluxView {
               font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em;
             }
             .flux-content-surface {
-              background: var(--bg-card); padding: 1.5rem;
+              background: var(--bg-card); padding: 1.5rem; min-width: 0; max-width: 100%;
               border-radius: 14px; border: 1px solid var(--border-subtle); box-shadow: var(--shadow-sm);
             }
-            .flux-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+            .flux-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; max-width: 100%; }
             .tab-pill {
-              padding: 0.36rem 0.75rem; border-radius: 9999px; font-size: 0.78rem;
+              padding: 0.36rem 0.75rem; border-radius: 9999px; font-size: 0.78rem; white-space: nowrap;
               font-weight: 600; text-decoration: none; color: var(--text-muted);
               background: var(--bg-card); border: 1px solid var(--border-subtle); transition: all 0.15s ease;
             }
@@ -497,18 +509,27 @@ public class SaseipLayoutView extends FluxView {
               background: var(--bg-footer); border-top: 1px solid var(--border-subtle);
               color: var(--text-muted); padding: 0.75rem 1.5rem; font-size: 0.78rem;
               display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;
+              width: 100%; max-width: 100%;
             }
 
-            /* Componentes JettraFlux reutilizables y responsivos */
-            .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 1rem; margin-bottom: 1.35rem; }
-            .saseip-split { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr); gap: 1.25rem; align-items: start; }
-            .saseip-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
-            .saseip-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
-            .saseip-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
-            .saseip-grid-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.65rem; }
+            /* Componentes JettraFlux reutilizables y responsivos (min-width:0 evita desbordes en móvil 360px) */
+            .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 1rem; margin-bottom: 1.35rem; width: 100%; }
+            .saseip-split { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr); gap: 1.25rem; align-items: start; width: 100%; }
+            .saseip-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; width: 100%; }
+            .saseip-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; width: 100%; }
+            .saseip-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; width: 100%; }
+            .saseip-grid-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.65rem; width: 100%; }
+            .saseip-split > *, .saseip-grid-2 > *, .saseip-grid-3 > *, .saseip-grid-4 > *, .saseip-grid-6 > *, .kpi-grid > * {
+              min-width: 0; max-width: 100%;
+            }
+            .section-header-bar {
+              display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+              gap: 0.55rem; margin-bottom: 0.85rem; width: 100%;
+            }
+            .search-form-row { display: flex; gap: 0.45rem; align-items: center; max-width: 100%; }
             .ui-card {
               background: var(--bg-subtle); border: 1px solid var(--border-subtle);
-              border-radius: 12px; padding: 1.15rem;
+              border-radius: 12px; padding: 1.15rem; min-width: 0; max-width: 100%;
             }
             .ui-card-link {
               display: block; text-decoration: none; color: inherit;
@@ -551,7 +572,11 @@ public class SaseipLayoutView extends FluxView {
             .app-btn-sm { padding: 0.3rem 0.6rem; font-size: 0.74rem; border-radius: 6px; }
             .btn-full { width: 100%; }
 
-            .table-responsive { width: 100%; overflow-x: auto; border-radius: 8px; border: 1px solid var(--border-subtle); }
+            .table-responsive {
+              display: block; width: 100%; max-width: 100%;
+              overflow-x: auto; -webkit-overflow-scrolling: touch;
+              border-radius: 8px; border: 1px solid var(--border-subtle);
+            }
             .app-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.82rem; }
             .app-table th {
               background: var(--bg-body); color: var(--text-muted); font-size: 0.71rem;
@@ -585,7 +610,7 @@ public class SaseipLayoutView extends FluxView {
             }
             @media (max-width: 1120px) {
               .hide-tablet { display: none !important; }
-              .saseip-split { grid-template-columns: 1fr; }
+              .saseip-split { grid-template-columns: minmax(0, 1fr); }
               .saseip-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
               .saseip-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             }
@@ -598,11 +623,12 @@ public class SaseipLayoutView extends FluxView {
             .espresso-datatable { width: 100%; border-collapse: collapse; }
             @media (max-width: 900px) {
               .hide-mobile { display: none !important; }
-              .flux-layout-center { padding: 1rem; }
-              .flux-content-surface { padding: 1rem; }
-              .saseip-grid-2, .saseip-grid-3 { grid-template-columns: 1fr; }
+              .flux-layout-center { padding: 0.85rem; }
+              .flux-content-surface { padding: 0.9rem; }
+              .saseip-grid-2, .saseip-grid-3 { grid-template-columns: minmax(0, 1fr); }
               .flux-layout-left {
                 position: fixed; top: 62px; left: 0; bottom: 0; z-index: 1001;
+                width: min(268px, 84vw);
                 transform: translateX(-100%); box-shadow: 4px 0 18px rgba(0,0,0,0.5);
               }
               body.mobile-sidebar-open .flux-layout-left { transform: translateX(0); }
@@ -611,6 +637,41 @@ public class SaseipLayoutView extends FluxView {
                 background: rgba(0,0,0,0.55); z-index: 1000;
               }
               body.mobile-sidebar-open .sidebar-backdrop { display: block; }
+            }
+            @media (max-width: 600px) {
+              .flux-layout-top { height: 56px; padding: 0 0.65rem; gap: 0.4rem; }
+              .flux-layout-left { top: 56px; }
+              .sidebar-backdrop { inset: 56px 0 0 0; }
+              .top-left-group { gap: 0.45rem; }
+              .top-right-group { gap: 0.35rem; }
+              .flux-brand-name { font-size: 0.92rem !important; }
+              .hamburger-btn { width: 34px !important; height: 34px !important; padding: 7px !important; }
+              .theme-toggle-btn { padding: 0.28rem 0.5rem !important; font-size: 0.78rem !important; }
+              .top-logout-btn { padding: 0.3rem 0.52rem !important; font-size: 0.72rem !important; }
+              .flux-layout-center { padding: 0.55rem; }
+              .flux-content-surface { padding: 0.65rem; border-radius: 10px; }
+              .ui-card { padding: 0.78rem; border-radius: 10px; }
+              .flux-center-toolbar { gap: 0.55rem; margin-bottom: 0.85rem; padding-bottom: 0.65rem; }
+              .flux-center-toolbar h1 { font-size: 1.05rem !important; line-height: 1.25; }
+              .flux-tabs {
+                width: 100%; flex-wrap: nowrap; overflow-x: auto;
+                -webkit-overflow-scrolling: touch; padding-bottom: 0.2rem;
+              }
+              .tab-pill { flex-shrink: 0; font-size: 0.74rem; padding: 0.3rem 0.62rem; }
+              .section-header-bar { flex-direction: column; align-items: stretch; }
+              .search-form-row { width: 100%; }
+              .saseip-grid-4, .saseip-grid-6 { grid-template-columns: minmax(0, 1fr); }
+              .app-table th, .app-table td { padding: 0.48rem 0.52rem; font-size: 0.76rem; }
+              .datatable-pagination { flex-direction: column; align-items: stretch !important; gap: 0.55rem !important; }
+              .flux-layout-footer { padding: 0.65rem 0.75rem; font-size: 0.72rem; }
+            }
+            @media (max-width: 480px) {
+              .hide-xs { display: none !important; }
+              .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+              .kpi-value { font-size: 1.25rem; }
+              .kpi-title { font-size: 0.66rem; }
+              .kpi-sub { font-size: 0.69rem; }
+              .radio-bar { gap: 0.55rem; padding: 0.45rem 0.6rem; }
             }
           </style>
         """;

@@ -325,6 +325,15 @@ public class LoginFluxView extends FluxView {
               font-size: 0.72rem;
               color: #64748b;
               font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+              word-break: break-all;
+            }
+            @media (max-width: 480px) {
+              .saseip-login-screen { padding: 0.75rem; }
+              .login-card { border-radius: 12px; }
+              .login-card-header { padding: 1.15rem 1rem; }
+              .login-title { font-size: 0.94rem !important; }
+              .login-card-body { padding: 1.1rem 1rem; }
+              .login-info-box { padding: 0.7rem 0.75rem; font-size: 0.72rem; }
             }
           </style>
         """;

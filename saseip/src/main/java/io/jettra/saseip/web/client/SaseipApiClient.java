@@ -105,8 +105,23 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     }
 
     @Override
+    public Map<String, Object> getCliente(String auth, String id) {
+        return getMap("/api/v1/clientes/" + enc(id), auth);
+    }
+
+    @Override
     public Map<String, Object> createCliente(String auth, Map<String, Object> cliente) {
         return postMap("/api/v1/clientes", auth, cliente);
+    }
+
+    @Override
+    public Map<String, Object> updateCliente(String auth, String id, Map<String, Object> cliente) {
+        return putMap("/api/v1/clientes/" + enc(id), auth, cliente);
+    }
+
+    @Override
+    public Map<String, Object> deleteCliente(String auth, String id) {
+        return deleteMap("/api/v1/clientes/" + enc(id), auth);
     }
 
     @Override
@@ -318,6 +333,19 @@ public class SaseipApiClient implements SaseipBackendRestClient {
             return map;
         } catch (Exception e) {
             return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error PUT");
+        }
+    }
+
+    private Map<String, Object> deleteMap(String path, String auth) {
+        try {
+            HttpResponse<String> res = send("DELETE", path, auth, null);
+            Map<String, Object> map = toStringKeyMap(JSON.fromJson(res.body(), Map.class));
+            if (res.statusCode() < 200 || res.statusCode() >= 300) {
+                map.putIfAbsent("error", extractError(res.body(), "HTTP " + res.statusCode()));
+            }
+            return map;
+        } catch (Exception e) {
+            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error DELETE");
         }
     }
 

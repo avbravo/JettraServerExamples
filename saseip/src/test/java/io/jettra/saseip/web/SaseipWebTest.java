@@ -51,21 +51,45 @@ public class SaseipWebTest {
         mockBackend.get("/api/v1/system/info", (req, res) -> res.json(Map.of(
                 "clientesCount", 2, "proyectosCount", 2, "tecnicosCount", 4,
                 "normasCount", 10, "cotizacionesCount", 1, "ordenesCount", 1, "facturasCount", 1)));
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockClientes = new java.util.concurrent.ConcurrentHashMap<>();
+        mockClientes.put("CLI-01", new java.util.LinkedHashMap<>(Map.of(
+                "id", "CLI-01", "tipoCliente", "JURIDICO", "identificacion", "155650059-2-2017",
+                "digitoVerificador", "25", "nombreORazonSocial", "Instel Ing S.A.",
+                "correoElectronico", "proyectos@insteling.pa", "telefono", "994-1001", "direccionCompleta", "Las Tablas")));
+        for (int i = 2; i <= 12; i++) {
+            String cid = String.format("CLI-%02d", i);
+            mockClientes.put(cid, new java.util.LinkedHashMap<>(Map.of(
+                    "id", cid, "tipoCliente", "NATURAL",
+                    "identificacion", "7-700-" + String.format("%04d", i),
+                    "digitoVerificador", "0", "nombreORazonSocial", "Cliente Paginado " + i,
+                    "correoElectronico", "cliente" + i + "@lsema.utp.pa",
+                    "telefono", "6600-00" + String.format("%02d", i), "direccionCompleta", "Chitré")));
+        }
         mockBackend.get("/api/v1/clientes", (req, res) -> {
-            List<Map<String, Object>> list = new java.util.ArrayList<>();
-            list.add(Map.of(
-                    "id", "CLI-01", "tipoCliente", "JURIDICO", "identificacion", "155650059-2-2017",
-                    "digitoVerificador", "25", "nombreORazonSocial", "Instel Ing S.A.",
-                    "correoElectronico", "proyectos@insteling.pa", "telefono", "994-1001", "direccionCompleta", "Las Tablas"));
-            for (int i = 2; i <= 12; i++) {
-                list.add(Map.of(
-                        "id", String.format("CLI-%02d", i), "tipoCliente", "NATURAL",
-                        "identificacion", "7-700-" + String.format("%04d", i),
-                        "digitoVerificador", "0", "nombreORazonSocial", "Cliente Paginado " + i,
-                        "correoElectronico", "cliente" + i + "@lsema.utp.pa",
-                        "telefono", "6600-00" + String.format("%02d", i), "direccionCompleta", "Chitré"));
-            }
-            res.json(list);
+            List<Map<String, Object>> ordered = mockClientes.values().stream()
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList();
+            res.json(ordered);
+        });
+        mockBackend.get("/api/v1/clientes/{id}", (req, res) -> {
+            Map<String, Object> c = mockClientes.get(req.getPathParam("id"));
+            if (c != null) res.json(c);
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+        mockBackend.put("/api/v1/clientes/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockClientes.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/clientes/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            boolean removed = mockClientes.remove(id) != null;
+            if (removed) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
         });
         mockBackend.get("/api/v1/ordenes", (req, res) -> res.json(List.of()));
         mockBackend.get("/api/v1/facturas", (req, res) -> res.json(List.of()));
@@ -150,6 +174,8 @@ public class SaseipWebTest {
         assertTrue(dash1.body().contains("btnThemeToggle"), "Debe incluir el selector de tema Claro/Oscuro");
         assertTrue(dash1.body().contains("flux-layout-left"), "Debe usar la plantilla JettraFlux responsiva");
         assertTrue(dash1.body().contains("JWT Activo"), "Debe mostrar el indicador de sesión JWT activa");
+        assertTrue(dash1.body().contains("@media (max-width: 600px)"), "Debe incluir media queries para móvil 360x780");
+        assertTrue(dash1.body().contains("min(268px, 84vw)"), "El drawer móvil debe ajustarse a pantallas estrechas de 360px");
         assertFalse(dash1.body().contains("cdn.tailwindcss.com"), "Las vistas autenticadas deben usar JettraFlux puro sin CDN externo");
 
         // Verificación en vivo de comunicación JWT Token con saseipback (/jwt-status y /api/jwt-status)
@@ -164,12 +190,14 @@ public class SaseipWebTest {
         assertTrue(jwtApi.body().contains("saseip_lsema_db"), "API /api/jwt-status debe retornar metadata de BD");
         assertTrue(jwtApi.body().contains("operador2"), "API /api/jwt-status debe reflejar operador2");
 
-        // Clientes DG-LSEMA-013 con JettraFlux Datatable paginado (12 clientes, tamaño 5 -> 3 páginas)
+        // Clientes DG-LSEMA-013 con JettraFlux Datatable paginado (12 clientes, tamaño 5 -> 3 páginas) y botones EDITAR / ELIMINAR
         HttpResponse<String> cliPage1 = getWithCookie("/clientes?size=5&page=1", cookieOp1);
         assertEquals(200, cliPage1.statusCode());
         assertTrue(cliPage1.body().contains("DG-LSEMA-013"));
         assertTrue(cliPage1.body().contains("espresso-datatable"), "Directorio de clientes debe usar JettraFlux Datatable");
         assertTrue(cliPage1.body().contains("clientes-datatable-pagination"), "Debe incluir controles de paginación JettraFlux");
+        assertTrue(cliPage1.body().contains("✏️ Editar"), "Debe mostrar botón Editar en cada fila de clientes");
+        assertTrue(cliPage1.body().contains("🗑️ Eliminar"), "Debe mostrar botón Eliminar en cada fila de clientes");
         assertTrue(cliPage1.body().contains("Página 1 de 3"), "Con 12 clientes y tamaño 5 debe mostrar Página 1 de 3");
         assertTrue(cliPage1.body().contains("Mostrando 1–5 de 12 clientes"), "Página 1 debe mostrar rango 1–5 de 12");
         assertTrue(cliPage1.body().contains("Instel Ing S.A."), "Página 1 debe contener el primer cliente");
@@ -188,6 +216,27 @@ public class SaseipWebTest {
         assertTrue(cliPage3.body().contains("Página 3 de 3"));
         assertTrue(cliPage3.body().contains("Mostrando 11–12 de 12 clientes"));
         assertTrue(cliPage3.body().contains("Cliente Paginado 12"));
+
+        // Flujo CRUD Editar: cargar formulario en modo edición y enviar POST /clientes/editar
+        HttpResponse<String> editView = getWithCookie("/clientes?editId=CLI-01&page=1&size=5", cookieOp1);
+        assertEquals(200, editView.statusCode());
+        assertTrue(editView.body().contains("Editar Cliente"), "Debe activar el modo de edición de cliente");
+        assertTrue(editView.body().contains("/clientes/editar"), "El formulario en modo edición debe apuntar a /clientes/editar");
+        assertTrue(editView.body().contains("Instel Ing S.A."), "Debe precargar los datos del cliente a editar");
+
+        HttpResponse<String> editPost = postFormWithCookie("/clientes/editar", cookieOp1,
+                "clienteId=CLI-01&tipoCliente=JURIDICO&identificacion=155650059-2-2017&digitoVerificador=25"
+                        + "&nombreORazonSocial=Instel+Actualizado+S.A.&correoElectronico=nuevo@insteling.pa");
+        assertEquals(302, editPost.statusCode());
+        HttpResponse<String> afterEdit = getWithCookie("/clientes?size=5&page=1", cookieOp1);
+        assertTrue(afterEdit.body().contains("Instel Actualizado S.A."), "El cliente editado debe reflejar el nuevo nombre");
+
+        // Flujo CRUD Eliminar: enviar POST /clientes/eliminar y confirmar reducción de total a 11 clientes
+        HttpResponse<String> delPost = postFormWithCookie("/clientes/eliminar", cookieOp1, "clienteId=CLI-12");
+        assertEquals(302, delPost.statusCode());
+        HttpResponse<String> afterDel = getWithCookie("/clientes?size=5&page=3", cookieOp1);
+        assertTrue(afterDel.body().contains("Mostrando 11–11 de 11 clientes"), "Tras eliminar CLI-12 deben quedar 11 clientes");
+        assertFalse(afterDel.body().contains("Cliente Paginado 12"), "El cliente eliminado no debe aparecer");
 
         // Proyectos, Técnicos, Normas, Órdenes y Facturas con JettraFlux Datatable puro
         for (String path : List.of("/proyectos", "/tecnicos", "/normas", "/centro-ei/ordenes", "/centro-ei/facturas")) {
@@ -225,6 +274,17 @@ public class SaseipWebTest {
                         .uri(URI.create("http://127.0.0.1:" + webPort + path))
                         .header("Cookie", cookie)
                         .GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> postFormWithCookie(String path, String cookie, String formBody) throws Exception {
+        return HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + path))
+                        .header("Cookie", cookie)
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(formBody))
+                        .build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 

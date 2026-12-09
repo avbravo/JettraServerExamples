@@ -141,6 +141,20 @@ public class SaseipCatalogResource {
         }
     }
 
+    @DELETE
+    @Path("/clientes/{id}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
+    @Operation(summary = "Eliminar cliente por ID")
+    public void deleteCliente(HttpRequest req, HttpResponse res) {
+        String id = req.getPathParam("id");
+        boolean deleted = service.getRepository().deleteCliente(id);
+        if (deleted) {
+            res.json(Map.of("deleted", true, "id", id));
+        } else {
+            res.status(404).json(Map.of("error", "Cliente no encontrado: " + id));
+        }
+    }
+
     // ================= PROYECTOS =================
 
     @GET

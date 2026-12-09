@@ -184,6 +184,7 @@ public class App {
         server.put("/api/v1/clientes/{id}/corregir-identificacion", cat::corregirIdentificacion);
         server.get("/api/v1/clientes/{id}", cat::getCliente);
         server.put("/api/v1/clientes/{id}", cat::updateCliente);
+        server.delete("/api/v1/clientes/{id}", cat::deleteCliente);
 
         // Proyectos
         server.get("/api/v1/proyectos", cat::listProyectos);
