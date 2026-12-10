@@ -118,6 +118,8 @@ public final class EmpresasSucursalesFluxView {
                 .maxWidth("620px")
                 .borderColor("rgba(139, 92, 246, 0.45)")
                 .glowColor("rgba(139, 92, 246, 0.18)")
+                .closeOnClickOutside(false)
+                .closeOnEsc(false)
                 .open(isEditing)
                 .addBody(createOrEditForm);
 
@@ -467,6 +469,8 @@ public final class EmpresasSucursalesFluxView {
                 .maxWidth("620px")
                 .borderColor("rgba(139, 92, 246, 0.45)")
                 .glowColor("rgba(139, 92, 246, 0.18)")
+                .closeOnClickOutside(false)
+                .closeOnEsc(false)
                 .open(isEditing)
                 .addBody(createOrEditForm);
 

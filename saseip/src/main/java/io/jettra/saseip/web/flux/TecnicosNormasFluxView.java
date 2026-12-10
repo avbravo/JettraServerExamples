@@ -120,6 +120,8 @@ public final class TecnicosNormasFluxView {
                 .maxWidth("600px")
                 .borderColor("rgba(139, 92, 246, 0.45)")
                 .glowColor("rgba(139, 92, 246, 0.18)")
+                .closeOnClickOutside(false)
+                .closeOnEsc(false)
                 .open(isEditing)
                 .addBody(form);
 

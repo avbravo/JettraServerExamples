@@ -109,6 +109,8 @@ public final class GeografiaFluxView {
                 .maxWidth("580px")
                 .borderColor("rgba(139, 92, 246, 0.45)")
                 .glowColor("rgba(139, 92, 246, 0.18)")
+                .closeOnClickOutside(false)
+                .closeOnEsc(false)
                 .open(isEditing)
                 .addBody(form);
 
@@ -363,6 +365,8 @@ public final class GeografiaFluxView {
                 .maxWidth("620px")
                 .borderColor("rgba(139, 92, 246, 0.45)")
                 .glowColor("rgba(139, 92, 246, 0.18)")
+                .closeOnClickOutside(false)
+                .closeOnEsc(false)
                 .open(isEditing)
                 .addBody(modalForm);
 
@@ -674,6 +678,8 @@ public final class GeografiaFluxView {
                 .maxWidth("640px")
                 .borderColor("rgba(139, 92, 246, 0.45)")
                 .glowColor("rgba(139, 92, 246, 0.18)")
+                .closeOnClickOutside(false)
+                .closeOnEsc(false)
                 .open(isEditing)
                 .addBody(modalForm);
 
@@ -957,6 +963,8 @@ public final class GeografiaFluxView {
                 .maxWidth("580px")
                 .borderColor("rgba(139, 92, 246, 0.45)")
                 .glowColor("rgba(139, 92, 246, 0.18)")
+                .closeOnClickOutside(false)
+                .closeOnEsc(false)
                 .open(isEditing)
                 .addBody(form);
 

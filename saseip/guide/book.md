@@ -253,3 +253,13 @@ En `GeografiaFluxView` y `App` se añadieron filtros y diálogos jerárquicos co
 - **Record `Cliente` (`io.jettra.saseip.web.model.Cliente`):** Modela `empresaId` y `sucursalId` en el envío/carga del formulario de `/clientes`.
 - **Diálogo Registro de Cliente (`ClientesProyectosFluxView.buildClientes`):** Al seleccionar el radio button **Entidad Jurídica** (`cli-tipo-juridico`), se despliega dinámicamente la fila `#cli-juridico-org-row` con el `JettraFluxSelect` de **Empresa** (`cli-empresa-select`) y el `JettraFluxSelect` en cascada de **Sucursal** (`cli-sucursal-select`), ocultándose automáticamente al seleccionar **Persona Natural** (`cli-tipo-natural`).
 - **Depuración RF-11:** Se eliminaron los campos `sedeInstitucional` y `fax` del record `Cliente` (`saseip` y `saseipback`) y los controles **Sede UTP / Regional** y **Fax** del diálogo Registro de Cliente en `/clientes`.
+
+---
+
+## 16. RF-12: Diálogos Estrictamente Modales
+
+Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucursales`, `/clientes`, `/proyectos`, `/tecnicos`, `/paises`, `/provincias`, `/distritos`, `/corregimientos`) y `JettraConfirmDialog` operan en modo **modal estricto**:
+
+- Se configuró `.closeOnClickOutside(false)` y `.closeOnEsc(false)` en cada `JettraFluxModal` para eliminar el cierre accidental al hacer clic fuera del cuadro de diálogo.
+- `SaseipLayoutView` inicializa `window.JettraFluxModal` en `getScripts()` sin el manejador global de la tecla `Escape`, evitando que `Escape` cierre cualquier `JettraFluxModal` o `JettraConfirmDialog`.
+- Los diálogos únicamente se cierran al presionar el botón **✕**, el botón **Cancelar / Cerrar** o mediante un evento explícito al concluir la acción del formulario.

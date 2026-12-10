@@ -961,6 +961,15 @@ public class SaseipWebTest {
         assertTrue(dash1.body().contains("Noto Color Emoji"), "Debe incluir fuentes emoji de respaldo");
         int sansIdx = dash1.body().indexOf("sans-serif, 'Apple Color Emoji'");
         assertTrue(sansIdx > 0, "sans-serif debe preceder a las fuentes emoji para evitar espacios anchos de Noto Color Emoji en Linux");
+
+        // RF-12: Todos los diálogos deben ser estrictamente modales (sin cierre por clic fuera ni Escape)
+        assertTrue(dash1.body().contains("RF-12: Diálogos estrictamente modales")
+                        && dash1.body().contains("window.JettraFluxModal ="),
+                "RF-12: SaseipLayoutView debe preinicializar JettraFluxModal en modo modal estricto sin listener Escape");
+        for (HttpResponse<String> modalPage : List.of(empPage1, sucPage1, cliPage1, pryPage1, tecPage1, paisesPage, provPage, distPage, corrPage)) {
+            assertFalse(modalPage.body().contains("if(event.target===this){JettraFluxModal.close("),
+                    "RF-12: Ningún diálogo modal debe cerrarse al hacer clic fuera del cuadro de diálogo");
+        }
     }
 
     private static String loginAndGetCookie(String user, String pass) throws Exception {

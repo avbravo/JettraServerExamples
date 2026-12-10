@@ -782,6 +782,34 @@ public class SaseipLayoutView extends FluxView {
               if (document.body) {
                 document.body.classList.add('flux-template-body', 'app-body');
               }
+              // RF-12: Diálogos estrictamente modales (solo cierran mediante botón X, Cerrar/Cancelar o evento interno)
+              if (!window.JettraFluxModal) {
+                window.JettraFluxModal = {
+                  open: function(id) {
+                    var m = document.getElementById(id);
+                    if (m) {
+                      if (m.parentElement && m.parentElement !== document.body) {
+                        document.body.appendChild(m);
+                      }
+                      m.style.display = 'flex';
+                      document.body.style.overflow = 'hidden';
+                      var firstInput = m.querySelector('input:not([type=hidden]), textarea, select');
+                      if (firstInput) setTimeout(function(){ firstInput.focus(); }, 80);
+                    }
+                  },
+                  close: function(id) {
+                    var m = document.getElementById(id);
+                    if (m) {
+                      m.style.display = 'none';
+                      var anyOpen = false;
+                      document.querySelectorAll('.jettra-flux-modal-overlay').forEach(function(el) {
+                        if (el.style.display === 'flex') anyOpen = true;
+                      });
+                      if (!anyOpen) document.body.style.overflow = '';
+                    }
+                  }
+                };
+              }
             })();
 
             function updateThemeButtonUI(theme) {
