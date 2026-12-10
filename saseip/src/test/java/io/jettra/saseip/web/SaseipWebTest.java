@@ -501,6 +501,8 @@ public class SaseipWebTest {
         assertTrue(loginPage.body().contains("espresso-center"), "El login debe usar el componente JettraFlux Center");
         assertTrue(loginPage.body().contains("saseip-login-screen"), "El login debe centrarse a pantalla completa");
         assertTrue(loginPage.body().contains("#090d16"), "El login debe aplicar tema oscuro");
+        assertTrue(loginPage.body().contains("select, select option, select optgroup"),
+                "RF-09: Login debe declarar contraste explícito en select y option");
         assertFalse(loginPage.body().contains("cdn.tailwindcss.com"), "El login debe usar JettraFlux puro sin CDN externo");
 
         // Sin cookie de sesión -> redirige 302 a /login
@@ -800,6 +802,38 @@ public class SaseipWebTest {
         assertTrue(getWithCookie("/paises", cookieOp1).body().contains("República de Panamá"));
         assertEquals(200, getWithCookie("/paises/imprimir", cookieOp1).statusCode());
         assertEquals(200, getWithCookie("/paises/exportar-xls", cookieOp1).statusCode());
+
+        // RF-09: Visibilidad de opciones SelectOne en tema oscuro/claro + Panamá por defecto y cascada reactiva
+        assertTrue(dash1.body().contains("color-scheme: dark;")
+                        && dash1.body().contains("color-scheme: light;")
+                        && dash1.body().contains("[data-theme=\"dark\"] select option")
+                        && dash1.body().contains("[data-theme=\"white\"] select option"),
+                "RF-09: Todos los SelectOne deben definir contraste explícito en sus option para tema oscuro y claro");
+
+        HttpResponse<String> provDefault = getWithCookie("/provincias", cookieOp1);
+        assertEquals(200, provDefault.statusCode());
+        assertTrue(provDefault.body().contains("value=\"PAIS-PA\" selected")
+                        && provDefault.body().contains("onchange=\"this.form.submit()\"")
+                        && provDefault.body().contains("Los Santos"),
+                "RF-09: /provincias debe seleccionar Panamá por defecto, mostrar sus provincias y recargar al cambiar país");
+
+        HttpResponse<String> distDefault = getWithCookie("/distritos", cookieOp1);
+        assertEquals(200, distDefault.statusCode());
+        assertTrue(distDefault.body().contains("value=\"PAIS-PA\" selected")
+                        && distDefault.body().contains("value=\"PROV-LS\" selected")
+                        && distDefault.body().contains("Las Tablas")
+                        && distDefault.body().contains("paisSel.form.submit()")
+                        && distDefault.body().contains("provSel.form.submit()"),
+                "RF-09: /distritos debe seleccionar Panamá y su provincia por defecto y actualizar al cambiar SelectOne");
+
+        HttpResponse<String> corrDefault = getWithCookie("/corregimientos", cookieOp1);
+        assertEquals(200, corrDefault.statusCode());
+        assertTrue(corrDefault.body().contains("value=\"PAIS-PA\" selected")
+                        && corrDefault.body().contains("value=\"PROV-LS\" selected")
+                        && corrDefault.body().contains("value=\"DIST-LT\" selected")
+                        && corrDefault.body().contains("Las Tablas Cabecera")
+                        && corrDefault.body().contains("distSel.form.submit()"),
+                "RF-09: /corregimientos debe seleccionar Panamá, provincia y distrito por defecto y actualizar en cascada");
 
         HttpResponse<String> provPage = getWithCookie("/provincias?paisId=PAIS-PA", cookieOp1);
         assertEquals(200, provPage.statusCode());

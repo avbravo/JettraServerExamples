@@ -143,6 +143,9 @@ public class LoginFluxView extends FluxView {
         return """
           <style>
             html, body {
+              color-scheme: dark;
+              --surface-color: #0f172a;
+              --on-surface-color: #f8fafc;
               margin: 0 !important;
               padding: 0 !important;
               width: 100% !important;
@@ -150,6 +153,10 @@ public class LoginFluxView extends FluxView {
               background: #090d16 !important;
               color: #f8fafc !important;
               font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji' !important;
+            }
+            select, select option, select optgroup {
+              background-color: #0f172a !important;
+              color: #f8fafc !important;
             }
             #jettra-flux-root {
               width: 100% !important;

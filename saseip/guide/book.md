@@ -235,3 +235,13 @@ En `GeografiaFluxView` y `App` se añadieron filtros y diálogos jerárquicos co
 - **`/corregimientos`:**
   - **Filtro principal (`Catálogo de Corregimientos por Distrito`):** Select One **País** (`corr-filter-pais`) + Select One **Provincia** (`corr-filter-provincia`) + Select One **Distrito** (`corr-filter-distrito`) + Select One **Corregimiento** (`corr-filter-corregimiento`) + búsqueda `q`, sincronizados en cascada y propagados en paginación, impresión y exportación XLS.
   - **Diálogo Crear / Editar (`corregimiento-form-modal`):** Select One **País** (`corregimiento-pais-select`) + Select One **Provincia** (`corregimiento-provincia-select`) + Select One **Distrito** (`corregimiento-parent-select`), recargando automáticamente provincias y distritos al seleccionar el nivel superior.
+
+---
+
+## 14. RF-09: Contraste de Opciones en `SelectOne` y País por Defecto Panamá
+
+- **Visibilidad de opciones en todos los `SelectOne`:** `SaseipLayoutView` y `LoginFluxView` ahora sincronizan `color-scheme`, `--surface-color`, `--on-surface-color` y declaran reglas explícitas para `select`, `select option` y `select optgroup` en `[data-theme="dark"]` (`#f8fafc` sobre `#0f172a`) y `[data-theme="white"]` (`#0f172a` sobre `#ffffff`), evitando que `ThemeData` de `JettraFlux` deje texto claro sobre fondo claro al desplegar el menú.
+- **Carga rápida con Panamá por defecto y recarga reactiva al cambiar selección:**
+  - `/provincias`: preselecciona **Panamá** si no se especifica `paisId` y recarga automáticamente al cambiar el SelectOne de País (`onchange="this.form.submit()"`), permitiendo elegir cualquier otro país o "Todos los países".
+  - `/distritos`: preselecciona **Panamá** y su primera provincia por defecto, mostrando sus distritos y actualizando automáticamente al cambiar País, Provincia o Distrito.
+  - `/corregimientos`: preselecciona **Panamá**, su primera provincia y su primer distrito por defecto, mostrando sus corregimientos y actualizando automáticamente en cascada al cambiar cualquier SelectOne.

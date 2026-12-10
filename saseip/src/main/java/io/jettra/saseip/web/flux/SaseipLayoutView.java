@@ -346,10 +346,15 @@ public class SaseipLayoutView extends FluxView {
         return """
           <style>
             :root, [data-theme="dark"] {
+              color-scheme: dark;
               --bg-body: #090d16;
               --bg-card: #131c31;
               --bg-subtle: #1e293b;
               --bg-input: #0f172a;
+              --background-color: #090d16;
+              --surface-color: #0f172a;
+              --on-surface-color: #f8fafc;
+              --j-bg-body: #0f172a;
               --bg-top: linear-gradient(90deg, #2e1065 0%, #4c1d95 45%, #0f172a 100%);
               --bg-sidebar: #0f172a;
               --bg-footer: #060911;
@@ -376,10 +381,15 @@ public class SaseipLayoutView extends FluxView {
             }
 
             [data-theme="white"] {
+              color-scheme: light;
               --bg-body: #f5f3ff;
               --bg-card: #ffffff;
               --bg-subtle: #f8fafc;
               --bg-input: #ffffff;
+              --background-color: #f5f3ff;
+              --surface-color: #ffffff;
+              --on-surface-color: #0f172a;
+              --j-bg-body: #ffffff;
               --bg-top: linear-gradient(90deg, #4f46e5 0%, #7c3aed 55%, #0284c7 100%);
               --bg-sidebar: #ffffff;
               --bg-footer: #ede9fe;
@@ -587,6 +597,29 @@ public class SaseipLayoutView extends FluxView {
               color: var(--text-main); font-size: 0.84rem; outline: none; font-family: inherit;
             }
             .app-input:focus, .app-select:focus, .app-textarea:focus { border-color: var(--primary); }
+            /* RF-09: Visibilidad garantizada de opciones desplegadas en todos los SelectOne (tema oscuro y claro) */
+            select, select.app-select, select.jettra-flux-select, select.form-select {
+              background-color: var(--bg-input) !important;
+              color: var(--text-main) !important;
+              border: 1px solid var(--border-subtle) !important;
+            }
+            select option, select optgroup,
+            select.app-select option, select.jettra-flux-select option, select.form-select option {
+              background-color: var(--bg-input) !important;
+              color: var(--text-main) !important;
+            }
+            [data-theme="dark"] select,
+            [data-theme="dark"] select option,
+            [data-theme="dark"] select optgroup {
+              background-color: #0f172a !important;
+              color: #f8fafc !important;
+            }
+            [data-theme="white"] select,
+            [data-theme="white"] select option,
+            [data-theme="white"] select optgroup {
+              background-color: #ffffff !important;
+              color: #0f172a !important;
+            }
             .radio-bar {
               display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: center;
               background: var(--bg-body); border: 1px solid var(--border-subtle);

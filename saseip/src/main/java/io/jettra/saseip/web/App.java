@@ -221,13 +221,17 @@ public class App {
         }));
 
         server.get("/provincias", (req, res) -> withSession(req, res, session -> {
-            String paisId = req.getQueryParam("paisId");
+            boolean hasExplicitPais = req.getQueryParams().containsKey("paisId");
+            String rawPaisId = req.getQueryParam("paisId");
             String q = req.getQueryParam("q");
             String editId = req.getQueryParam("editId");
             int page = parseIntOr(req.getQueryParam("page"), 1);
             int size = parseIntOr(req.getQueryParam("size"), 10);
             List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), null);
-            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), paisId, q);
+            String effectivePaisId = hasExplicitPais
+                    ? (rawPaisId != null ? rawPaisId.trim() : "")
+                    : findDefaultPanamaPaisId(paises);
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), effectivePaisId, q);
             Map<String, Object> editingProvincia = findById(provincias, editId);
             if (editingProvincia == null && editId != null && !editId.isBlank()) {
                 Map<String, Object> fetched = apiClient.getProvincia(session.jwtToken(), editId);
@@ -236,20 +240,26 @@ public class App {
                 }
             }
             renderPage(res, "Provincias por País", "provincias", session, req,
-                    GeografiaFluxView.buildProvincias(paises, provincias, paisId, editingProvincia, q, page, size));
+                    GeografiaFluxView.buildProvincias(paises, provincias, effectivePaisId, editingProvincia, q, page, size));
         }));
 
         server.post("/provincias", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> result = apiClient.createProvincia(session.jwtToken(), buildProvinciaPayload(form));
-            redirectResult(res, "/provincias", result, "Provincia registrada correctamente.");
+            Map<String, Object> payload = buildProvinciaPayload(form);
+            Map<String, Object> result = apiClient.createProvincia(session.jwtToken(), payload);
+            String pid = String.valueOf(payload.getOrDefault("paisId", ""));
+            String target = pid.isBlank() ? "/provincias" : "/provincias?paisId=" + enc(pid);
+            redirectResult(res, target, result, "Provincia registrada correctamente.");
         }));
 
         server.post("/provincias/editar", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "provinciaId", "");
-            Map<String, Object> result = apiClient.updateProvincia(session.jwtToken(), id, buildProvinciaPayload(form));
-            redirectResult(res, "/provincias", result, "Provincia actualizada correctamente.");
+            Map<String, Object> payload = buildProvinciaPayload(form);
+            Map<String, Object> result = apiClient.updateProvincia(session.jwtToken(), id, payload);
+            String pid = String.valueOf(payload.getOrDefault("paisId", ""));
+            String target = pid.isBlank() ? "/provincias" : "/provincias?paisId=" + enc(pid);
+            redirectResult(res, target, result, "Provincia actualizada correctamente.");
         }));
 
         server.post("/provincias/eliminar", (req, res) -> withSession(req, res, session -> {
@@ -287,9 +297,11 @@ public class App {
         }));
 
         server.get("/distritos", (req, res) -> withSession(req, res, session -> {
-            String paisId = req.getQueryParam("paisId");
-            String provinciaId = req.getQueryParam("provinciaId");
-            String distritoId = req.getQueryParam("distritoId");
+            boolean hasExplicitPais = req.getQueryParams().containsKey("paisId");
+            boolean hasExplicitProv = req.getQueryParams().containsKey("provinciaId");
+            String rawPaisId = req.getQueryParam("paisId");
+            String rawProvId = req.getQueryParam("provinciaId");
+            String rawDistId = req.getQueryParam("distritoId");
             String q = req.getQueryParam("q");
             String editId = req.getQueryParam("editId");
             int page = parseIntOr(req.getQueryParam("page"), 1);
@@ -297,8 +309,26 @@ public class App {
             List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), null);
             List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
             List<Map<String, Object>> allDistritos = apiClient.listDistritos(session.jwtToken(), null, null);
+
+            String effDistId = (rawDistId != null) ? rawDistId.trim() : "";
+            String effProvId = (rawProvId != null) ? rawProvId.trim() : "";
+            if (effProvId.isBlank() && !effDistId.isBlank()) {
+                effProvId = findParentId(allDistritos, effDistId, "provinciaId");
+            }
+            String effPaisId;
+            if (hasExplicitPais) {
+                effPaisId = (rawPaisId != null) ? rawPaisId.trim() : "";
+            } else if (!effProvId.isBlank()) {
+                effPaisId = findParentId(provincias, effProvId, "paisId");
+            } else {
+                effPaisId = findDefaultPanamaPaisId(paises);
+            }
+            if (!hasExplicitProv && effProvId.isBlank() && !effPaisId.isBlank()) {
+                effProvId = findFirstChildId(provincias, "paisId", effPaisId);
+            }
+
             List<Map<String, Object>> filteredDistritos = filterDistritosCascade(
-                    provincias, allDistritos, paisId, provinciaId, distritoId, q);
+                    provincias, allDistritos, effPaisId, effProvId, effDistId, q);
             Map<String, Object> editingDistrito = findById(filteredDistritos, editId);
             if (editingDistrito == null) {
                 editingDistrito = findById(allDistritos, editId);
@@ -312,20 +342,26 @@ public class App {
             renderPage(res, "Distritos por Provincia", "distritos", session, req,
                     GeografiaFluxView.buildDistritos(
                             paises, provincias, allDistritos, filteredDistritos,
-                            paisId, provinciaId, distritoId, editingDistrito, q, page, size));
+                            effPaisId, effProvId, effDistId, editingDistrito, q, page, size));
         }));
 
         server.post("/distritos", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> result = apiClient.createDistrito(session.jwtToken(), buildDistritoPayload(form));
-            redirectResult(res, "/distritos", result, "Distrito registrado correctamente.");
+            Map<String, Object> payload = buildDistritoPayload(form);
+            Map<String, Object> result = apiClient.createDistrito(session.jwtToken(), payload);
+            String prid = String.valueOf(payload.getOrDefault("provinciaId", ""));
+            String target = prid.isBlank() ? "/distritos" : "/distritos?provinciaId=" + enc(prid);
+            redirectResult(res, target, result, "Distrito registrado correctamente.");
         }));
 
         server.post("/distritos/editar", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "distritoId", "");
-            Map<String, Object> result = apiClient.updateDistrito(session.jwtToken(), id, buildDistritoPayload(form));
-            redirectResult(res, "/distritos", result, "Distrito actualizado correctamente.");
+            Map<String, Object> payload = buildDistritoPayload(form);
+            Map<String, Object> result = apiClient.updateDistrito(session.jwtToken(), id, payload);
+            String prid = String.valueOf(payload.getOrDefault("provinciaId", ""));
+            String target = prid.isBlank() ? "/distritos" : "/distritos?provinciaId=" + enc(prid);
+            redirectResult(res, target, result, "Distrito actualizado correctamente.");
         }));
 
         server.post("/distritos/eliminar", (req, res) -> withSession(req, res, session -> {
@@ -371,10 +407,13 @@ public class App {
         }));
 
         server.get("/corregimientos", (req, res) -> withSession(req, res, session -> {
-            String paisId = req.getQueryParam("paisId");
-            String provinciaId = req.getQueryParam("provinciaId");
-            String distritoId = req.getQueryParam("distritoId");
-            String corregimientoId = req.getQueryParam("corregimientoId");
+            boolean hasExplicitPais = req.getQueryParams().containsKey("paisId");
+            boolean hasExplicitProv = req.getQueryParams().containsKey("provinciaId");
+            boolean hasExplicitDist = req.getQueryParams().containsKey("distritoId");
+            String rawPaisId = req.getQueryParam("paisId");
+            String rawProvId = req.getQueryParam("provinciaId");
+            String rawDistId = req.getQueryParam("distritoId");
+            String rawCorrId = req.getQueryParam("corregimientoId");
             String q = req.getQueryParam("q");
             String editId = req.getQueryParam("editId");
             int page = parseIntOr(req.getQueryParam("page"), 1);
@@ -383,8 +422,33 @@ public class App {
             List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
             List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), null, null);
             List<Map<String, Object>> allCorregimientos = apiClient.listCorregimientos(session.jwtToken(), null, null);
+
+            String effCorrId = (rawCorrId != null) ? rawCorrId.trim() : "";
+            String effDistId = (rawDistId != null) ? rawDistId.trim() : "";
+            if (effDistId.isBlank() && !effCorrId.isBlank()) {
+                effDistId = findParentId(allCorregimientos, effCorrId, "distritoId");
+            }
+            String effProvId = (rawProvId != null) ? rawProvId.trim() : "";
+            if (effProvId.isBlank() && !effDistId.isBlank()) {
+                effProvId = findParentId(distritos, effDistId, "provinciaId");
+            }
+            String effPaisId;
+            if (hasExplicitPais) {
+                effPaisId = (rawPaisId != null) ? rawPaisId.trim() : "";
+            } else if (!effProvId.isBlank()) {
+                effPaisId = findParentId(provincias, effProvId, "paisId");
+            } else {
+                effPaisId = findDefaultPanamaPaisId(paises);
+            }
+            if (!hasExplicitProv && effProvId.isBlank() && !effPaisId.isBlank()) {
+                effProvId = findFirstChildId(provincias, "paisId", effPaisId);
+            }
+            if (!hasExplicitDist && effDistId.isBlank() && !effProvId.isBlank()) {
+                effDistId = findFirstChildId(distritos, "provinciaId", effProvId);
+            }
+
             List<Map<String, Object>> filteredCorregimientos = filterCorregimientosCascade(
-                    provincias, distritos, allCorregimientos, paisId, provinciaId, distritoId, corregimientoId, q);
+                    provincias, distritos, allCorregimientos, effPaisId, effProvId, effDistId, effCorrId, q);
             Map<String, Object> editingCorregimiento = findById(filteredCorregimientos, editId);
             if (editingCorregimiento == null) {
                 editingCorregimiento = findById(allCorregimientos, editId);
@@ -398,20 +462,26 @@ public class App {
             renderPage(res, "Corregimientos por Distrito", "corregimientos", session, req,
                     GeografiaFluxView.buildCorregimientos(
                             paises, provincias, distritos, allCorregimientos, filteredCorregimientos,
-                            paisId, provinciaId, distritoId, corregimientoId, editingCorregimiento, q, page, size));
+                            effPaisId, effProvId, effDistId, effCorrId, editingCorregimiento, q, page, size));
         }));
 
         server.post("/corregimientos", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> result = apiClient.createCorregimiento(session.jwtToken(), buildCorregimientoPayload(form));
-            redirectResult(res, "/corregimientos", result, "Corregimiento registrado correctamente.");
+            Map<String, Object> payload = buildCorregimientoPayload(form);
+            Map<String, Object> result = apiClient.createCorregimiento(session.jwtToken(), payload);
+            String did = String.valueOf(payload.getOrDefault("distritoId", ""));
+            String target = did.isBlank() ? "/corregimientos" : "/corregimientos?distritoId=" + enc(did);
+            redirectResult(res, target, result, "Corregimiento registrado correctamente.");
         }));
 
         server.post("/corregimientos/editar", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "corregimientoId", "");
-            Map<String, Object> result = apiClient.updateCorregimiento(session.jwtToken(), id, buildCorregimientoPayload(form));
-            redirectResult(res, "/corregimientos", result, "Corregimiento actualizado correctamente.");
+            Map<String, Object> payload = buildCorregimientoPayload(form);
+            Map<String, Object> result = apiClient.updateCorregimiento(session.jwtToken(), id, payload);
+            String did = String.valueOf(payload.getOrDefault("distritoId", ""));
+            String target = did.isBlank() ? "/corregimientos" : "/corregimientos?distritoId=" + enc(did);
+            redirectResult(res, target, result, "Corregimiento actualizado correctamente.");
         }));
 
         server.post("/corregimientos/eliminar", (req, res) -> withSession(req, res, session -> {
@@ -1496,11 +1566,49 @@ public class App {
         return parts.isEmpty() ? "Catálogo completo de normas" : String.join(" | ", parts);
     }
 
+    private static String findDefaultPanamaPaisId(List<Map<String, Object>> paises) {
+        if (paises == null || paises.isEmpty()) return "";
+        for (Map<String, Object> p : paises) {
+            String iso = String.valueOf(p.getOrDefault("codigoIso", "")).trim();
+            if ("PA".equalsIgnoreCase(iso)) {
+                return String.valueOf(p.getOrDefault("id", ""));
+            }
+        }
+        for (Map<String, Object> p : paises) {
+            String nom = String.valueOf(p.getOrDefault("nombre", "")).toLowerCase(Locale.ROOT);
+            if (nom.contains("panam")) {
+                return String.valueOf(p.getOrDefault("id", ""));
+            }
+        }
+        return String.valueOf(paises.get(0).getOrDefault("id", ""));
+    }
+
+    private static String findParentId(List<Map<String, Object>> items, String id, String parentKey) {
+        if (items == null || id == null || id.isBlank()) return "";
+        for (Map<String, Object> item : items) {
+            if (id.equalsIgnoreCase(String.valueOf(item.getOrDefault("id", "")))) {
+                return String.valueOf(item.getOrDefault(parentKey, ""));
+            }
+        }
+        return "";
+    }
+
+    private static String findFirstChildId(List<Map<String, Object>> items, String parentKey, String parentId) {
+        if (items == null || parentId == null || parentId.isBlank()) return "";
+        for (Map<String, Object> item : items) {
+            if (parentId.equalsIgnoreCase(String.valueOf(item.getOrDefault(parentKey, "")))) {
+                return String.valueOf(item.getOrDefault("id", ""));
+            }
+        }
+        return "";
+    }
+
     private static void redirectResult(HttpResponse res, String base, Map<String, Object> result, String okMsg) {
+        String sep = base.contains("?") ? "&" : "?";
         if (result != null && result.containsKey("error")) {
-            redirect(res, base + "?err=" + enc(String.valueOf(result.get("error"))));
+            redirect(res, base + sep + "err=" + enc(String.valueOf(result.get("error"))));
         } else {
-            redirect(res, base + "?ok=" + enc(okMsg));
+            redirect(res, base + sep + "ok=" + enc(okMsg));
         }
     }
 

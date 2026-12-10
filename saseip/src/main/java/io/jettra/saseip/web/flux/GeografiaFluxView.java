@@ -389,7 +389,8 @@ public final class GeografiaFluxView {
         }
 
         JettraFluxSelect filterDistSelect = SaseipFluxUi.selectCompactWithId(
-                "dist-filter-distrito", "distritoId", "min-width: 155px; width: auto;");
+                        "dist-filter-distrito", "distritoId", "min-width: 155px; width: auto;")
+                .onChange("this.form.submit()");
         filterDistSelect.addOption("", SaseipMessages.get("corregimientos.filter.all"), !notBlank(effDistId));
         for (Map<String, Object> d : allDistritos) {
             String did = str(d.get("id"));
@@ -714,7 +715,8 @@ public final class GeografiaFluxView {
         }
 
         JettraFluxSelect filterCorrSelect = SaseipFluxUi.selectCompactWithId(
-                "corr-filter-corregimiento", "corregimientoId", "min-width: 155px; width: auto;");
+                        "corr-filter-corregimiento", "corregimientoId", "min-width: 155px; width: auto;")
+                .onChange("this.form.submit()");
         filterCorrSelect.addOption("", SaseipMessages.get("corregimientos.filter.all_corregimientos"), !notBlank(effCorrId));
         for (Map<String, Object> c : allCorregimientos) {
             String cid = str(c.get("id"));
@@ -888,7 +890,9 @@ public final class GeografiaFluxView {
 
         Map<String, String> parentLabelById = new LinkedHashMap<>();
         JettraFluxSelect formParentSelect = SaseipFluxUi.select(key + "-parent-select", parentParamName).required(true);
-        JettraFluxSelect filterParentSelect = SaseipFluxUi.selectCompact(parentParamName, "min-width: 175px; width: auto;");
+        JettraFluxSelect filterParentSelect = SaseipFluxUi.selectCompactWithId(
+                        key + "-filter-parent", parentParamName, "min-width: 175px; width: auto;")
+                .onChange("this.form.submit()");
         filterParentSelect.addOption("", SaseipMessages.get(msgPrefix + ".filter.all"),
                 selectedParentId == null || selectedParentId.isBlank());
 
@@ -1323,9 +1327,15 @@ public final class GeografiaFluxView {
               var distSel = document.getElementById('dist-filter-distrito');
               var pid = paisSel ? paisSel.value : '';
               var filteredProvs = pid ? __saseipDistProvs.filter(function(p){ return p.parentId === pid; }) : __saseipDistProvs;
-              __saseipFillSelect(provSel, filteredProvs, '%s', '');
-              var filteredDists = pid ? __saseipDistItems.filter(function(d){ return d.grandParentId === pid; }) : __saseipDistItems;
+              var firstProvId = (pid && filteredProvs.length > 0) ? filteredProvs[0].id : '';
+              __saseipFillSelect(provSel, filteredProvs, '%s', firstProvId);
+              var filteredDists = __saseipDistItems.filter(function(d){
+                if (firstProvId && d.parentId !== firstProvId) return false;
+                if (pid && d.grandParentId !== pid) return false;
+                return true;
+              });
               __saseipFillSelect(distSel, filteredDists, '%s', '');
+              if (paisSel && paisSel.form) paisSel.form.submit();
             }
             function saseipFilterDistOnProvChange() {
               var paisSel = document.getElementById('dist-filter-pais');
@@ -1339,6 +1349,7 @@ public final class GeografiaFluxView {
                 return true;
               });
               __saseipFillSelect(distSel, filteredDists, '%s', '');
+              if (provSel && provSel.form) provSel.form.submit();
             }
             function saseipModalDistOnPaisChange(selectedProvId) {
               var paisSel = document.getElementById('distrito-pais-select');
@@ -1468,11 +1479,23 @@ public final class GeografiaFluxView {
               var corrSel = document.getElementById('corr-filter-corregimiento');
               var pid = paisSel ? paisSel.value : '';
               var provs = pid ? __saseipCorrProvs.filter(function(p){ return p.parentId === pid; }) : __saseipCorrProvs;
-              __saseipFillCorrSelect(provSel, provs, '%s', '');
-              var dists = pid ? __saseipCorrDists.filter(function(d){ return d.grandParentId === pid; }) : __saseipCorrDists;
-              __saseipFillCorrSelect(distSel, dists, '%s', '');
-              var corrs = pid ? __saseipCorrItems.filter(function(c){ return c.paisId === pid; }) : __saseipCorrItems;
+              var firstProvId = (pid && provs.length > 0) ? provs[0].id : '';
+              __saseipFillCorrSelect(provSel, provs, '%s', firstProvId);
+              var dists = __saseipCorrDists.filter(function(d){
+                if (firstProvId && d.parentId !== firstProvId) return false;
+                if (pid && d.grandParentId !== pid) return false;
+                return true;
+              });
+              var firstDistId = (firstProvId && dists.length > 0) ? dists[0].id : '';
+              __saseipFillCorrSelect(distSel, dists, '%s', firstDistId);
+              var corrs = __saseipCorrItems.filter(function(c){
+                if (firstDistId && c.parentId !== firstDistId) return false;
+                if (firstProvId && c.provId !== firstProvId) return false;
+                if (pid && c.paisId !== pid) return false;
+                return true;
+              });
               __saseipFillCorrSelect(corrSel, corrs, '%s', '');
+              if (paisSel && paisSel.form) paisSel.form.submit();
             }
             function saseipFilterCorrOnProvChange() {
               var paisSel = document.getElementById('corr-filter-pais');
@@ -1486,13 +1509,16 @@ public final class GeografiaFluxView {
                 if (pid && d.grandParentId !== pid) return false;
                 return true;
               });
-              __saseipFillCorrSelect(distSel, dists, '%s', '');
+              var firstDistId = (prid && dists.length > 0) ? dists[0].id : '';
+              __saseipFillCorrSelect(distSel, dists, '%s', firstDistId);
               var corrs = __saseipCorrItems.filter(function(c){
+                if (firstDistId && c.parentId !== firstDistId) return false;
                 if (prid && c.provId !== prid) return false;
                 if (pid && c.paisId !== pid) return false;
                 return true;
               });
               __saseipFillCorrSelect(corrSel, corrs, '%s', '');
+              if (provSel && provSel.form) provSel.form.submit();
             }
             function saseipFilterCorrOnDistChange() {
               var paisSel = document.getElementById('corr-filter-pais');
@@ -1509,6 +1535,7 @@ public final class GeografiaFluxView {
                 return true;
               });
               __saseipFillCorrSelect(corrSel, corrs, '%s', '');
+              if (distSel && distSel.form) distSel.form.submit();
             }
             function saseipModalCorrOnPaisChange(selectedProvId, selectedDistId) {
               var paisSel = document.getElementById('corregimiento-pais-select');
