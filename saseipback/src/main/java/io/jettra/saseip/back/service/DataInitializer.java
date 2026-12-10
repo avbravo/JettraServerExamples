@@ -31,6 +31,7 @@ public class DataInitializer {
 
     public void seedIfEmpty() {
         seedSecurityUsers();
+        seedGeografia();
         seedOrganizacion();
         seedNormas();
         seedClausulas();
@@ -59,6 +60,29 @@ public class DataInitializer {
     private void registerIfMissing(String user, String pass, String email, String phone, Set<String> roles) {
         if (securityService.findUser(user).isEmpty()) {
             securityService.registerUser(user, pass, email, phone, roles);
+        }
+    }
+
+    private void seedGeografia() {
+        if (repo.findAllPaises().isEmpty()) {
+            repo.savePais(new Pais("PAIS-PA", "PA", "Panamá", "+507", true));
+        }
+        if (repo.findAllProvincias().isEmpty()) {
+            repo.saveProvincia(new Provincia("PROV-LS", "PAIS-PA", "07", "Los Santos", true));
+            repo.saveProvincia(new Provincia("PROV-HE", "PAIS-PA", "06", "Herrera", true));
+            repo.saveProvincia(new Provincia("PROV-PA", "PAIS-PA", "08", "Panamá", true));
+        }
+        if (repo.findAllDistritos().isEmpty()) {
+            repo.saveDistrito(new Distrito("DIST-LT", "PROV-LS", "0702", "Las Tablas", true));
+            repo.saveDistrito(new Distrito("DIST-LS", "PROV-LS", "0703", "Los Santos", true));
+            repo.saveDistrito(new Distrito("DIST-CH", "PROV-HE", "0601", "Chitré", true));
+            repo.saveDistrito(new Distrito("DIST-PA", "PROV-PA", "0808", "Panamá", true));
+        }
+        if (repo.findAllCorregimientos().isEmpty()) {
+            repo.saveCorregimiento(new Corregimiento("CORR-LTC", "DIST-LT", "070201", "Las Tablas Cabecera", true));
+            repo.saveCorregimiento(new Corregimiento("CORR-LV", "DIST-LS", "070301", "La Villa de Los Santos", true));
+            repo.saveCorregimiento(new Corregimiento("CORR-CHC", "DIST-CH", "060101", "Chitré Cabecera", true));
+            repo.saveCorregimiento(new Corregimiento("CORR-BEL", "DIST-PA", "080802", "Bella Vista", true));
         }
     }
 

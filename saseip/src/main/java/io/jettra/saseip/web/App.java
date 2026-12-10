@@ -159,6 +159,265 @@ public class App {
             renderPage(res, "Servicios de Agrimensura y Topografía", "agrimensura", session, req, content);
         }));
 
+        // ---- División Territorial: Países, Provincias, Distritos y Corregimientos (CRUD JettraFluxModal) ----
+        server.get("/paises", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), q);
+            Map<String, Object> editingPais = findById(paises, editId);
+            if (editingPais == null && editId != null && !editId.isBlank()) {
+                Map<String, Object> fetched = apiClient.getPais(session.jwtToken(), editId);
+                if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
+                    editingPais = fetched;
+                }
+            }
+            renderPage(res, "Países", "paises", session, req,
+                    GeografiaFluxView.buildPaises(paises, editingPais, q, page, size));
+        }));
+
+        server.post("/paises", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.createPais(session.jwtToken(), buildPaisPayload(form));
+            redirectResult(res, "/paises", result, "País registrado correctamente.");
+        }));
+
+        server.post("/paises/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "paisId", "");
+            Map<String, Object> result = apiClient.updatePais(session.jwtToken(), id, buildPaisPayload(form));
+            redirectResult(res, "/paises", result, "País actualizado correctamente.");
+        }));
+
+        server.post("/paises/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "paisId", "");
+            Map<String, Object> result = apiClient.deletePais(session.jwtToken(), id);
+            redirectResult(res, "/paises", result, "País eliminado correctamente.");
+        }));
+
+        server.get("/paises/imprimir", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), q);
+            List<String> headers = List.of("Código ISO", "País", "Código Telefónico", "Estado");
+            List<List<String>> rows = toPaisExportRows(paises);
+            String filterSummary = (q != null && !q.isBlank()) ? "Filtro aplicado — Búsqueda: " + q : "Listado completo de países";
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "CATÁLOGO DE PAÍSES", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Países"));
+        }));
+
+        server.get("/paises/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), q);
+            List<String> headers = List.of("Código ISO", "País", "Código Telefónico", "Estado");
+            List<List<String>> rows = toPaisExportRows(paises);
+            String filterSummary = (q != null && !q.isBlank()) ? "Filtro aplicado — Búsqueda: " + q : "Listado completo de países";
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Paises", "Catálogo de Países — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Paises.xls\"")
+                    .body(xls);
+        }));
+
+        server.get("/provincias", (req, res) -> withSession(req, res, session -> {
+            String paisId = req.getQueryParam("paisId");
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), null);
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), paisId, q);
+            Map<String, Object> editingProvincia = findById(provincias, editId);
+            if (editingProvincia == null && editId != null && !editId.isBlank()) {
+                Map<String, Object> fetched = apiClient.getProvincia(session.jwtToken(), editId);
+                if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
+                    editingProvincia = fetched;
+                }
+            }
+            renderPage(res, "Provincias por País", "provincias", session, req,
+                    GeografiaFluxView.buildProvincias(paises, provincias, paisId, editingProvincia, q, page, size));
+        }));
+
+        server.post("/provincias", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.createProvincia(session.jwtToken(), buildProvinciaPayload(form));
+            redirectResult(res, "/provincias", result, "Provincia registrada correctamente.");
+        }));
+
+        server.post("/provincias/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "provinciaId", "");
+            Map<String, Object> result = apiClient.updateProvincia(session.jwtToken(), id, buildProvinciaPayload(form));
+            redirectResult(res, "/provincias", result, "Provincia actualizada correctamente.");
+        }));
+
+        server.post("/provincias/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "provinciaId", "");
+            Map<String, Object> result = apiClient.deleteProvincia(session.jwtToken(), id);
+            redirectResult(res, "/provincias", result, "Provincia eliminada correctamente.");
+        }));
+
+        server.get("/provincias/imprimir", (req, res) -> withSession(req, res, session -> {
+            String paisId = req.getQueryParam("paisId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), null);
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), paisId, q);
+            List<String> headers = List.of("Código", "País", "Provincia", "Estado");
+            List<List<String>> rows = toProvinciaExportRows(paises, provincias);
+            String filterSummary = buildGeoFilterSummary("País ID", paisId, q, "Listado completo de provincias");
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "CATÁLOGO DE PROVINCIAS", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Provincias"));
+        }));
+
+        server.get("/provincias/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String paisId = req.getQueryParam("paisId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), null);
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), paisId, q);
+            List<String> headers = List.of("Código", "País", "Provincia", "Estado");
+            List<List<String>> rows = toProvinciaExportRows(paises, provincias);
+            String filterSummary = buildGeoFilterSummary("País ID", paisId, q, "Listado completo de provincias");
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Provincias", "Catálogo de Provincias — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Provincias.xls\"")
+                    .body(xls);
+        }));
+
+        server.get("/distritos", (req, res) -> withSession(req, res, session -> {
+            String provinciaId = req.getQueryParam("provinciaId");
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
+            List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), provinciaId, q);
+            Map<String, Object> editingDistrito = findById(distritos, editId);
+            if (editingDistrito == null && editId != null && !editId.isBlank()) {
+                Map<String, Object> fetched = apiClient.getDistrito(session.jwtToken(), editId);
+                if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
+                    editingDistrito = fetched;
+                }
+            }
+            renderPage(res, "Distritos por Provincia", "distritos", session, req,
+                    GeografiaFluxView.buildDistritos(provincias, distritos, provinciaId, editingDistrito, q, page, size));
+        }));
+
+        server.post("/distritos", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.createDistrito(session.jwtToken(), buildDistritoPayload(form));
+            redirectResult(res, "/distritos", result, "Distrito registrado correctamente.");
+        }));
+
+        server.post("/distritos/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "distritoId", "");
+            Map<String, Object> result = apiClient.updateDistrito(session.jwtToken(), id, buildDistritoPayload(form));
+            redirectResult(res, "/distritos", result, "Distrito actualizado correctamente.");
+        }));
+
+        server.post("/distritos/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "distritoId", "");
+            Map<String, Object> result = apiClient.deleteDistrito(session.jwtToken(), id);
+            redirectResult(res, "/distritos", result, "Distrito eliminado correctamente.");
+        }));
+
+        server.get("/distritos/imprimir", (req, res) -> withSession(req, res, session -> {
+            String provinciaId = req.getQueryParam("provinciaId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
+            List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), provinciaId, q);
+            List<String> headers = List.of("Código", "Provincia", "Distrito", "Estado");
+            List<List<String>> rows = toDistritoExportRows(provincias, distritos);
+            String filterSummary = buildGeoFilterSummary("Provincia ID", provinciaId, q, "Listado completo de distritos");
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "CATÁLOGO DE DISTRITOS", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Distritos"));
+        }));
+
+        server.get("/distritos/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String provinciaId = req.getQueryParam("provinciaId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
+            List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), provinciaId, q);
+            List<String> headers = List.of("Código", "Provincia", "Distrito", "Estado");
+            List<List<String>> rows = toDistritoExportRows(provincias, distritos);
+            String filterSummary = buildGeoFilterSummary("Provincia ID", provinciaId, q, "Listado completo de distritos");
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Distritos", "Catálogo de Distritos — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Distritos.xls\"")
+                    .body(xls);
+        }));
+
+        server.get("/corregimientos", (req, res) -> withSession(req, res, session -> {
+            String distritoId = req.getQueryParam("distritoId");
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), null, null);
+            List<Map<String, Object>> corregimientos = apiClient.listCorregimientos(session.jwtToken(), distritoId, q);
+            Map<String, Object> editingCorregimiento = findById(corregimientos, editId);
+            if (editingCorregimiento == null && editId != null && !editId.isBlank()) {
+                Map<String, Object> fetched = apiClient.getCorregimiento(session.jwtToken(), editId);
+                if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
+                    editingCorregimiento = fetched;
+                }
+            }
+            renderPage(res, "Corregimientos por Distrito", "corregimientos", session, req,
+                    GeografiaFluxView.buildCorregimientos(distritos, corregimientos, distritoId, editingCorregimiento, q, page, size));
+        }));
+
+        server.post("/corregimientos", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.createCorregimiento(session.jwtToken(), buildCorregimientoPayload(form));
+            redirectResult(res, "/corregimientos", result, "Corregimiento registrado correctamente.");
+        }));
+
+        server.post("/corregimientos/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "corregimientoId", "");
+            Map<String, Object> result = apiClient.updateCorregimiento(session.jwtToken(), id, buildCorregimientoPayload(form));
+            redirectResult(res, "/corregimientos", result, "Corregimiento actualizado correctamente.");
+        }));
+
+        server.post("/corregimientos/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "corregimientoId", "");
+            Map<String, Object> result = apiClient.deleteCorregimiento(session.jwtToken(), id);
+            redirectResult(res, "/corregimientos", result, "Corregimiento eliminado correctamente.");
+        }));
+
+        server.get("/corregimientos/imprimir", (req, res) -> withSession(req, res, session -> {
+            String distritoId = req.getQueryParam("distritoId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), null, null);
+            List<Map<String, Object>> corregimientos = apiClient.listCorregimientos(session.jwtToken(), distritoId, q);
+            List<String> headers = List.of("Código", "Distrito", "Corregimiento", "Estado");
+            List<List<String>> rows = toCorregimientoExportRows(distritos, corregimientos);
+            String filterSummary = buildGeoFilterSummary("Distrito ID", distritoId, q, "Listado completo de corregimientos");
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "CATÁLOGO DE CORREGIMIENTOS", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Corregimientos"));
+        }));
+
+        server.get("/corregimientos/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String distritoId = req.getQueryParam("distritoId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), null, null);
+            List<Map<String, Object>> corregimientos = apiClient.listCorregimientos(session.jwtToken(), distritoId, q);
+            List<String> headers = List.of("Código", "Distrito", "Corregimiento", "Estado");
+            List<List<String>> rows = toCorregimientoExportRows(distritos, corregimientos);
+            String filterSummary = buildGeoFilterSummary("Distrito ID", distritoId, q, "Listado completo de corregimientos");
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Corregimientos", "Catálogo de Corregimientos — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Corregimientos.xls\"")
+                    .body(xls);
+        }));
+
         // ---- Empresas / Instituciones (CRUD, Paginación, Imprimir y Exportar XLS) ----
         server.get("/empresas", (req, res) -> withSession(req, res, session -> {
             String q = req.getQueryParam("q");
@@ -825,6 +1084,123 @@ public class App {
         if (empresaId != null && !empresaId.isBlank()) parts.add("Empresa ID: " + empresaId);
         if (q != null && !q.isBlank()) parts.add("Búsqueda: " + q);
         return parts.isEmpty() ? "Listado completo de sucursales" : String.join(" | ", parts);
+    }
+
+    private static Map<String, Object> buildPaisPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("codigoIso", first(form, "codigoIso", ""));
+        payload.put("nombre", first(form, "nombre", ""));
+        payload.put("codigoTelefonico", first(form, "codigoTelefonico", ""));
+        payload.put("activo", !"false".equalsIgnoreCase(first(form, "activo", "true")));
+        return payload;
+    }
+
+    private static Map<String, Object> buildProvinciaPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("paisId", first(form, "paisId", ""));
+        payload.put("codigo", first(form, "codigo", ""));
+        payload.put("nombre", first(form, "nombre", ""));
+        payload.put("activo", !"false".equalsIgnoreCase(first(form, "activo", "true")));
+        return payload;
+    }
+
+    private static Map<String, Object> buildDistritoPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("provinciaId", first(form, "provinciaId", ""));
+        payload.put("codigo", first(form, "codigo", ""));
+        payload.put("nombre", first(form, "nombre", ""));
+        payload.put("activo", !"false".equalsIgnoreCase(first(form, "activo", "true")));
+        return payload;
+    }
+
+    private static Map<String, Object> buildCorregimientoPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("distritoId", first(form, "distritoId", ""));
+        payload.put("codigo", first(form, "codigo", ""));
+        payload.put("nombre", first(form, "nombre", ""));
+        payload.put("activo", !"false".equalsIgnoreCase(first(form, "activo", "true")));
+        return payload;
+    }
+
+    private static List<List<String>> toPaisExportRows(List<Map<String, Object>> paises) {
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> p : paises) {
+            boolean activo = !"false".equalsIgnoreCase(String.valueOf(p.getOrDefault("activo", "true")));
+            rows.add(List.of(
+                    String.valueOf(p.getOrDefault("codigoIso", "")),
+                    String.valueOf(p.getOrDefault("nombre", "")),
+                    String.valueOf(p.getOrDefault("codigoTelefonico", "")),
+                    activo ? "Activo" : "Inactivo"
+            ));
+        }
+        return rows;
+    }
+
+    private static List<List<String>> toProvinciaExportRows(List<Map<String, Object>> paises,
+                                                            List<Map<String, Object>> provincias) {
+        Map<String, String> paisNames = new LinkedHashMap<>();
+        for (Map<String, Object> p : paises) {
+            paisNames.put(String.valueOf(p.getOrDefault("id", "")), String.valueOf(p.getOrDefault("nombre", "")));
+        }
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> pr : provincias) {
+            String pid = String.valueOf(pr.getOrDefault("paisId", ""));
+            boolean activo = !"false".equalsIgnoreCase(String.valueOf(pr.getOrDefault("activo", "true")));
+            rows.add(List.of(
+                    String.valueOf(pr.getOrDefault("codigo", "")),
+                    paisNames.getOrDefault(pid, pid),
+                    String.valueOf(pr.getOrDefault("nombre", "")),
+                    activo ? "Activo" : "Inactivo"
+            ));
+        }
+        return rows;
+    }
+
+    private static List<List<String>> toDistritoExportRows(List<Map<String, Object>> provincias,
+                                                           List<Map<String, Object>> distritos) {
+        Map<String, String> provNames = new LinkedHashMap<>();
+        for (Map<String, Object> pr : provincias) {
+            provNames.put(String.valueOf(pr.getOrDefault("id", "")), String.valueOf(pr.getOrDefault("nombre", "")));
+        }
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> d : distritos) {
+            String prid = String.valueOf(d.getOrDefault("provinciaId", ""));
+            boolean activo = !"false".equalsIgnoreCase(String.valueOf(d.getOrDefault("activo", "true")));
+            rows.add(List.of(
+                    String.valueOf(d.getOrDefault("codigo", "")),
+                    provNames.getOrDefault(prid, prid),
+                    String.valueOf(d.getOrDefault("nombre", "")),
+                    activo ? "Activo" : "Inactivo"
+            ));
+        }
+        return rows;
+    }
+
+    private static List<List<String>> toCorregimientoExportRows(List<Map<String, Object>> distritos,
+                                                                List<Map<String, Object>> corregimientos) {
+        Map<String, String> distNames = new LinkedHashMap<>();
+        for (Map<String, Object> d : distritos) {
+            distNames.put(String.valueOf(d.getOrDefault("id", "")), String.valueOf(d.getOrDefault("nombre", "")));
+        }
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> c : corregimientos) {
+            String did = String.valueOf(c.getOrDefault("distritoId", ""));
+            boolean activo = !"false".equalsIgnoreCase(String.valueOf(c.getOrDefault("activo", "true")));
+            rows.add(List.of(
+                    String.valueOf(c.getOrDefault("codigo", "")),
+                    distNames.getOrDefault(did, did),
+                    String.valueOf(c.getOrDefault("nombre", "")),
+                    activo ? "Activo" : "Inactivo"
+            ));
+        }
+        return rows;
+    }
+
+    private static String buildGeoFilterSummary(String parentLabel, String parentId, String q, String defaultMsg) {
+        List<String> parts = new ArrayList<>();
+        if (parentId != null && !parentId.isBlank()) parts.add(parentLabel + ": " + parentId);
+        if (q != null && !q.isBlank()) parts.add("Búsqueda: " + q);
+        return parts.isEmpty() ? defaultMsg : String.join(" | ", parts);
     }
 
     private static Map<String, Object> buildClientePayload(Map<String, List<String>> form) {

@@ -170,6 +170,158 @@ public class SaseipService {
         return repo.saveSucursal(sucursal);
     }
 
+    // ================= PAIS, PROVINCIA, DISTRITO, CORREGIMIENTO =================
+
+    public List<Pais> buscarPaises(String query) {
+        List<Pais> all = repo.findAllPaises();
+        if (query == null || query.isBlank()) return all;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return all.stream().filter(p ->
+                p.nombre().toLowerCase(Locale.ROOT).contains(q)
+                        || (p.codigoIso() != null && p.codigoIso().toLowerCase(Locale.ROOT).contains(q))
+                        || (p.codigoTelefonico() != null && p.codigoTelefonico().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public Pais crearOActualizarPais(Map<?, ?> payload, String idOverride) {
+        String id = (idOverride != null && !idOverride.isBlank())
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_PAISES));
+        String nombre = DomainMapper.strOr(payload, "nombre", "").trim();
+        if (nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre del país es obligatorio.");
+        }
+        String codigoIso = DomainMapper.strOr(payload, "codigoIso", "").trim().toUpperCase(Locale.ROOT);
+        String codigoTel = DomainMapper.strOr(payload, "codigoTelefonico", "").trim();
+        boolean activo = DomainMapper.bool(payload, "activo", true);
+        return repo.savePais(new Pais(id, codigoIso, nombre, codigoTel, activo));
+    }
+
+    public boolean eliminarPais(String id) {
+        if (id == null || id.isBlank()) return false;
+        List<Provincia> asociadas = repo.findProvinciasByPais(id);
+        if (!asociadas.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "No se puede eliminar el país porque tiene " + asociadas.size()
+                            + " provincia(s) asociada(s). Elimine o reasigne primero sus provincias.");
+        }
+        return repo.deletePais(id);
+    }
+
+    public List<Provincia> buscarProvincias(String paisId, String query) {
+        List<Provincia> base = (paisId != null && !paisId.isBlank())
+                ? repo.findProvinciasByPais(paisId)
+                : repo.findAllProvincias();
+        if (query == null || query.isBlank()) return base;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return base.stream().filter(p ->
+                p.nombre().toLowerCase(Locale.ROOT).contains(q)
+                        || (p.codigo() != null && p.codigo().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public Provincia crearOActualizarProvincia(Map<?, ?> payload, String idOverride) {
+        String paisId = DomainMapper.strOr(payload, "paisId", "").trim();
+        if (paisId.isBlank() || repo.findPaisById(paisId) == null) {
+            throw new IllegalArgumentException("Restricción de integridad: el país asociado debe existir previamente.");
+        }
+        String id = (idOverride != null && !idOverride.isBlank())
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_PROVINCIAS));
+        String nombre = DomainMapper.strOr(payload, "nombre", "").trim();
+        if (nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre de la provincia es obligatorio.");
+        }
+        String codigo = DomainMapper.strOr(payload, "codigo", "").trim().toUpperCase(Locale.ROOT);
+        boolean activo = DomainMapper.bool(payload, "activo", true);
+        return repo.saveProvincia(new Provincia(id, paisId, codigo, nombre, activo));
+    }
+
+    public boolean eliminarProvincia(String id) {
+        if (id == null || id.isBlank()) return false;
+        List<Distrito> asociados = repo.findDistritosByProvincia(id);
+        if (!asociados.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "No se puede eliminar la provincia porque tiene " + asociados.size()
+                            + " distrito(s) asociado(s). Elimine o reasigne primero sus distritos.");
+        }
+        return repo.deleteProvincia(id);
+    }
+
+    public List<Distrito> buscarDistritos(String provinciaId, String query) {
+        List<Distrito> base = (provinciaId != null && !provinciaId.isBlank())
+                ? repo.findDistritosByProvincia(provinciaId)
+                : repo.findAllDistritos();
+        if (query == null || query.isBlank()) return base;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return base.stream().filter(d ->
+                d.nombre().toLowerCase(Locale.ROOT).contains(q)
+                        || (d.codigo() != null && d.codigo().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public Distrito crearOActualizarDistrito(Map<?, ?> payload, String idOverride) {
+        String provinciaId = DomainMapper.strOr(payload, "provinciaId", "").trim();
+        if (provinciaId.isBlank() || repo.findProvinciaById(provinciaId) == null) {
+            throw new IllegalArgumentException("Restricción de integridad: la provincia asociada debe existir previamente.");
+        }
+        String id = (idOverride != null && !idOverride.isBlank())
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_DISTRITOS));
+        String nombre = DomainMapper.strOr(payload, "nombre", "").trim();
+        if (nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre del distrito es obligatorio.");
+        }
+        String codigo = DomainMapper.strOr(payload, "codigo", "").trim().toUpperCase(Locale.ROOT);
+        boolean activo = DomainMapper.bool(payload, "activo", true);
+        return repo.saveDistrito(new Distrito(id, provinciaId, codigo, nombre, activo));
+    }
+
+    public boolean eliminarDistrito(String id) {
+        if (id == null || id.isBlank()) return false;
+        List<Corregimiento> asociados = repo.findCorregimientosByDistrito(id);
+        if (!asociados.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "No se puede eliminar el distrito porque tiene " + asociados.size()
+                            + " corregimiento(s) asociado(s). Elimine o reasigne primero sus corregimientos.");
+        }
+        return repo.deleteDistrito(id);
+    }
+
+    public List<Corregimiento> buscarCorregimientos(String distritoId, String query) {
+        List<Corregimiento> base = (distritoId != null && !distritoId.isBlank())
+                ? repo.findCorregimientosByDistrito(distritoId)
+                : repo.findAllCorregimientos();
+        if (query == null || query.isBlank()) return base;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return base.stream().filter(c ->
+                c.nombre().toLowerCase(Locale.ROOT).contains(q)
+                        || (c.codigo() != null && c.codigo().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public Corregimiento crearOActualizarCorregimiento(Map<?, ?> payload, String idOverride) {
+        String distritoId = DomainMapper.strOr(payload, "distritoId", "").trim();
+        if (distritoId.isBlank() || repo.findDistritoById(distritoId) == null) {
+            throw new IllegalArgumentException("Restricción de integridad: el distrito asociado debe existir previamente.");
+        }
+        String id = (idOverride != null && !idOverride.isBlank())
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_CORREGIMIENTOS));
+        String nombre = DomainMapper.strOr(payload, "nombre", "").trim();
+        if (nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre del corregimiento es obligatorio.");
+        }
+        String codigo = DomainMapper.strOr(payload, "codigo", "").trim().toUpperCase(Locale.ROOT);
+        boolean activo = DomainMapper.bool(payload, "activo", true);
+        return repo.saveCorregimiento(new Corregimiento(id, distritoId, codigo, nombre, activo));
+    }
+
+    public boolean eliminarCorregimiento(String id) {
+        if (id == null || id.isBlank()) return false;
+        return repo.deleteCorregimiento(id);
+    }
+
     // ================= PROYECTOS =================
 
     public Proyecto crearOActualizarProyecto(Map<?, ?> payload, String idOverride) {

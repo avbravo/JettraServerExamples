@@ -2,13 +2,20 @@ package io.jettra.saseip.web.flux;
 
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.widgets.Alert;
+import io.jettra.flux.widgets.Badge;
 import io.jettra.flux.widgets.Button;
 import io.jettra.flux.widgets.Column;
 import io.jettra.flux.widgets.Div;
 import io.jettra.flux.widgets.Form;
+import io.jettra.flux.widgets.Header;
 import io.jettra.flux.widgets.InputHidden;
+import io.jettra.flux.widgets.JettraFluxModal;
 import io.jettra.flux.widgets.JettraFluxSelect;
+import io.jettra.flux.widgets.Paragraph;
+import io.jettra.flux.widgets.RawScript;
 import io.jettra.flux.widgets.Row;
+import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
 import io.jettra.saseip.web.i18n.SaseipMessages;
@@ -236,55 +243,114 @@ public final class EmpresasSucursalesFluxView {
             filterEmpresaSelect.addOption(eid, label, eid.equals(selectedEmpresaId));
         }
 
-        // ---- Tarjeta Izquierda: Registro / Edición de Sucursal ----
+        // ---- Diálogo Modal JettraFlux: Registro / Edición de Sucursal por Empresa (RF-06) ----
+        String modalId = "sucursal-form-modal";
+        String titleCreate = SaseipMessages.get("sucursales.title.create");
+        String titleEdit = SaseipMessages.get("sucursales.title.edit");
+        String subCreate = SaseipMessages.get("sucursales.sub.create");
+        String subEdit = SaseipMessages.get("sucursales.sub.edit");
+        String badgeCreate = SaseipMessages.get("sucursales.modal.badge.create");
+        String badgeEdit = SaseipMessages.get("sucursales.modal.badge.edit");
+        String btnRegister = SaseipMessages.get("sucursales.btn.register");
+        String btnSaveChanges = SaseipMessages.get("common.btn.save_changes");
+        String alertEditPrefix = SaseipMessages.format("sucursales.editing.alert", "").trim();
+
+        InputHidden hiddenSucursalId = InputHidden.of("sucursalId", editId);
+        hiddenSucursalId.id("sucursal-modal-id");
+
+        Text editingAlertText = Text.of(isEditing ? SaseipMessages.format("sucursales.editing.alert", editNombreSede) : "");
+        editingAlertText.id("sucursal-editing-alert-text");
+        Alert editingAlert = Alert.of(editingAlertText).severity("info");
+        editingAlert.id("sucursal-editing-alert");
+        editingAlert.modifier(new Modifier()
+                .cssClass("alert-info")
+                .style(isEditing ? "display: flex;" : "display: none;"));
+
         Div rowCodigoProv = Div.of(
                 SaseipFluxUi.field(SaseipMessages.get("sucursales.field.codigo"),
-                        SaseipFluxUi.textInput("codigoCentro", SaseipMessages.get("sucursales.field.codigo.placeholder"), editCodigoCentro, false)),
+                        SaseipFluxUi.textInputWithId("suc-codigo-centro", "codigoCentro",
+                                SaseipMessages.get("sucursales.field.codigo.placeholder"), editCodigoCentro, false)),
                 SaseipFluxUi.field(SaseipMessages.get("sucursales.field.provincia"),
-                        SaseipFluxUi.textInput("provincia", SaseipMessages.get("sucursales.field.provincia.placeholder"), editProvincia, false))
+                        SaseipFluxUi.textInputWithId("suc-provincia", "provincia",
+                                SaseipMessages.get("sucursales.field.provincia.placeholder"), editProvincia, false))
         );
         rowCodigoProv.modifier(new Modifier().cssClass("saseip-grid-2"));
 
-        List<Widget> formChildren = new ArrayList<>();
-        if (isEditing) {
-            formChildren.add(InputHidden.of("sucursalId", editId));
-            formChildren.add(SaseipFluxUi.infoAlert(SaseipMessages.format("sucursales.editing.alert", editNombreSede)));
-        }
-        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("sucursales.field.empresa"), createEmpresaSelect));
-        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("sucursales.field.nombre"),
-                SaseipFluxUi.textInput("nombreSede", SaseipMessages.get("sucursales.field.nombre.placeholder"), editNombreSede, true)));
-        formChildren.add(rowCodigoProv);
-        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("sucursales.field.direccion"),
-                SaseipFluxUi.textInput("direccion", SaseipMessages.get("sucursales.field.direccion.placeholder"), editDireccion, false)));
-        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("sucursales.field.telefono"),
-                SaseipFluxUi.textInput("telefono", SaseipMessages.get("sucursales.field.telefono.placeholder"), editTelefono, false)));
+        Button submitBtn = Button.of(isEditing ? btnSaveChanges : btnRegister);
+        submitBtn.id("sucursal-modal-submit");
+        submitBtn.modifier(new Modifier()
+                .attribute("type", "submit")
+                .cssClass(isEditing ? "app-btn-warning" : "app-btn-primary"));
 
-        if (isEditing) {
-            Row editActions = Row.of(
-                    SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.save_changes"), "app-btn-warning"),
-                    SaseipFluxUi.linkButton("/sucursales", SaseipMessages.get("common.btn.cancel"), "app-btn-secondary", false)
-            );
-            editActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
-            formChildren.add(editActions);
-        } else {
-            formChildren.add(SaseipFluxUi.submitButton(SaseipMessages.get("sucursales.btn.register"), "app-btn-primary btn-full"));
-        }
+        Button cancelBtn = SaseipFluxUi.actionButton(
+                SaseipMessages.get("common.btn.cancel"),
+                "JettraFluxModal.close('" + modalId + "')",
+                "app-btn-secondary");
+        cancelBtn.id("sucursal-modal-cancel");
 
-        Form createOrEditForm = Form.of(formChildren.toArray(new Widget[0]))
-                .action(isEditing ? "/sucursales/editar" : "/sucursales")
-                .method("POST");
+        Row modalActions = Row.of(cancelBtn, submitBtn);
+        modalActions.modifier(new Modifier()
+                .cssClass("input-row")
+                .style("justify-content: flex-end; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.9rem; "
+                        + "padding-top: 0.85rem; border-top: 1px solid var(--border-subtle);"));
 
-        Widget registerCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle(isEditing
-                        ? SaseipMessages.get("sucursales.title.edit")
-                        : SaseipMessages.get("sucursales.title.create")),
-                SaseipFluxUi.sectionSub(isEditing
-                        ? SaseipMessages.get("sucursales.sub.edit")
-                        : SaseipMessages.get("sucursales.sub.create")),
-                createOrEditForm
-        );
+        Form createOrEditForm = Form.of(
+                hiddenSucursalId,
+                editingAlert,
+                SaseipFluxUi.field(SaseipMessages.get("sucursales.field.empresa"), createEmpresaSelect),
+                SaseipFluxUi.field(SaseipMessages.get("sucursales.field.nombre"),
+                        SaseipFluxUi.textInputWithId("suc-nombre-sede", "nombreSede",
+                                SaseipMessages.get("sucursales.field.nombre.placeholder"), editNombreSede, true)),
+                rowCodigoProv,
+                SaseipFluxUi.field(SaseipMessages.get("sucursales.field.direccion"),
+                        SaseipFluxUi.textInputWithId("suc-direccion", "direccion",
+                                SaseipMessages.get("sucursales.field.direccion.placeholder"), editDireccion, false)),
+                SaseipFluxUi.field(SaseipMessages.get("sucursales.field.telefono"),
+                        SaseipFluxUi.textInputWithId("suc-telefono", "telefono",
+                                SaseipMessages.get("sucursales.field.telefono.placeholder"), editTelefono, false)),
+                modalActions
+        ).action(isEditing ? "/sucursales/editar" : "/sucursales").method("POST");
+        createOrEditForm.id("sucursal-modal-form");
 
-        // ---- Tarjeta Derecha: Directorio de Sucursales con Filtro por Empresa y Paginación ----
+        // Encabezado del diálogo construido 100% con widgets JettraFlux
+        Header modalTitleHeader = Header.of(3, isEditing ? titleEdit : titleCreate);
+        modalTitleHeader.id("sucursal-modal-title");
+        modalTitleHeader.modifier(new Modifier().style("margin: 0; font-size: 1rem; font-weight: 800; color: var(--text-main);"));
+
+        Badge modalModeBadge = Badge.of(isEditing ? badgeEdit : badgeCreate);
+        modalModeBadge.id("sucursal-modal-badge");
+        modalModeBadge.modifier(new Modifier().cssClass(isEditing ? "pill pill-warning" : "pill pill-primary"));
+
+        Row modalTitleRow = Row.of(Span.of("🏬"), modalTitleHeader, modalModeBadge);
+        modalTitleRow.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"));
+
+        Paragraph modalSubtitle = Paragraph.of(isEditing ? subEdit : subCreate);
+        modalSubtitle.id("sucursal-modal-subtitle");
+        modalSubtitle.modifier(new Modifier().style("margin: 0.25rem 0 0 0; font-size: 0.78rem; color: var(--text-muted);"));
+
+        Div modalHeaderLeft = Div.of(modalTitleRow, modalSubtitle);
+        Button modalCloseBtn = Button.of("✕");
+        modalCloseBtn.modifier(new Modifier()
+                .attribute("type", "button")
+                .attribute("onclick", "JettraFluxModal.close('" + modalId + "')")
+                .attribute("aria-label", SaseipMessages.get("common.btn.cancel"))
+                .cssClass("app-btn-secondary app-btn-sm")
+                .style("padding: 0.25rem 0.55rem; font-weight: 800;"));
+
+        Div modalHeader = Div.of(modalHeaderLeft, modalCloseBtn);
+        modalHeader.modifier(new Modifier().style(
+                "padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-subtle); "
+                        + "background: var(--bg-subtle); display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem;"));
+
+        JettraFluxModal sucursalModal = JettraFluxModal.of(modalId)
+                .header(modalHeader)
+                .maxWidth("620px")
+                .borderColor("rgba(139, 92, 246, 0.45)")
+                .glowColor("rgba(139, 92, 246, 0.18)")
+                .open(isEditing)
+                .addBody(createOrEditForm);
+
+        // ---- Tarjeta Principal: Directorio de Sucursales con Botón Nuevo, Filtro por Empresa y Paginación ----
         int safePage = Math.max(1, page);
         int safeSize = SaseipFluxUi.normalizePageSize(pageSize);
 
@@ -296,7 +362,6 @@ public final class EmpresasSucursalesFluxView {
             filterPairs.add("q=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8));
         }
         String exportQuery = filterPairs.isEmpty() ? "" : "?" + String.join("&", filterPairs);
-        String extraParams = filterPairs.isEmpty() ? "" : "&" + String.join("&", filterPairs);
 
         TextInput searchInput = TextInput.builder()
                 .name("q")
@@ -313,7 +378,15 @@ public final class EmpresasSucursalesFluxView {
         ).action("/sucursales").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
 
+        String safeDefaultEmpresa = escapeJs(selectedEmpresaId != null ? selectedEmpresaId : "");
+        Button newBtn = SaseipFluxUi.actionButton(
+                SaseipMessages.get("common.btn.new"),
+                "saseipOpenSucursalNuevo('" + safeDefaultEmpresa + "')",
+                "app-btn-primary app-btn-sm");
+        newBtn.id("btn-nueva-sucursal");
+
         Row exportActions = Row.of(
+                newBtn,
                 SaseipFluxUi.linkButton("/sucursales/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
                 SaseipFluxUi.linkButton("/sucursales/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
         );
@@ -345,9 +418,18 @@ public final class EmpresasSucursalesFluxView {
                     SaseipFluxUi.muted(dir + (tel.isBlank() ? "" : " | Tel: " + tel))
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
-            String editUrl = "/sucursales?editId=" + URLEncoder.encode(sid, StandardCharsets.UTF_8)
-                    + "&page=" + safePage + "&size=" + safeSize + extraParams;
-            Widget editBtn = SaseipFluxUi.linkButton(editUrl, SaseipMessages.get("common.btn.edit"), "app-btn-primary app-btn-sm", false);
+            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+            editBtn.modifier(new Modifier()
+                    .attribute("type", "button")
+                    .attribute("onclick", "saseipOpenSucursalEditar(this)")
+                    .attribute("data-id", SaseipLayoutView.esc(sid))
+                    .attribute("data-empresa-id", SaseipLayoutView.esc(eid))
+                    .attribute("data-nombre", SaseipLayoutView.esc(nombreSede))
+                    .attribute("data-codigo", SaseipLayoutView.esc(codigo))
+                    .attribute("data-provincia", SaseipLayoutView.esc(provincia))
+                    .attribute("data-direccion", SaseipLayoutView.esc(dir))
+                    .attribute("data-telefono", SaseipLayoutView.esc(tel))
+                    .cssClass("app-btn-primary app-btn-sm"));
             Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-sucursal", sid,
                     nombreSede + (codigo.isBlank() ? "" : " (" + codigo + ")"));
 
@@ -395,9 +477,112 @@ public final class EmpresasSucursalesFluxView {
                 "/sucursales/eliminar",
                 "sucursalId");
 
-        Div split = Div.of(registerCard, directoryCard);
-        split.modifier(new Modifier().cssClass("saseip-split"));
-        return Div.of(split, deleteDialog);
+        RawScript modalScript = RawScript.of(buildSucursalModalScript(
+                modalId, titleCreate, titleEdit, subCreate, subEdit,
+                badgeCreate, badgeEdit, btnRegister, btnSaveChanges, alertEditPrefix));
+
+        return Div.of(directoryCard, sucursalModal, deleteDialog, modalScript);
+    }
+
+    private static String buildSucursalModalScript(String modalId,
+                                                   String titleCreate,
+                                                   String titleEdit,
+                                                   String subCreate,
+                                                   String subEdit,
+                                                   String badgeCreate,
+                                                   String badgeEdit,
+                                                   String btnRegister,
+                                                   String btnSaveChanges,
+                                                   String alertEditPrefix) {
+        return """
+            function saseipOpenSucursalNuevo(defaultEmpresaId) {
+              var form = document.getElementById('sucursal-modal-form');
+              if (form) form.action = '/sucursales';
+              var idField = document.getElementById('sucursal-modal-id');
+              if (idField) idField.value = '';
+              var alertBox = document.getElementById('sucursal-editing-alert');
+              if (alertBox) alertBox.style.display = 'none';
+              var titleEl = document.getElementById('sucursal-modal-title');
+              if (titleEl) titleEl.textContent = '%s';
+              var subEl = document.getElementById('sucursal-modal-subtitle');
+              if (subEl) subEl.textContent = '%s';
+              var badgeEl = document.getElementById('sucursal-modal-badge');
+              if (badgeEl) { badgeEl.textContent = '%s'; badgeEl.className = 'pill pill-primary'; }
+              var submitBtn = document.getElementById('sucursal-modal-submit');
+              if (submitBtn) {
+                submitBtn.textContent = '%s';
+                submitBtn.className = 'espresso-button btn btn-primary app-btn-primary';
+              }
+              var empSel = document.getElementById('suc-empresa-create');
+              if (empSel) {
+                if (defaultEmpresaId) empSel.value = defaultEmpresaId;
+                else if (empSel.options.length > 0) empSel.selectedIndex = 0;
+              }
+              ['suc-nombre-sede', 'suc-codigo-centro', 'suc-provincia', 'suc-direccion', 'suc-telefono'].forEach(function(fid) {
+                var el = document.getElementById(fid);
+                if (el) el.value = '';
+              });
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+
+            function saseipOpenSucursalEditar(btn) {
+              if (!btn) return;
+              var d = btn.dataset || {};
+              var form = document.getElementById('sucursal-modal-form');
+              if (form) form.action = '/sucursales/editar';
+              var idField = document.getElementById('sucursal-modal-id');
+              if (idField) idField.value = d.id || '';
+              var alertBox = document.getElementById('sucursal-editing-alert');
+              var alertTxt = document.getElementById('sucursal-editing-alert-text');
+              if (alertTxt) alertTxt.textContent = '%s ' + (d.nombre || '');
+              if (alertBox) alertBox.style.display = 'flex';
+              var titleEl = document.getElementById('sucursal-modal-title');
+              if (titleEl) titleEl.textContent = '%s';
+              var subEl = document.getElementById('sucursal-modal-subtitle');
+              if (subEl) subEl.textContent = '%s';
+              var badgeEl = document.getElementById('sucursal-modal-badge');
+              if (badgeEl) { badgeEl.textContent = '%s'; badgeEl.className = 'pill pill-warning'; }
+              var submitBtn = document.getElementById('sucursal-modal-submit');
+              if (submitBtn) {
+                submitBtn.textContent = '%s';
+                submitBtn.className = 'espresso-button btn btn-primary app-btn-warning';
+              }
+              var empSel = document.getElementById('suc-empresa-create');
+              if (empSel && d.empresaId) empSel.value = d.empresaId;
+              var map = {
+                'suc-nombre-sede': d.nombre || '',
+                'suc-codigo-centro': d.codigo || '',
+                'suc-provincia': d.provincia || '',
+                'suc-direccion': d.direccion || '',
+                'suc-telefono': d.telefono || ''
+              };
+              Object.keys(map).forEach(function(fid) {
+                var el = document.getElementById(fid);
+                if (el) el.value = map[fid];
+              });
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+            """.formatted(
+                escapeJs(titleCreate),
+                escapeJs(subCreate),
+                escapeJs(badgeCreate),
+                escapeJs(btnRegister),
+                escapeJs(modalId),
+                escapeJs(alertEditPrefix),
+                escapeJs(titleEdit),
+                escapeJs(subEdit),
+                escapeJs(badgeEdit),
+                escapeJs(btnSaveChanges),
+                escapeJs(modalId)
+        );
+    }
+
+    private static String escapeJs(String value) {
+        if (value == null) return "";
+        return value.replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\r", " ")
+                .replace("\n", " ");
     }
 
     private static String str(Object o) {

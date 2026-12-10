@@ -98,6 +98,121 @@ public class SaseipApiClient implements SaseipBackendRestClient {
         return getMap("/api/auth/me", auth);
     }
 
+    // ================= PAIS, PROVINCIA, DISTRITO, CORREGIMIENTO =================
+
+    @Override
+    public List<Map<String, Object>> listPaises(String auth, String query) {
+        String path = (query != null && !query.isBlank()) ? "/api/v1/paises?q=" + enc(query) : "/api/v1/paises";
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getPais(String auth, String id) {
+        return getMap("/api/v1/paises/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createPais(String auth, Map<String, Object> pais) {
+        return postMap("/api/v1/paises", auth, pais);
+    }
+
+    @Override
+    public Map<String, Object> updatePais(String auth, String id, Map<String, Object> pais) {
+        return putMap("/api/v1/paises/" + enc(id), auth, pais);
+    }
+
+    @Override
+    public Map<String, Object> deletePais(String auth, String id) {
+        return deleteMap("/api/v1/paises/" + enc(id), auth);
+    }
+
+    @Override
+    public List<Map<String, Object>> listProvincias(String auth, String paisId, String query) {
+        List<String> params = new ArrayList<>();
+        if (paisId != null && !paisId.isBlank()) params.add("paisId=" + enc(paisId));
+        if (query != null && !query.isBlank()) params.add("q=" + enc(query));
+        String path = "/api/v1/provincias" + (params.isEmpty() ? "" : "?" + String.join("&", params));
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getProvincia(String auth, String id) {
+        return getMap("/api/v1/provincias/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createProvincia(String auth, Map<String, Object> provincia) {
+        return postMap("/api/v1/provincias", auth, provincia);
+    }
+
+    @Override
+    public Map<String, Object> updateProvincia(String auth, String id, Map<String, Object> provincia) {
+        return putMap("/api/v1/provincias/" + enc(id), auth, provincia);
+    }
+
+    @Override
+    public Map<String, Object> deleteProvincia(String auth, String id) {
+        return deleteMap("/api/v1/provincias/" + enc(id), auth);
+    }
+
+    @Override
+    public List<Map<String, Object>> listDistritos(String auth, String provinciaId, String query) {
+        List<String> params = new ArrayList<>();
+        if (provinciaId != null && !provinciaId.isBlank()) params.add("provinciaId=" + enc(provinciaId));
+        if (query != null && !query.isBlank()) params.add("q=" + enc(query));
+        String path = "/api/v1/distritos" + (params.isEmpty() ? "" : "?" + String.join("&", params));
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getDistrito(String auth, String id) {
+        return getMap("/api/v1/distritos/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createDistrito(String auth, Map<String, Object> distrito) {
+        return postMap("/api/v1/distritos", auth, distrito);
+    }
+
+    @Override
+    public Map<String, Object> updateDistrito(String auth, String id, Map<String, Object> distrito) {
+        return putMap("/api/v1/distritos/" + enc(id), auth, distrito);
+    }
+
+    @Override
+    public Map<String, Object> deleteDistrito(String auth, String id) {
+        return deleteMap("/api/v1/distritos/" + enc(id), auth);
+    }
+
+    @Override
+    public List<Map<String, Object>> listCorregimientos(String auth, String distritoId, String query) {
+        List<String> params = new ArrayList<>();
+        if (distritoId != null && !distritoId.isBlank()) params.add("distritoId=" + enc(distritoId));
+        if (query != null && !query.isBlank()) params.add("q=" + enc(query));
+        String path = "/api/v1/corregimientos" + (params.isEmpty() ? "" : "?" + String.join("&", params));
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getCorregimiento(String auth, String id) {
+        return getMap("/api/v1/corregimientos/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createCorregimiento(String auth, Map<String, Object> corregimiento) {
+        return postMap("/api/v1/corregimientos", auth, corregimiento);
+    }
+
+    @Override
+    public Map<String, Object> updateCorregimiento(String auth, String id, Map<String, Object> corregimiento) {
+        return putMap("/api/v1/corregimientos/" + enc(id), auth, corregimiento);
+    }
+
+    @Override
+    public Map<String, Object> deleteCorregimiento(String auth, String id) {
+        return deleteMap("/api/v1/corregimientos/" + enc(id), auth);
+    }
+
     @Override
     public List<Map<String, Object>> listEmpresas(String auth, String query) {
         String path = (query != null && !query.isBlank()) ? "/api/v1/empresas?q=" + enc(query) : "/api/v1/empresas";

@@ -189,3 +189,25 @@ docker run -d -p 8085:8085 -e SASEIP_BACKEND_URL=http://host.docker.internal:808
 
 ### Coherencia de versiones al editar Clientes
 - Cada operación `POST /clientes/editar` envía `PUT /api/v1/clientes/{id}` a `saseipback`, donde `JettraStore` (`JettraDatabase.upsertBucketRecord`, `DocumentEngine.update` y `JettraClusterTransportServer`) incrementa atómicamente `_version` (`v1 -> v2 -> v3`) y `_updatedAt`, replicando el documento versionado a los nodos secundarios y sincronizando `JettraVersionManager` y `JettraStoreExplorer`.
+
+---
+
+## 10. RF-06: Registro y Edición de Sucursales en Diálogo `JettraFluxModal`
+
+En `/sucursales` (`EmpresasSucursalesFluxView.buildSucursales`), la sección **Registro de Sucursal por Empresa** se movió desde un panel lateral incrustado a un diálogo modal construido íntegramente con el componente **JettraFlux** `JettraFluxModal` (`id="sucursal-form-modal"`):
+
+- **Directorio a ancho completo:** La vista principal `/sucursales` presenta el directorio paginado de sucursales con filtros por empresa/búsqueda, impresión y exportación XLS.
+- **Botón `➕ Nuevo` (`id="btn-nueva-sucursal"`):** Restablece el formulario del diálogo a modo creación (`POST /sucursales`), preselecciona la empresa filtrada (si aplica) y abre `JettraFluxModal.open('sucursal-form-modal')`.
+- **Botón `✏️ Editar` en cada fila:** Precarga los campos del formulario desde los atributos `data-*` de la fila, cambia el formulario a modo edición (`POST /sucursales/editar`) y abre el mismo `JettraFluxModal`. La navegación directa con `?editId=<id>` también abre el diálogo automáticamente en modo edición.
+- **Temas Claro / Oscuro y móvil:** `SaseipLayoutView` mapea las variables `--j-bg-surface`, `--j-bg-subsurface`, `--j-border`, `--j-text-primary` y `--j-text-muted` para ambos temas y el diálogo se adapta al ancho móvil (`max-width: 95vw`, `max-height: 90vh`).
+
+---
+
+## 11. Administración Territorial (`País`, `Provincia`, `Distrito`, `Corregimiento`)
+
+Se integró la sección **🌍 División Territorial** en el menú lateral de `SaseipLayoutView` con vistas 100% **JettraFlux** (`GeografiaFluxView`), cliente MicroProfile Rest Client (`SaseipBackendRestClient` / `SaseipApiClient`) autenticado con JWT y rutas CRUD completas en `App`:
+
+- **`/paises`** (`🌎 Países`): catálogo paginado, búsqueda, impresión, exportación XLS, acceso directo a `🗺️ Provincias`, diálogo `JettraFluxModal` (`pais-form-modal`) abierto desde `➕ Nuevo` y `✏️ Editar`, y confirmación `JettraConfirmDialog`.
+- **`/provincias`** (`🗺️ Provincias`): filtrado por `paisId` y búsqueda `q`, acceso directo a `🏘️ Distritos`, diálogo `JettraFluxModal` (`provincia-form-modal`) y confirmación `JettraConfirmDialog`.
+- **`/distritos`** (`🏘️ Distritos`): filtrado por `provinciaId` y búsqueda `q`, acceso directo a `📍 Corregimientos`, diálogo `JettraFluxModal` (`distrito-form-modal`) y confirmación `JettraConfirmDialog`.
+- **`/corregimientos`** (`📍 Corregimientos`): filtrado por `distritoId` y búsqueda `q`, diálogo `JettraFluxModal` (`corregimiento-form-modal`) y confirmación `JettraConfirmDialog`.

@@ -81,6 +81,82 @@ public final class DomainMapper {
                 str(m, "codigoCentro"), str(m, "provincia"), str(m, "direccion"), str(m, "telefono"));
     }
 
+    public static Map<String, Object> toMap(Pais p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", p.id());
+        m.put("codigoIso", p.codigoIso());
+        m.put("nombre", p.nombre());
+        m.put("codigoTelefonico", p.codigoTelefonico());
+        m.put("activo", p.activo());
+        return m;
+    }
+
+    public static Pais toPais(Map<?, ?> m) {
+        return new Pais(
+                str(m, "id"),
+                str(m, "codigoIso"),
+                str(m, "nombre"),
+                str(m, "codigoTelefonico"),
+                bool(m, "activo", true));
+    }
+
+    public static Map<String, Object> toMap(Provincia p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", p.id());
+        m.put("paisId", p.paisId());
+        m.put("codigo", p.codigo());
+        m.put("nombre", p.nombre());
+        m.put("activo", p.activo());
+        return m;
+    }
+
+    public static Provincia toProvincia(Map<?, ?> m) {
+        return new Provincia(
+                str(m, "id"),
+                str(m, "paisId"),
+                str(m, "codigo"),
+                str(m, "nombre"),
+                bool(m, "activo", true));
+    }
+
+    public static Map<String, Object> toMap(Distrito d) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", d.id());
+        m.put("provinciaId", d.provinciaId());
+        m.put("codigo", d.codigo());
+        m.put("nombre", d.nombre());
+        m.put("activo", d.activo());
+        return m;
+    }
+
+    public static Distrito toDistrito(Map<?, ?> m) {
+        return new Distrito(
+                str(m, "id"),
+                str(m, "provinciaId"),
+                str(m, "codigo"),
+                str(m, "nombre"),
+                bool(m, "activo", true));
+    }
+
+    public static Map<String, Object> toMap(Corregimiento c) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.id());
+        m.put("distritoId", c.distritoId());
+        m.put("codigo", c.codigo());
+        m.put("nombre", c.nombre());
+        m.put("activo", c.activo());
+        return m;
+    }
+
+    public static Corregimiento toCorregimiento(Map<?, ?> m) {
+        return new Corregimiento(
+                str(m, "id"),
+                str(m, "distritoId"),
+                str(m, "codigo"),
+                str(m, "nombre"),
+                bool(m, "activo", true));
+    }
+
     public static Map<String, Object> toMap(Tecnico t) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", t.id());

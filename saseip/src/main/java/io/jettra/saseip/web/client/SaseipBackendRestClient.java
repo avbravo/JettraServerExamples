@@ -21,6 +21,96 @@ public interface SaseipBackendRestClient extends AutoCloseable {
     Map<String, Object> getSystemInfo();
 
     @GET
+    @Path("/paises")
+    List<Map<String, Object>> listPaises(@HeaderParam("Authorization") String auth, @QueryParam("q") String query);
+
+    @GET
+    @Path("/paises/{id}")
+    Map<String, Object> getPais(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/paises")
+    Map<String, Object> createPais(@HeaderParam("Authorization") String auth, Map<String, Object> pais);
+
+    @PUT
+    @Path("/paises/{id}")
+    Map<String, Object> updatePais(@HeaderParam("Authorization") String auth,
+                                   @PathParam("id") String id, Map<String, Object> pais);
+
+    @DELETE
+    @Path("/paises/{id}")
+    Map<String, Object> deletePais(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
+    @Path("/provincias")
+    List<Map<String, Object>> listProvincias(@HeaderParam("Authorization") String auth,
+                                             @QueryParam("paisId") String paisId,
+                                             @QueryParam("q") String query);
+
+    @GET
+    @Path("/provincias/{id}")
+    Map<String, Object> getProvincia(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/provincias")
+    Map<String, Object> createProvincia(@HeaderParam("Authorization") String auth, Map<String, Object> provincia);
+
+    @PUT
+    @Path("/provincias/{id}")
+    Map<String, Object> updateProvincia(@HeaderParam("Authorization") String auth,
+                                        @PathParam("id") String id, Map<String, Object> provincia);
+
+    @DELETE
+    @Path("/provincias/{id}")
+    Map<String, Object> deleteProvincia(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
+    @Path("/distritos")
+    List<Map<String, Object>> listDistritos(@HeaderParam("Authorization") String auth,
+                                            @QueryParam("provinciaId") String provinciaId,
+                                            @QueryParam("q") String query);
+
+    @GET
+    @Path("/distritos/{id}")
+    Map<String, Object> getDistrito(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/distritos")
+    Map<String, Object> createDistrito(@HeaderParam("Authorization") String auth, Map<String, Object> distrito);
+
+    @PUT
+    @Path("/distritos/{id}")
+    Map<String, Object> updateDistrito(@HeaderParam("Authorization") String auth,
+                                       @PathParam("id") String id, Map<String, Object> distrito);
+
+    @DELETE
+    @Path("/distritos/{id}")
+    Map<String, Object> deleteDistrito(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
+    @Path("/corregimientos")
+    List<Map<String, Object>> listCorregimientos(@HeaderParam("Authorization") String auth,
+                                                 @QueryParam("distritoId") String distritoId,
+                                                 @QueryParam("q") String query);
+
+    @GET
+    @Path("/corregimientos/{id}")
+    Map<String, Object> getCorregimiento(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/corregimientos")
+    Map<String, Object> createCorregimiento(@HeaderParam("Authorization") String auth, Map<String, Object> corregimiento);
+
+    @PUT
+    @Path("/corregimientos/{id}")
+    Map<String, Object> updateCorregimiento(@HeaderParam("Authorization") String auth,
+                                            @PathParam("id") String id, Map<String, Object> corregimiento);
+
+    @DELETE
+    @Path("/corregimientos/{id}")
+    Map<String, Object> deleteCorregimiento(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
     @Path("/empresas")
     List<Map<String, Object>> listEmpresas(@HeaderParam("Authorization") String auth, @QueryParam("q") String query);
 

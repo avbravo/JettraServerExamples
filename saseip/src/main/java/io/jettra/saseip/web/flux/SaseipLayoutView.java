@@ -187,7 +187,17 @@ public class SaseipLayoutView extends FluxView {
         );
         navGeneral.modifier(new Modifier().cssClass("flux-nav-group"));
 
-        // Grupo 2: Centro Experimental de Ingeniería (LSEMA)
+        // Grupo 2: División Territorial (País, Provincia, Distrito, Corregimiento)
+        Widget hGeo = Div.of(Text.of(SaseipMessages.get("layout.menu.group.geografia"))).modifier(new Modifier().cssClass("flux-menu-heading"));
+        Div navGeo = Div.of(
+                navLink("/paises", SaseipMessages.get("layout.menu.paises"), isActive("paises")),
+                navLink("/provincias", SaseipMessages.get("layout.menu.provincias"), isActive("provincias")),
+                navLink("/distritos", SaseipMessages.get("layout.menu.distritos"), isActive("distritos")),
+                navLink("/corregimientos", SaseipMessages.get("layout.menu.corregimientos"), isActive("corregimientos"))
+        );
+        navGeo.modifier(new Modifier().cssClass("flux-nav-group"));
+
+        // Grupo 3: Centro Experimental de Ingeniería (LSEMA)
         Widget hCentro = Div.of(Text.of(SaseipMessages.get("layout.menu.group.centro"))).modifier(new Modifier().cssClass("flux-menu-heading"));
         Div navCentro = Div.of(
                 navLink("/centro-ei/cotizaciones", SaseipMessages.get("layout.menu.cotizaciones"), isActive("cotizaciones")),
@@ -219,7 +229,7 @@ public class SaseipLayoutView extends FluxView {
         );
         sipafNote.modifier(new Modifier().cssClass("flux-sipaf-note"));
 
-        Div sidebar = Div.of(banner, hGeneral, navGeneral, hCentro, navCentro, hReportes, navReportes, hBackend, navBackend, sipafNote);
+        Div sidebar = Div.of(banner, hGeneral, navGeneral, hGeo, navGeo, hCentro, navCentro, hReportes, navReportes, hBackend, navBackend, sipafNote);
         sidebar.id("appSidebar");
         sidebar.modifier(new Modifier().cssClass("ui-layout-left flux-layout-left"));
         return sidebar;
@@ -358,6 +368,11 @@ public class SaseipLayoutView extends FluxView {
               --danger-light: rgba(239, 68, 68, 0.16);
               --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.35);
               --sidebar-width: 268px;
+              --j-bg-surface: #131c31;
+              --j-bg-subsurface: #1e293b;
+              --j-border: #2e3b52;
+              --j-text-primary: #f8fafc;
+              --j-text-muted: #94a3b8;
             }
 
             [data-theme="white"] {
@@ -382,6 +397,11 @@ public class SaseipLayoutView extends FluxView {
               --danger: #dc2626;
               --danger-light: #fee2e2;
               --shadow-sm: 0 2px 8px rgba(109, 40, 217, 0.08);
+              --j-bg-surface: #ffffff;
+              --j-bg-subsurface: #f8fafc;
+              --j-border: #ddd6fe;
+              --j-text-primary: #0f172a;
+              --j-text-muted: #475569;
             }
 
             * { box-sizing: border-box; }
@@ -703,6 +723,12 @@ public class SaseipLayoutView extends FluxView {
             i.fas.fa-info-circle::before { content: "ℹ️"; }
             i.fas.fa-chevron-left::before { content: "◀"; }
             i.fas.fa-chevron-right::before { content: "▶"; }
+            i.fas.fa-building::before { content: "🏬"; }
+            i.fas.fa-plus::before { content: "➕"; }
+            @keyframes jettraModalZoomIn {
+              from { opacity: 0; transform: scale(0.95) translateY(8px); }
+              to { opacity: 1; transform: scale(1) translateY(0); }
+            }
             @media (max-width: 480px) {
               .hide-xs { display: none !important; }
               .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }

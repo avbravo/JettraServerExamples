@@ -65,6 +65,10 @@ public class SaseipCatalogResource {
         body.put("database", database);
         body.put("javaVersion", System.getProperty("java.version"));
         body.put("clientesCount", repo.findAllClientes().size());
+        body.put("paisesCount", repo.findAllPaises().size());
+        body.put("provinciasCount", repo.findAllProvincias().size());
+        body.put("distritosCount", repo.findAllDistritos().size());
+        body.put("corregimientosCount", repo.findAllCorregimientos().size());
         body.put("empresasCount", repo.findAllEmpresas().size());
         body.put("sucursalesCount", repo.findAllSucursales().size());
         body.put("proyectosCount", repo.findAllProyectos().size());

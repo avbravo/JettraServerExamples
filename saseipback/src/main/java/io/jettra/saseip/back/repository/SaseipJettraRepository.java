@@ -14,10 +14,15 @@ import java.util.concurrent.atomic.AtomicLong;
  * (JettraStoreDriver) sobre la base de datos {@code saseip_lsema_db}.
  * Implementa además {@link TecnicoRepository} para respaldar {@code TecnicoRestRepository}.
  */
-public class SaseipJettraRepository implements TecnicoRepository, EmpresaRepository, SucursalRepository {
+public class SaseipJettraRepository implements TecnicoRepository, EmpresaRepository, SucursalRepository,
+        PaisRepository, ProvinciaRepository, DistritoRepository, CorregimientoRepository {
 
     public static final String ENGINE = "DOCUMENT";
 
+    public static final String BUCKET_PAISES = "Paises";
+    public static final String BUCKET_PROVINCIAS = "Provincias";
+    public static final String BUCKET_DISTRITOS = "Distritos";
+    public static final String BUCKET_CORREGIMIENTOS = "Corregimientos";
     public static final String BUCKET_EMPRESAS = "Empresas";
     public static final String BUCKET_SUCURSALES = "Sucursales";
     public static final String BUCKET_TECNICOS = "Tecnicos";
@@ -44,6 +49,10 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     }
 
     public void initBucketsAndIndexes() {
+        createDynamicBucket(BUCKET_PAISES);
+        createDynamicBucket(BUCKET_PROVINCIAS);
+        createDynamicBucket(BUCKET_DISTRITOS);
+        createDynamicBucket(BUCKET_CORREGIMIENTOS);
         createDynamicBucket(BUCKET_EMPRESAS);
         createDynamicBucket(BUCKET_SUCURSALES);
         createDynamicBucket(BUCKET_TECNICOS);
@@ -55,6 +64,9 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         createDynamicBucket(BUCKET_ORDENES);
         createDynamicBucket(BUCKET_FACTURAS);
 
+        ensureIndex("idx_provincias_pais", BUCKET_PROVINCIAS, "paisId", false);
+        ensureIndex("idx_distritos_provincia", BUCKET_DISTRITOS, "provinciaId", false);
+        ensureIndex("idx_corregimientos_distrito", BUCKET_CORREGIMIENTOS, "distritoId", false);
         ensureIndex("idx_clientes_identificacion", BUCKET_CLIENTES, "identificacion", false);
         ensureIndex("idx_proyectos_cliente", BUCKET_PROYECTOS, "clienteId", false);
         ensureIndex("idx_normas_codigo", BUCKET_NORMAS, "codigoNorma", false);
@@ -160,6 +172,147 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     public boolean deleteSucursal(String id) {
         if (id == null || id.isBlank()) return false;
         return client.deleteBucketRecord(database, ENGINE, BUCKET_SUCURSALES, id.trim());
+    }
+
+    // ================= PAIS, PROVINCIA, DISTRITO, CORREGIMIENTO =================
+
+    @Override
+    public Pais savePais(Pais p) {
+        client.upsertBucketRecord(database, ENGINE, BUCKET_PAISES, p.id(), DomainMapper.toMap(p));
+        return p;
+    }
+
+    @Override
+    public Pais findPaisById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_PAISES, id.trim());
+        return doc != null ? DomainMapper.toPais(doc) : null;
+    }
+
+    @Override
+    public List<Pais> findAllPaises() {
+        return client.findAllBucketRecords(database, BUCKET_PAISES).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toPais)
+                .sorted(Comparator.comparing(Pais::nombre, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public boolean deletePais(String id) {
+        if (id == null || id.isBlank()) return false;
+        return client.deleteBucketRecord(database, ENGINE, BUCKET_PAISES, id.trim());
+    }
+
+    @Override
+    public Provincia saveProvincia(Provincia p) {
+        client.upsertBucketRecord(database, ENGINE, BUCKET_PROVINCIAS, p.id(), DomainMapper.toMap(p));
+        return p;
+    }
+
+    @Override
+    public Provincia findProvinciaById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_PROVINCIAS, id.trim());
+        return doc != null ? DomainMapper.toProvincia(doc) : null;
+    }
+
+    @Override
+    public List<Provincia> findAllProvincias() {
+        return client.findAllBucketRecords(database, BUCKET_PROVINCIAS).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toProvincia)
+                .sorted(Comparator.comparing(Provincia::nombre, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public List<Provincia> findProvinciasByPais(String paisId) {
+        if (paisId == null || paisId.isBlank()) return findAllProvincias();
+        String target = paisId.trim();
+        return findAllProvincias().stream()
+                .filter(p -> target.equalsIgnoreCase(p.paisId()))
+                .toList();
+    }
+
+    @Override
+    public boolean deleteProvincia(String id) {
+        if (id == null || id.isBlank()) return false;
+        return client.deleteBucketRecord(database, ENGINE, BUCKET_PROVINCIAS, id.trim());
+    }
+
+    @Override
+    public Distrito saveDistrito(Distrito d) {
+        client.upsertBucketRecord(database, ENGINE, BUCKET_DISTRITOS, d.id(), DomainMapper.toMap(d));
+        return d;
+    }
+
+    @Override
+    public Distrito findDistritoById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_DISTRITOS, id.trim());
+        return doc != null ? DomainMapper.toDistrito(doc) : null;
+    }
+
+    @Override
+    public List<Distrito> findAllDistritos() {
+        return client.findAllBucketRecords(database, BUCKET_DISTRITOS).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toDistrito)
+                .sorted(Comparator.comparing(Distrito::nombre, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public List<Distrito> findDistritosByProvincia(String provinciaId) {
+        if (provinciaId == null || provinciaId.isBlank()) return findAllDistritos();
+        String target = provinciaId.trim();
+        return findAllDistritos().stream()
+                .filter(d -> target.equalsIgnoreCase(d.provinciaId()))
+                .toList();
+    }
+
+    @Override
+    public boolean deleteDistrito(String id) {
+        if (id == null || id.isBlank()) return false;
+        return client.deleteBucketRecord(database, ENGINE, BUCKET_DISTRITOS, id.trim());
+    }
+
+    @Override
+    public Corregimiento saveCorregimiento(Corregimiento c) {
+        client.upsertBucketRecord(database, ENGINE, BUCKET_CORREGIMIENTOS, c.id(), DomainMapper.toMap(c));
+        return c;
+    }
+
+    @Override
+    public Corregimiento findCorregimientoById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_CORREGIMIENTOS, id.trim());
+        return doc != null ? DomainMapper.toCorregimiento(doc) : null;
+    }
+
+    @Override
+    public List<Corregimiento> findAllCorregimientos() {
+        return client.findAllBucketRecords(database, BUCKET_CORREGIMIENTOS).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toCorregimiento)
+                .sorted(Comparator.comparing(Corregimiento::nombre, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public List<Corregimiento> findCorregimientosByDistrito(String distritoId) {
+        if (distritoId == null || distritoId.isBlank()) return findAllCorregimientos();
+        String target = distritoId.trim();
+        return findAllCorregimientos().stream()
+                .filter(c -> target.equalsIgnoreCase(c.distritoId()))
+                .toList();
+    }
+
+    @Override
+    public boolean deleteCorregimiento(String id) {
+        if (id == null || id.isBlank()) return false;
+        return client.deleteBucketRecord(database, ENGINE, BUCKET_CORREGIMIENTOS, id.trim());
     }
 
     // ================= TECNICOS (TecnicoRepository @RestRepository) =================

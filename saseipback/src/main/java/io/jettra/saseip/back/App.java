@@ -5,6 +5,10 @@ import io.jettra.driver.config.JettraClientConfig;
 import io.jettra.saseip.back.config.ClusterConfigLoader;
 import io.jettra.saseip.back.repository.SaseipJettraRepository;
 import io.jettra.saseip.back.repository.TecnicoRestRepository;
+import io.jettra.saseip.back.rest.CorregimientoResource;
+import io.jettra.saseip.back.rest.DistritoResource;
+import io.jettra.saseip.back.rest.PaisResource;
+import io.jettra.saseip.back.rest.ProvinciaResource;
 import io.jettra.saseip.back.rest.SaseipCatalogResource;
 import io.jettra.saseip.back.rest.SaseipOperacionesResource;
 import io.jettra.saseip.back.service.DataInitializer;
@@ -85,17 +89,25 @@ public class App {
                 .parseClusterNodes(ClusterConfigLoader.loadClusterProperties()).size());
         SaseipCatalogResource catalogResource = new SaseipCatalogResource(saseipService, database, configuredNodes);
         SaseipOperacionesResource opsResource = new SaseipOperacionesResource(saseipService, informeService);
+        PaisResource paisResource = new PaisResource(saseipService);
+        ProvinciaResource provinciaResource = new ProvinciaResource(saseipService);
+        DistritoResource distritoResource = new DistritoResource(saseipService);
+        CorregimientoResource corregimientoResource = new CorregimientoResource(saseipService);
 
         // 5. Configurar seguridad JWT y registrar rutas
         setupSecurityFilter();
         server.registerRestResource(tecnicoRestRepository);
-        registerRoutes(catalogResource, opsResource);
+        registerRoutes(catalogResource, opsResource, paisResource, provinciaResource, distritoResource, corregimientoResource);
 
         // 6. Habilitar Swagger-UI interactivo con JettraFlux y OpenAPI 3.0.0
         List<Class<?>> controllers = List.of(
                 TecnicoRestRepository.class,
                 SaseipCatalogResource.class,
-                SaseipOperacionesResource.class
+                SaseipOperacionesResource.class,
+                PaisResource.class,
+                ProvinciaResource.class,
+                DistritoResource.class,
+                CorregimientoResource.class
         );
         FluxModule.attach(server)
                 .swagger("/swagger-ui", "SASEIP / LSEMA API (UTP Azuero - saseip_lsema_db)", controllers);
@@ -173,10 +185,37 @@ public class App {
         return false;
     }
 
-    private void registerRoutes(SaseipCatalogResource cat, SaseipOperacionesResource ops) {
+    private void registerRoutes(SaseipCatalogResource cat, SaseipOperacionesResource ops,
+                                PaisResource pais, ProvinciaResource provincia,
+                                DistritoResource distrito, CorregimientoResource corregimiento) {
         // Sistema
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
+
+        // División Territorial: Países, Provincias, Distritos y Corregimientos
+        server.get("/api/v1/paises", pais::list);
+        server.post("/api/v1/paises", pais::create);
+        server.get("/api/v1/paises/{id}", pais::getById);
+        server.put("/api/v1/paises/{id}", pais::update);
+        server.delete("/api/v1/paises/{id}", pais::delete);
+
+        server.get("/api/v1/provincias", provincia::list);
+        server.post("/api/v1/provincias", provincia::create);
+        server.get("/api/v1/provincias/{id}", provincia::getById);
+        server.put("/api/v1/provincias/{id}", provincia::update);
+        server.delete("/api/v1/provincias/{id}", provincia::delete);
+
+        server.get("/api/v1/distritos", distrito::list);
+        server.post("/api/v1/distritos", distrito::create);
+        server.get("/api/v1/distritos/{id}", distrito::getById);
+        server.put("/api/v1/distritos/{id}", distrito::update);
+        server.delete("/api/v1/distritos/{id}", distrito::delete);
+
+        server.get("/api/v1/corregimientos", corregimiento::list);
+        server.post("/api/v1/corregimientos", corregimiento::create);
+        server.get("/api/v1/corregimientos/{id}", corregimiento::getById);
+        server.put("/api/v1/corregimientos/{id}", corregimiento::update);
+        server.delete("/api/v1/corregimientos/{id}", corregimiento::delete);
 
         // Empresas / Instituciones
         server.get("/api/v1/empresas", cat::listEmpresas);

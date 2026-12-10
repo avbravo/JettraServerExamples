@@ -149,6 +149,169 @@ public class SaseipWebTest {
             else res.status(404).json(Map.of("error", "No encontrada"));
         });
 
+        // Mock División Territorial: Países, Provincias, Distritos y Corregimientos
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockPaises = new java.util.concurrent.ConcurrentHashMap<>();
+        mockPaises.put("PAIS-PA", new java.util.LinkedHashMap<>(Map.of(
+                "id", "PAIS-PA", "codigoIso", "PA", "nombre", "Panamá", "codigoTelefonico", "+507", "activo", true)));
+        mockBackend.get("/api/v1/paises", (req, res) -> {
+            String q = req.getQueryParam("q");
+            res.json(mockPaises.values().stream()
+                    .filter(p -> q == null || q.isBlank()
+                            || String.valueOf(p.getOrDefault("nombre", "")).toLowerCase().contains(q.toLowerCase()))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList());
+        });
+        mockBackend.get("/api/v1/paises/{id}", (req, res) -> {
+            Map<String, Object> p = mockPaises.get(req.getPathParam("id"));
+            if (p != null) res.json(p); else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+        mockBackend.post("/api/v1/paises", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "PAIS-" + (mockPaises.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockPaises.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.put("/api/v1/paises/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockPaises.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/paises/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockPaises.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockProvincias = new java.util.concurrent.ConcurrentHashMap<>();
+        mockProvincias.put("PROV-LS", new java.util.LinkedHashMap<>(Map.of(
+                "id", "PROV-LS", "paisId", "PAIS-PA", "codigo", "07", "nombre", "Los Santos", "activo", true)));
+        mockBackend.get("/api/v1/provincias", (req, res) -> {
+            String pid = req.getQueryParam("paisId");
+            String q = req.getQueryParam("q");
+            res.json(mockProvincias.values().stream()
+                    .filter(p -> pid == null || pid.isBlank() || pid.equals(String.valueOf(p.get("paisId"))))
+                    .filter(p -> q == null || q.isBlank()
+                            || String.valueOf(p.getOrDefault("nombre", "")).toLowerCase().contains(q.toLowerCase()))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList());
+        });
+        mockBackend.get("/api/v1/provincias/{id}", (req, res) -> {
+            Map<String, Object> p = mockProvincias.get(req.getPathParam("id"));
+            if (p != null) res.json(p); else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+        mockBackend.post("/api/v1/provincias", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "PROV-" + (mockProvincias.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockProvincias.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.put("/api/v1/provincias/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockProvincias.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/provincias/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockProvincias.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockDistritos = new java.util.concurrent.ConcurrentHashMap<>();
+        mockDistritos.put("DIST-LT", new java.util.LinkedHashMap<>(Map.of(
+                "id", "DIST-LT", "provinciaId", "PROV-LS", "codigo", "0702", "nombre", "Las Tablas", "activo", true)));
+        mockBackend.get("/api/v1/distritos", (req, res) -> {
+            String prid = req.getQueryParam("provinciaId");
+            String q = req.getQueryParam("q");
+            res.json(mockDistritos.values().stream()
+                    .filter(d -> prid == null || prid.isBlank() || prid.equals(String.valueOf(d.get("provinciaId"))))
+                    .filter(d -> q == null || q.isBlank()
+                            || String.valueOf(d.getOrDefault("nombre", "")).toLowerCase().contains(q.toLowerCase()))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList());
+        });
+        mockBackend.get("/api/v1/distritos/{id}", (req, res) -> {
+            Map<String, Object> d = mockDistritos.get(req.getPathParam("id"));
+            if (d != null) res.json(d); else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+        mockBackend.post("/api/v1/distritos", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "DIST-" + (mockDistritos.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockDistritos.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.put("/api/v1/distritos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockDistritos.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/distritos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockDistritos.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockCorregimientos = new java.util.concurrent.ConcurrentHashMap<>();
+        mockCorregimientos.put("CORR-LTC", new java.util.LinkedHashMap<>(Map.of(
+                "id", "CORR-LTC", "distritoId", "DIST-LT", "codigo", "070201", "nombre", "Las Tablas Cabecera", "activo", true)));
+        mockBackend.get("/api/v1/corregimientos", (req, res) -> {
+            String did = req.getQueryParam("distritoId");
+            String q = req.getQueryParam("q");
+            res.json(mockCorregimientos.values().stream()
+                    .filter(c -> did == null || did.isBlank() || did.equals(String.valueOf(c.get("distritoId"))))
+                    .filter(c -> q == null || q.isBlank()
+                            || String.valueOf(c.getOrDefault("nombre", "")).toLowerCase().contains(q.toLowerCase()))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList());
+        });
+        mockBackend.get("/api/v1/corregimientos/{id}", (req, res) -> {
+            Map<String, Object> c = mockCorregimientos.get(req.getPathParam("id"));
+            if (c != null) res.json(c); else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+        mockBackend.post("/api/v1/corregimientos", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "CORR-" + (mockCorregimientos.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockCorregimientos.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.put("/api/v1/corregimientos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockCorregimientos.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/corregimientos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockCorregimientos.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+
         java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockClientes = new java.util.concurrent.ConcurrentHashMap<>();
         mockClientes.put("CLI-01", new java.util.LinkedHashMap<>(Map.of(
                 "id", "CLI-01", "tipoCliente", "JURIDICO", "identificacion", "155650059-2-2017",
@@ -546,6 +709,29 @@ public class SaseipWebTest {
         assertTrue(sucPage1.body().contains("Empresa Asociada") && sucPage1.body().contains("Centro Regional de Azuero"));
         assertTrue(sucPage1.body().contains("confirm-delete-sucursal") && !sucPage1.body().contains("return confirm("));
         assertTrue(sucPage1.body().contains("🖨️ Imprimir") && sucPage1.body().contains("📥 Exportar XLS"));
+        // RF-06: Registro de Sucursal por Empresa en diálogo JettraFluxModal abierto desde Nuevo y Editar
+        assertTrue(sucPage1.body().contains("id=\"sucursal-form-modal\""),
+                "Debe renderizar el diálogo JettraFluxModal para Registro de Sucursal por Empresa");
+        assertTrue(sucPage1.body().contains("jettra-flux-modal-overlay")
+                        && sucPage1.body().contains("display:none;"),
+                "El diálogo de sucursal debe renderizarse cerrado por defecto en /sucursales");
+        assertTrue(sucPage1.body().contains("id=\"btn-nueva-sucursal\"")
+                        && sucPage1.body().contains("➕ Nuevo")
+                        && sucPage1.body().contains("saseipOpenSucursalNuevo("),
+                "Debe mostrar el botón Nuevo para abrir el diálogo JettraFlux de registro");
+        assertTrue(sucPage1.body().contains("saseipOpenSucursalEditar(this)")
+                        && sucPage1.body().contains("data-id=\"SUC-01\"")
+                        && sucPage1.body().contains("data-nombre=\"Centro Regional de Azuero\""),
+                "El botón Editar debe abrir el mismo diálogo JettraFlux precargado con los datos de la sucursal");
+        assertFalse(sucPage1.body().contains("class=\"espresso-div saseip-split\""),
+                "El formulario de registro no debe mostrarse incrustado lateralmente sino en el diálogo");
+        HttpResponse<String> sucEditPage = getWithCookie("/sucursales?editId=SUC-01&size=5&page=1", cookieOp1);
+        assertEquals(200, sucEditPage.statusCode());
+        assertTrue(sucEditPage.body().contains("id=\"sucursal-form-modal\"")
+                        && sucEditPage.body().contains("display:flex;")
+                        && sucEditPage.body().contains("action=\"/sucursales/editar\"")
+                        && sucEditPage.body().contains("Centro Regional de Azuero"),
+                "Navegar con ?editId debe abrir el diálogo JettraFluxModal en modo edición precargado");
         HttpResponse<String> sucFilteredPrint = getWithCookie("/sucursales/imprimir?empresaId=EMP-01", cookieOp1);
         assertEquals(200, sucFilteredPrint.statusCode());
         assertTrue(sucFilteredPrint.body().contains("Centro Regional de Azuero") && !sucFilteredPrint.body().contains("Sucursal Paginada 2"));
@@ -562,6 +748,49 @@ public class SaseipWebTest {
         assertEquals(302, postFormWithCookie("/sucursales/eliminar", cookieOp1, "sucursalId=SUC-07").statusCode());
         assertFalse(getWithCookie("/sucursales?size=20&page=1", cookieOp1).body().contains("Sucursal Paginada 7"));
 
+        // División Territorial: /paises, /provincias, /distritos, /corregimientos (CRUD JettraFluxModal + JettraConfirmDialog)
+        HttpResponse<String> paisesPage = getWithCookie("/paises", cookieOp1);
+        assertEquals(200, paisesPage.statusCode());
+        assertTrue(paisesPage.body().contains("id=\"pais-form-modal\"") && paisesPage.body().contains("id=\"btn-nuevo-pais\""));
+        assertTrue(paisesPage.body().contains("Panamá") && paisesPage.body().contains("confirm-delete-pais"));
+        assertEquals(302, postFormWithCookie("/paises", cookieOp1, "codigoIso=CR&nombre=Costa+Rica&codigoTelefonico=%2B506&activo=true").statusCode());
+        assertTrue(getWithCookie("/paises", cookieOp1).body().contains("Costa Rica"));
+        assertEquals(302, postFormWithCookie("/paises/editar", cookieOp1, "paisId=PAIS-PA&codigoIso=PA&nombre=Rep%C3%BAblica+de+Panam%C3%A1&codigoTelefonico=%2B507&activo=true").statusCode());
+        assertTrue(getWithCookie("/paises", cookieOp1).body().contains("República de Panamá"));
+        assertEquals(200, getWithCookie("/paises/imprimir", cookieOp1).statusCode());
+        assertEquals(200, getWithCookie("/paises/exportar-xls", cookieOp1).statusCode());
+
+        HttpResponse<String> provPage = getWithCookie("/provincias?paisId=PAIS-PA", cookieOp1);
+        assertEquals(200, provPage.statusCode());
+        assertTrue(provPage.body().contains("id=\"provincia-form-modal\"") && provPage.body().contains("id=\"btn-nuevo-provincia\""));
+        assertTrue(provPage.body().contains("Los Santos") && provPage.body().contains("confirm-delete-provincia"));
+        assertEquals(302, postFormWithCookie("/provincias", cookieOp1, "paisId=PAIS-PA&codigo=06&nombre=Herrera&activo=true").statusCode());
+        assertTrue(getWithCookie("/provincias?paisId=PAIS-PA", cookieOp1).body().contains("Herrera"));
+        assertEquals(200, getWithCookie("/provincias/imprimir?paisId=PAIS-PA", cookieOp1).statusCode());
+        assertEquals(200, getWithCookie("/provincias/exportar-xls?paisId=PAIS-PA", cookieOp1).statusCode());
+
+        HttpResponse<String> distPage = getWithCookie("/distritos?provinciaId=PROV-LS", cookieOp1);
+        assertEquals(200, distPage.statusCode());
+        assertTrue(distPage.body().contains("id=\"distrito-form-modal\"") && distPage.body().contains("id=\"btn-nuevo-distrito\""));
+        assertTrue(distPage.body().contains("Las Tablas") && distPage.body().contains("confirm-delete-distrito"));
+        assertEquals(302, postFormWithCookie("/distritos", cookieOp1, "provinciaId=PROV-LS&codigo=0703&nombre=Guarar%C3%A9&activo=true").statusCode());
+        assertTrue(getWithCookie("/distritos?provinciaId=PROV-LS", cookieOp1).body().contains("Guararé"));
+        assertEquals(200, getWithCookie("/distritos/imprimir?provinciaId=PROV-LS", cookieOp1).statusCode());
+        assertEquals(200, getWithCookie("/distritos/exportar-xls?provinciaId=PROV-LS", cookieOp1).statusCode());
+
+        HttpResponse<String> corrPage = getWithCookie("/corregimientos?distritoId=DIST-LT", cookieOp1);
+        assertEquals(200, corrPage.statusCode());
+        assertTrue(corrPage.body().contains("id=\"corregimiento-form-modal\"") && corrPage.body().contains("id=\"btn-nuevo-corregimiento\""));
+        assertTrue(corrPage.body().contains("Las Tablas Cabecera") && corrPage.body().contains("confirm-delete-corregimiento"));
+        assertEquals(302, postFormWithCookie("/corregimientos", cookieOp1, "distritoId=DIST-LT&codigo=070202&nombre=Santo+Domingo&activo=true").statusCode());
+        assertTrue(getWithCookie("/corregimientos?distritoId=DIST-LT", cookieOp1).body().contains("Santo Domingo"));
+        assertEquals(302, postFormWithCookie("/corregimientos/editar", cookieOp1, "corregimientoId=CORR-LTC&distritoId=DIST-LT&codigo=070201&nombre=Las+Tablas+Centro&activo=true").statusCode());
+        assertTrue(getWithCookie("/corregimientos?distritoId=DIST-LT", cookieOp1).body().contains("Las Tablas Centro"));
+        assertEquals(302, postFormWithCookie("/corregimientos/eliminar", cookieOp1, "corregimientoId=CORR-LTC").statusCode());
+        assertFalse(getWithCookie("/corregimientos?distritoId=DIST-LT", cookieOp1).body().contains("Las Tablas Centro"));
+        assertEquals(200, getWithCookie("/corregimientos/imprimir?distritoId=DIST-LT", cookieOp1).statusCode());
+        assertEquals(200, getWithCookie("/corregimientos/exportar-xls?distritoId=DIST-LT", cookieOp1).statusCode());
+
         HttpResponse<String> cotPage = getWithCookie("/centro-ei/cotizaciones", cookieOp1);
         assertEquals(200, cotPage.statusCode());
         assertTrue(cotPage.body().contains("Añadir nueva línea de ensayo"));
@@ -577,7 +806,9 @@ public class SaseipWebTest {
         for (String key : List.of(
                 "login.title", "dashboard.kpi.clientes.title", "jwt.detail.title",
                 "clientes.dir.title", "proyectos.list.title", "empresas.dir.title",
-                "sucursales.dir.title", "tecnicos.list.title", "normas.catalog.title",
+                "sucursales.dir.title", "paises.dir.title", "provincias.dir.title",
+                "distritos.dir.title", "corregimientos.dir.title",
+                "tecnicos.list.title", "normas.catalog.title",
                 "cotizaciones.title", "ordenes.title", "facturas.title", "informes.title")) {
             assertTrue(SaseipMessages.containsKey(key), "message.properties debe contener la clave " + key);
             assertFalse(SaseipMessages.get(key).equals(key), "La clave " + key + " debe resolver a un texto válido");

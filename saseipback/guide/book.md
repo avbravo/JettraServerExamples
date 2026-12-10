@@ -225,3 +225,19 @@ java --enable-preview --enable-native-access=ALL-UNNAMED \
 docker build -t utp-lsema/saseip-back:1.0.0 SASEIPBACK/
 docker run -d -p 8084:8084 --name saseip-back utp-lsema/saseip-back:1.0.0
 ```
+
+---
+
+## 11. División Territorial: País, Provincia, Distrito y Corregimiento
+
+Se añadieron los catálogos jerárquicos de división territorial respaldados por buckets DOCUMENT en JettraStore (`Paises`, `Provincias`, `Distritos`, `Corregimientos`) e índices B-Tree (`idx_provincias_pais`, `idx_distritos_provincia`, `idx_corregimientos_distrito`):
+
+- **Records de dominio (`io.jettra.saseip.domain`):** `Pais`, `Provincia`, `Distrito`, `Corregimiento`.
+- **Repositorios (`io.jettra.saseip.back.repository`):** `PaisRepository`, `ProvinciaRepository`, `DistritoRepository`, `CorregimientoRepository` implementados por `SaseipJettraRepository`.
+- **Recursos REST (`io.jettra.saseip.back.rest`, expuestos en `/swagger-ui` y protegidos con JWT):**
+  - `PaisResource`: `GET/POST /api/v1/paises`, `GET/PUT/DELETE /api/v1/paises/{id}`
+  - `ProvinciaResource`: `GET/POST /api/v1/provincias` (`?paisId=&q=`), `GET/PUT/DELETE /api/v1/provincias/{id}`
+  - `DistritoResource`: `GET/POST /api/v1/distritos` (`?provinciaId=&q=`), `GET/PUT/DELETE /api/v1/distritos/{id}`
+  - `CorregimientoResource`: `GET/POST /api/v1/corregimientos` (`?distritoId=&q=`), `GET/PUT/DELETE /api/v1/corregimientos/{id}`
+- **Integridad referencial (`SaseipService`):** Valida la existencia de la entidad padre antes de guardar y bloquea la eliminación de un País, Provincia o Distrito mientras posea registros hijos asociados.
+- **Datos semilla (`DataInitializer.seedGeografia`):** Precarga Panamá, provincias (Los Santos, Herrera, Panamá), distritos (Las Tablas, Los Santos, Chitré, Panamá) y corregimientos base.

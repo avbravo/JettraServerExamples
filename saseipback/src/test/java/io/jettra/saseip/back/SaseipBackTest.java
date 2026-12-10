@@ -543,6 +543,105 @@ public class SaseipBackTest {
         assertEquals(3L, history.get(2).versionNumber());
     }
 
+    @Test
+    @DisplayName("SASEIP-6: CRUD e integridad referencial de País, Provincia, Distrito y Corregimiento")
+    public void testGeografiaCrudEIntegridadReferencial() throws Exception {
+        // 1. Verificar datos semilla de Panamá y Swagger-UI
+        HttpResponse<String> seededPaises = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises"))
+                        .header("Authorization", "Bearer " + recepcionToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, seededPaises.statusCode());
+        assertTrue(seededPaises.body().contains("Panamá"));
+
+        // 2. Crear País -> Provincia -> Distrito -> Corregimiento
+        HttpResponse<String> cPais = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"codigoIso\":\"CR\",\"nombre\":\"Costa Rica\",\"codigoTelefonico\":\"+506\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, cPais.statusCode());
+        String paisId = String.valueOf(JSON.fromJson(cPais.body(), Map.class).get("id"));
+
+        HttpResponse<String> cProv = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/provincias"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"paisId\":\"" + paisId + "\",\"codigo\":\"SJ\",\"nombre\":\"San José\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, cProv.statusCode());
+        String provId = String.valueOf(JSON.fromJson(cProv.body(), Map.class).get("id"));
+
+        HttpResponse<String> cDist = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/distritos"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"provinciaId\":\"" + provId + "\",\"codigo\":\"SJ01\",\"nombre\":\"Cantón Central\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, cDist.statusCode());
+        String distId = String.valueOf(JSON.fromJson(cDist.body(), Map.class).get("id"));
+
+        HttpResponse<String> cCorr = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/corregimientos"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"distritoId\":\"" + distId + "\",\"codigo\":\"SJ0101\",\"nombre\":\"Carmen\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, cCorr.statusCode());
+        String corrId = String.valueOf(JSON.fromJson(cCorr.body(), Map.class).get("id"));
+
+        // 3. Actualizar Corregimiento y verificar filtro por distritoId
+        HttpResponse<String> uCorr = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/corregimientos/" + corrId))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("{\"distritoId\":\"" + distId + "\",\"codigo\":\"SJ0101\",\"nombre\":\"El Carmen\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, uCorr.statusCode());
+        assertTrue(uCorr.body().contains("El Carmen"));
+
+        HttpResponse<String> listCorr = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/corregimientos?distritoId=" + distId))
+                        .header("Authorization", "Bearer " + recepcionToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, listCorr.statusCode());
+        assertTrue(listCorr.body().contains("El Carmen"));
+
+        // 4. Integridad referencial: impedir eliminar padres con hijos asociados
+        assertEquals(400, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + paisId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(400, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/provincias/" + provId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(400, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/distritos/" + distId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+
+        // 5. Eliminar en orden inverso (Corregimiento -> Distrito -> Provincia -> País)
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/corregimientos/" + corrId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/distritos/" + distId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/provincias/" + provId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + paisId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+
+        // 6. Swagger-UI debe exponer los 4 recursos REST territoriales
+        HttpResponse<String> swg = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, swg.statusCode());
+        assertTrue(swg.body().contains("/api/v1/paises"));
+        assertTrue(swg.body().contains("/api/v1/provincias"));
+        assertTrue(swg.body().contains("/api/v1/distritos"));
+        assertTrue(swg.body().contains("/api/v1/corregimientos"));
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);
