@@ -579,6 +579,11 @@ public class SaseipWebTest {
         assertFalse(cliPage1.body().contains("Sede UTP / Regional"), "RF-11: /clientes no debe mostrar Sede UTP / Regional");
         assertFalse(cliPage1.body().contains("name=\"sedeInstitucional\""), "RF-11: /clientes no debe incluir input sedeInstitucional");
         assertFalse(cliPage1.body().contains("name=\"fax\""), "RF-11: /clientes no debe incluir input fax");
+        // RF-13: Campo Apellido visible en Persona Natural y oculto en Entidad Jurídica
+        assertTrue(cliPage1.body().contains("id=\"cli-apellido-group\"")
+                        && cliPage1.body().contains("id=\"cli-nombres-row\"")
+                        && cliPage1.body().contains("apGroup.style.display = show ? 'none' : 'block'"),
+                "RF-13: /clientes debe ocultar el campo Apellido al seleccionar Entidad Jurídica y mostrarlo en Persona Natural");
         assertFalse(cliPage1.body().contains(">Corregir<"), "Accion-0: /clientes no debe mostrar el botón Corregir");
         assertFalse(cliPage1.body().contains("Corregir ID Histórico"), "Accion-0: /clientes no debe mostrar columna Corregir ID Histórico");
         assertFalse(cliPage1.body().contains("return confirm("), "Accion-1: no debe usar window.confirm() de JavaScript");
@@ -621,6 +626,9 @@ public class SaseipWebTest {
                         && editView.body().contains("value=\"EMP-01\" selected")
                         && editView.body().contains("value=\"SUC-01\" selected"),
                 "RF-10: Al editar una Entidad Jurídica debe mostrar y precargar Empresa y Sucursal");
+        int apGroupIdx = editView.body().indexOf("id=\"cli-apellido-group\"");
+        assertTrue(apGroupIdx > 0 && editView.body().substring(apGroupIdx, Math.min(editView.body().length(), apGroupIdx + 120)).contains("display:none;"),
+                "RF-13: Al editar una Entidad Jurídica debe mantener oculto el campo Apellido");
 
         HttpResponse<String> editPost = postFormWithCookie("/clientes/editar", cookieOp1,
                 "clienteId=CLI-01&tipoCliente=JURIDICO&empresaId=EMP-01&sucursalId=SUC-01&identificacion=155650059-2-2017&digitoVerificador=25"

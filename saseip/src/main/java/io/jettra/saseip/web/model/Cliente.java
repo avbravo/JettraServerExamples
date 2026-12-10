@@ -31,7 +31,7 @@ public record Cliente(
         identificacion = identificacion != null ? identificacion.trim() : "";
         digitoVerificador = (digitoVerificador != null && !digitoVerificador.isBlank()) ? digitoVerificador.trim() : "0";
         nombreORazonSocial = nombreORazonSocial != null ? nombreORazonSocial.trim() : "";
-        apellido = apellido != null ? apellido.trim() : "";
+        apellido = isJuridico ? "" : (apellido != null ? apellido.trim() : "");
         direccionCompleta = direccionCompleta != null ? direccionCompleta.trim() : "";
         telefono = telefono != null ? telefono.trim() : "";
         correoElectronico = correoElectronico != null ? correoElectronico.trim() : "";

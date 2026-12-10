@@ -1,30 +1,30 @@
 {
   "databaseName": "saseip_lsema_db",
   "storageMode": "OFF-HEAP",
-  "savedAt": 1796936058488,
+  "savedAt": 1796937692425,
   "memTableUsedBytes": 1152,
   "buckets": ["Clausulas", "Clientes", "Corregimientos", "Cotizaciones", "Distritos", "Empresas", "Facturas", "NormasEnsayo", "OrdenesTrabajo", "Paises", "Provincias", "Proyectos", "Sucursales", "Tecnicos"],
   "bucketSchemas": [
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Proyectos","structureType":"NONE","createdAt":1796936058434,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Cotizaciones","structureType":"NONE","createdAt":1796936058452,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Distritos","structureType":"NONE","createdAt":1796936058266,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Tecnicos","structureType":"NONE","createdAt":1796936058352,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Paises","structureType":"NONE","createdAt":1796936058215,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clausulas","structureType":"NONE","createdAt":1796936058399,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Corregimientos","structureType":"NONE","createdAt":1796936058286,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Empresas","structureType":"NONE","createdAt":1796936058305,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clientes","structureType":"NONE","createdAt":1796936058417,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Provincias","structureType":"NONE","createdAt":1796936058242,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Sucursales","structureType":"NONE","createdAt":1796936058327,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"OrdenesTrabajo","structureType":"NONE","createdAt":1796936058469,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"NormasEnsayo","structureType":"NONE","createdAt":1796936058376,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Facturas","structureType":"NONE","createdAt":1796936058488,"attributes":[]}
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Proyectos","structureType":"NONE","createdAt":1796936058445,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Cotizaciones","structureType":"NONE","createdAt":1796936058462,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Distritos","structureType":"NONE","createdAt":1796936058279,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Tecnicos","structureType":"NONE","createdAt":1796936058369,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Paises","structureType":"NONE","createdAt":1796936058235,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clausulas","structureType":"NONE","createdAt":1796936058409,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Corregimientos","structureType":"NONE","createdAt":1796936058298,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Empresas","structureType":"NONE","createdAt":1796936058319,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clientes","structureType":"NONE","createdAt":1796936058427,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Provincias","structureType":"NONE","createdAt":1796936058259,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Sucursales","structureType":"NONE","createdAt":1796936058341,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"OrdenesTrabajo","structureType":"NONE","createdAt":1796936058481,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"NormasEnsayo","structureType":"NONE","createdAt":1796936058388,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Facturas","structureType":"NONE","createdAt":1796936058499,"attributes":[]}
 ],
   "documentEngines": {
     "Sucursales": [
-      {"_id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","direccion":"La villa","_updatedAt":"2026-12-10T18:13:31.323739065Z","id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"Los Santos","telefono":"ehd","nombreSede":"su1","codigoCentro":"edad"},
-      {"_id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","direccion":"ssd","_updatedAt":"2026-12-10T17:23:14.051159803Z","id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","_version":2,"codigoCentro":"d3","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"323","telefono":"a","nombreSede":"AR"},
-      {"_id":"6b1ae00f4ab9aedc2661ea8dd8a5f530","direccion":"AS","_updatedAt":"2026-12-10T17:23:27.148149457Z","id":"6b1ae00f4ab9aedc2661ea8dd8a5f530","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"ASAS","telefono":"","nombreSede":"DADADA","codigoCentro":"3AS"}
+      {"_updatedAt":"2026-12-10T21:21:32.419752656Z","direccion":"AD","id":"6b1b17dc14a4212b3761ea8dd85bff0c","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","nombreSede":"SDAD","codigoCentro":"LV","provincia":"SDD","telefono":"AD","_id":"6b1b17dc14a4212b3761ea8dd85bff0c"},
+      {"_id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","direccion":"La villa","_updatedAt":"2026-12-10T21:21:20.218333657Z","id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","_version":3,"codigoCentro":"LV","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"Los Santos","telefono":"954755","nombreSede":"La Villa"},
+      {"_id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","direccion":"Herrera chitre","_updatedAt":"2026-12-10T21:20:49.732238211Z","id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","nombreSede":"CHITRE","_version":4,"codigoCentro":"CH","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"Herrera","telefono":"968566"}
     ],
     "Facturas": [
 
@@ -40,10 +40,10 @@
       {"activo":true,"codigoTelefonico":"506","codigoIso":"CO","id":"6b1af3683126229ed8e6c2d4c92ea489","_version":1,"_updatedAt":"2026-12-10T18:46:00.577253639Z","nombre":"COLOMBIA","_id":"6b1af3683126229ed8e6c2d4c92ea489"}
     ],
     "Clientes": [
-      {"observacion":"","identificacion":"7-117-816","digitoVerificador":"0","id":"6b19b1f289454b7d0d93235e5d46d105","_updatedAt":"2026-12-10T20:43:17.153640633Z","sucursalId":"UTP-AZUERO","sedeInstitucional":"Centro Regional de Azuero","_id":"6b19b1f289454b7d0d93235e5d46d105","tipoCliente":"NATURAL","apellido":"Villarreal BRAVO a","fax":"","fechaRegistro":"2026-12-10T15:11:45.233237395Z","_version":4,"empresaId":"","telefono":"65277389","nombreORazonSocial":"Aristides","direccionCompleta":"Los Santos, La Villa, Los Santos","correoElectronico":"avbravo@gmaiL.com"}
+      {"direccionCompleta":"Los Santos, La Villa, Los Santos","identificacion":"7-117-816","digitoVerificador":"0","id":"6b19b1f289454b7d0d93235e5d46d105","_updatedAt":"2026-12-10T20:43:17.200151013Z","sucursalId":"UTP-AZUERO","sedeInstitucional":"Centro Regional de Azuero","_id":"6b19b1f289454b7d0d93235e5d46d105","tipoCliente":"NATURAL","apellido":"Villarreal BRAVO a","fax":"","fechaRegistro":"2026-12-10T15:11:45.233237395Z","_version":4,"empresaId":"","telefono":"65277389","nombreORazonSocial":"Aristides","correoElectronico":"avbravo@gmaiL.com","observacion":""}
     ],
     "Empresas": [
-      {"dv":"0","direccionSedeCentral":"2323","id":"6b1adff04ab9aedc2653d193b2a5f52f","ruc":"322","_version":1,"_updatedAt":"2026-12-10T17:22:56.288025002Z","nombre":"asdada","siglas":"dadad","_id":"6b1adff04ab9aedc2653d193b2a5f52f"}
+      {"dv":"0","direccionSedeCentral":"La Villa de Los Santos","id":"6b1adff04ab9aedc2653d193b2a5f52f","ruc":"174252262","_version":2,"_updatedAt":"2026-12-10T21:16:06.175153017Z","nombre":"GRUPO MORENO","siglas":"GM","_id":"6b1adff04ab9aedc2653d193b2a5f52f"}
     ],
     "Clausulas": [
       {"_id":"CL-09","esGeneral":true,"id":"CL-09","_version":1,"_updatedAt":"2026-12-10T18:41:58.854048829Z","categoriaAsociada":null,"orden":9,"texto":"Los resultados de las pruebas se entregarán en Caja."},
@@ -81,7 +81,7 @@
     "Corregimientos": [
       {"activo":true,"id":"CORR-LV","_version":1,"_updatedAt":"2026-12-10T18:41:56.605650312Z","distritoId":"DIST-LS","codigo":"070301","nombre":"La Villa de Los Santos","_id":"CORR-LV"},
       {"activo":true,"id":"CORR-CHC","_version":1,"_updatedAt":"2026-12-10T18:41:56.677772009Z","distritoId":"DIST-CH","codigo":"060101","nombre":"Chitré Cabecera","_id":"CORR-CHC"},
-      {"activo":true,"id":"6b1b08cc3126229ed8e792eaf02ea48b","_version":2,"_updatedAt":"2026-12-10T20:17:23.976340120Z","distritoId":"DIST-LS","codigo":"07021","nombre":"La villa","_id":"6b1b08cc3126229ed8e792eaf02ea48b"},
+      {"activo":true,"id":"6b1b08cc3126229ed8e792eaf02ea48b","_version":2,"_updatedAt":"2026-12-10T20:17:23.994717288Z","distritoId":"DIST-LS","codigo":"07021","nombre":"La villa","_id":"6b1b08cc3126229ed8e792eaf02ea48b"},
       {"activo":true,"id":"CORR-BEL","_version":1,"_updatedAt":"2026-12-10T18:41:56.754808114Z","distritoId":"DIST-PA","codigo":"080802","nombre":"Bella Vista","_id":"CORR-BEL"},
       {"activo":true,"id":"CORR-LTC","_version":1,"_updatedAt":"2026-12-10T18:41:56.530785298Z","distritoId":"DIST-LT","codigo":"070201","nombre":"Las Tablas Cabecera","_id":"CORR-LTC"}
     ],
@@ -136,14 +136,14 @@
     {"bucketName": "Corregimientos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Corregimientos", "pageCount": 1, "recordCount": 5, "totalPageBytes": 1080, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Cotizaciones", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Cotizaciones", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
     {"bucketName": "Distritos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Distritos", "pageCount": 1, "recordCount": 4, "totalPageBytes": 773, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
-    {"bucketName": "Empresas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Empresas", "pageCount": 1, "recordCount": 1, "totalPageBytes": 317, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
+    {"bucketName": "Empresas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Empresas", "pageCount": 1, "recordCount": 1, "totalPageBytes": 344, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Facturas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Facturas", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
     {"bucketName": "NormasEnsayo", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/NormasEnsayo", "pageCount": 1, "recordCount": 10, "totalPageBytes": 3533, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "OrdenesTrabajo", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/OrdenesTrabajo", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
     {"bucketName": "Paises", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Paises", "pageCount": 1, "recordCount": 2, "totalPageBytes": 487, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Provincias", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Provincias", "pageCount": 1, "recordCount": 4, "totalPageBytes": 817, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Proyectos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Proyectos", "pageCount": 1, "recordCount": 1, "totalPageBytes": 559, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
-    {"bucketName": "Sucursales", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Sucursales", "pageCount": 1, "recordCount": 3, "totalPageBytes": 1024, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
+    {"bucketName": "Sucursales", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Sucursales", "pageCount": 1, "recordCount": 3, "totalPageBytes": 1052, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Tecnicos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Tecnicos", "pageCount": 1, "recordCount": 4, "totalPageBytes": 1160, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]}
   ]
 }

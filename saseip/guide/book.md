@@ -263,3 +263,10 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
 - Se configuró `.closeOnClickOutside(false)` y `.closeOnEsc(false)` en cada `JettraFluxModal` para eliminar el cierre accidental al hacer clic fuera del cuadro de diálogo.
 - `SaseipLayoutView` inicializa `window.JettraFluxModal` en `getScripts()` sin el manejador global de la tecla `Escape`, evitando que `Escape` cierre cualquier `JettraFluxModal` o `JettraConfirmDialog`.
 - Los diálogos únicamente se cierran al presionar el botón **✕**, el botón **Cancelar / Cerrar** o mediante un evento explícito al concluir la acción del formulario.
+
+---
+
+## 17. RF-13: Visibilidad Condicional del Campo Apellido en `/clientes`
+
+- En el diálogo **Registro de Cliente** (`ClientesProyectosFluxView.buildClientes`), el campo **Apellido (si Natural)** (`cli-apellido-group`) se oculta automáticamente y se limpia su valor al seleccionar **Entidad Jurídica** (`cli-tipo-juridico`), expandiendo el campo **Nombre o Razón Social** a ancho completo (`cli-nombres-row`).
+- Al seleccionar **Persona Natural** (`cli-tipo-natural`), el campo **Apellido** se vuelve visible en su grilla de 2 columnas. En `io.jettra.saseip.web.model.Cliente`, `apellido` se normaliza a cadena vacía cuando `tipoCliente` es `JURIDICO`.

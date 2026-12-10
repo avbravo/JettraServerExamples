@@ -1,5 +1,6 @@
 package io.jettra.saseip.web.flux;
 
+import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
 import io.jettra.flux.widgets.Alert;
@@ -154,13 +155,20 @@ public final class ClientesProyectosFluxView {
         );
         rowIdent.modifier(new Modifier().cssClass("saseip-grid-2"));
 
+        Div apellidoField = Div.of(SaseipFluxUi.field(SaseipMessages.get("clientes.field.lastname"),
+                SaseipFluxUi.textInputWithId("cli-apellido", "apellido", "", isJuridico ? "" : editApellido, false)));
+        apellidoField.id("cli-apellido-group");
+        apellidoField.modifier(new Modifier().style(isJuridico ? "display: none;" : "display: block;"));
+
         Div rowNombres = Div.of(
                 SaseipFluxUi.field(SaseipMessages.get("clientes.field.name"),
                         SaseipFluxUi.textInputWithId("cli-nombre", "nombreORazonSocial", "", editNombre, true)),
-                SaseipFluxUi.field(SaseipMessages.get("clientes.field.lastname"),
-                        SaseipFluxUi.textInputWithId("cli-apellido", "apellido", "", editApellido, false))
+                apellidoField
         );
-        rowNombres.modifier(new Modifier().cssClass("saseip-grid-2"));
+        rowNombres.id("cli-nombres-row");
+        rowNombres.modifier(new Modifier()
+                .cssClass("saseip-grid-2")
+                .style(isJuridico ? "grid-template-columns: minmax(0, 1fr);" : ""));
 
         Div rowCorreoTel = Div.of(
                 SaseipFluxUi.field(SaseipMessages.get("clientes.field.email"),
@@ -643,10 +651,23 @@ public final class ClientesProyectosFluxView {
             var __saseipCliSucursales = %s;
             function saseipToggleClienteJuridicoFields() {
               var rJur = document.getElementById('cli-tipo-juridico');
-              var row = document.getElementById('cli-juridico-org-row');
-              if (!row) return;
               var show = !!(rJur && rJur.checked);
-              row.style.display = show ? 'grid' : 'none';
+              var row = document.getElementById('cli-juridico-org-row');
+              if (row) {
+                row.style.display = show ? 'grid' : 'none';
+              }
+              var apGroup = document.getElementById('cli-apellido-group');
+              if (apGroup) {
+                apGroup.style.display = show ? 'none' : 'block';
+              }
+              var apInput = document.getElementById('cli-apellido');
+              if (show && apInput) {
+                apInput.value = '';
+              }
+              var nombresRow = document.getElementById('cli-nombres-row');
+              if (nombresRow) {
+                nombresRow.style.gridTemplateColumns = show ? 'minmax(0, 1fr)' : '';
+              }
               if (show) {
                 var sucSel = document.getElementById('cli-sucursal-select');
                 var currentSuc = sucSel ? sucSel.value : '';

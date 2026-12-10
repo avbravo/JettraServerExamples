@@ -1,5 +1,6 @@
 package io.jettra.saseip.web.flux;
 
+import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
 import io.jettra.flux.widgets.Column;

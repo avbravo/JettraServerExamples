@@ -1,4 +1,4 @@
-package io.jettra.saseip.web.flux;
+package io.jettra.saseip.web.flux.dashboard;
 
 import io.jettra.flux.core.FluxView;
 import io.jettra.flux.core.Modifier;

@@ -1,5 +1,5 @@
 [
-  {"_id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","direccion":"La villa","_updatedAt":"2026-12-10T18:13:31.323739065Z","id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"Los Santos","telefono":"ehd","nombreSede":"su1","codigoCentro":"edad"},
-  {"_id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","direccion":"ssd","_updatedAt":"2026-12-10T17:23:14.051159803Z","id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","_version":2,"codigoCentro":"d3","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"323","telefono":"a","nombreSede":"AR"},
-  {"_id":"6b1ae00f4ab9aedc2661ea8dd8a5f530","direccion":"AS","_updatedAt":"2026-12-10T17:23:27.148149457Z","id":"6b1ae00f4ab9aedc2661ea8dd8a5f530","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"ASAS","telefono":"","nombreSede":"DADADA","codigoCentro":"3AS"}
+  {"_updatedAt":"2026-12-10T21:21:32.419752656Z","direccion":"AD","id":"6b1b17dc14a4212b3761ea8dd85bff0c","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","nombreSede":"SDAD","codigoCentro":"LV","provincia":"SDD","telefono":"AD","_id":"6b1b17dc14a4212b3761ea8dd85bff0c"},
+  {"_id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","direccion":"La villa","_updatedAt":"2026-12-10T21:21:20.218333657Z","id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","_version":3,"codigoCentro":"LV","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"Los Santos","telefono":"954755","nombreSede":"La Villa"},
+  {"_id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","direccion":"Herrera chitre","_updatedAt":"2026-12-10T21:20:49.732238211Z","id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","nombreSede":"CHITRE","_version":4,"codigoCentro":"CH","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"Herrera","telefono":"968566"}
 ]
