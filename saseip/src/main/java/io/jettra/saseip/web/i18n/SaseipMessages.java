@@ -26,26 +26,56 @@ public final class SaseipMessages {
 
     private static Properties loadMessages() {
         Properties props = new Properties();
-        try (InputStream in = SaseipMessages.class.getResourceAsStream(DEFAULT_RESOURCE)) {
-            if (in != null) {
-                try (InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
-                    props.load(reader);
-                }
+        InputStream in = SaseipMessages.class.getResourceAsStream(DEFAULT_RESOURCE);
+        if (in == null) {
+            ClassLoader cl = Thread.currentThread().getContextClassLoader();
+            if (cl != null) {
+                in = cl.getResourceAsStream("message.properties");
             }
-        } catch (IOException ignored) {
+        }
+        if (in != null) {
+            try (InputStream stream = in;
+                 InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                props.load(reader);
+            } catch (IOException ignored) {
+            }
         }
         String externalPath = System.getProperty("saseip.messages.file");
         if (externalPath != null && !externalPath.isBlank()) {
             Path p = Path.of(externalPath.trim());
             if (Files.isRegularFile(p)) {
-                try (InputStream in = Files.newInputStream(p);
-                     InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+                try (InputStream ext = Files.newInputStream(p);
+                     InputStreamReader reader = new InputStreamReader(ext, StandardCharsets.UTF_8)) {
                     props.load(reader);
                 } catch (IOException ignored) {
                 }
             }
         }
-        return props;
+        // Defensa contra doble codificación UTF-8 -> ISO-8859-1 (ej. \u00f0\u009f... o \u00c3\u00b3)
+        Properties normalized = new Properties();
+        for (String name : props.stringPropertyNames()) {
+            normalized.setProperty(name, repairMojibake(props.getProperty(name)));
+        }
+        return normalized;
+    }
+
+    static String repairMojibake(String value) {
+        if (value == null || value.isEmpty()) return value;
+        boolean hasMojibakeMarker = value.indexOf('\u00C3') >= 0
+                || value.indexOf('\u00C2') >= 0
+                || value.indexOf('\u00E2') >= 0
+                || value.indexOf('\u00F0') >= 0;
+        if (!hasMojibakeMarker) {
+            return value;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) > 0xFF) {
+                return value;
+            }
+        }
+        byte[] latin1Bytes = value.getBytes(StandardCharsets.ISO_8859_1);
+        String decoded = new String(latin1Bytes, StandardCharsets.UTF_8);
+        return decoded.indexOf('\uFFFD') >= 0 ? value : decoded;
     }
 
     /**

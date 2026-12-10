@@ -177,3 +177,15 @@ Abra su navegador en **`http://localhost:8085/login`** e inicie sesión con `lse
 docker build -t utp-lsema/saseip-web:1.0.0 saseip/
 docker run -d -p 8085:8085 -e SASEIP_BACKEND_URL=http://host.docker.internal:8084 --name saseip-web utp-lsema/saseip-web:1.0.0
 ```
+
+---
+
+## 9. Resolución RF-05: Renderizado de Iconos y Versionamiento Coherente
+
+### Iconos en la interfaz web (`JettraFlux` sin CDN externos)
+- **`message.properties` en UTF-8 puro:** Todas las etiquetas e iconos Unicode (`💾`, `✏️`, `🗑️`, `🔍`, `🏠`, `🔐`, etc.) se almacenan en UTF-8 puro sin doble escape `\u00xx`.
+- **Autodefensa en `SaseipMessages`:** `SaseipMessages.loadMessages()` carga el archivo en UTF-8 con respaldo de `ContextClassLoader` (compatible con JPMS) e incluye reparación automática `repairMojibake(...)` si un archivo externo `-Dsaseip.messages.file=...` fuese guardado en ISO-8859-1.
+- **Fuentes Emoji y CSS autocontenido para `JettraConfirmDialog`:** `SaseipLayoutView` y `LoginFluxView` declaran `Apple Color Emoji`, `Segoe UI Emoji` y `Noto Color Emoji` en `font-family`, y `SaseipLayoutView` provee reglas CSS autocontenidas para los selectores `i.fas.fa-*` usados por `JettraConfirmDialog` (`fa-exclamation-triangle`, `fa-database`, `fa-trash-alt`, `fa-times`), evitando errores 404 y dependencias externas.
+
+### Coherencia de versiones al editar Clientes
+- Cada operación `POST /clientes/editar` envía `PUT /api/v1/clientes/{id}` a `saseipback`, donde `JettraStore` (`JettraDatabase.upsertBucketRecord`, `DocumentEngine.update` y `JettraClusterTransportServer`) incrementa atómicamente `_version` (`v1 -> v2 -> v3`) y `_updatedAt`, replicando el documento versionado a los nodos secundarios y sincronizando `JettraVersionManager` y `JettraStoreExplorer`.

@@ -194,7 +194,7 @@ Al arrancar, `DataInitializer` siembra los operadores oficiales de UTP Azuero en
 - **Autenticación:** `POST /api/auth/login`, `GET /api/auth/me`
 - **Sistema (público):** `GET /api/v1/system/ping`, `GET /api/v1/system/info`
 - **Técnicos (`@RestRepository`):** `GET` (público), `GET /{id}`, `GET /count`, `GET /find-by-cargo`, `POST`, `PUT /{id}`, `DELETE /{id}` en `/api/v1/tecnicos`
-- **Clientes:** `GET/POST /api/v1/clientes`, `GET/PUT /api/v1/clientes/{id}`, `PUT /api/v1/clientes/{id}/corregir-identificacion`
+- **Clientes:** `GET/POST /api/v1/clientes`, `GET/PUT/DELETE /api/v1/clientes/{id}`, `PUT /api/v1/clientes/{id}/corregir-identificacion` (todas las respuestas incluyen `_version` sincronizado con `JettraStore`)
 - **Proyectos:** `GET/POST /api/v1/proyectos`, `GET /api/v1/proyectos/siguiente-numero`, `PUT /api/v1/proyectos/{id}`
 - **Normas y Cláusulas:** `GET /api/v1/normas` (público), `POST/PUT/DELETE /api/v1/normas` (Admin/Jefe Lab), `GET /api/v1/clausulas` (público)
 - **Cotizaciones:** `GET/POST /api/v1/cotizaciones`, `GET /api/v1/cotizaciones/{id}`

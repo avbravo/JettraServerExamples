@@ -391,7 +391,7 @@ public class SaseipLayoutView extends FluxView {
               width: 100%;
               max-width: 100%;
               overflow-x: clip;
-              font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+              font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Segoe UI Symbol', sans-serif;
               background-color: var(--bg-body) !important;
               color: var(--text-main) !important;
               transition: background-color 0.2s ease, color 0.2s ease;
@@ -681,6 +681,28 @@ public class SaseipLayoutView extends FluxView {
               .flux-layout-footer { padding: 0 0.65rem !important; font-size: 0.7rem; height: 32px !important; min-height: 32px !important; max-height: 32px !important; }
               .flux-footer-right { display: none !important; }
             }
+            /* Iconos autocontenidos para widgets JettraFlux (JettraConfirmDialog / Icon fas fa-*) sin CDN externo ni 404 */
+            i.fas, i.far, i.fab {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              font-style: normal;
+              line-height: 1;
+              vertical-align: middle;
+            }
+            i.fas.fa-exclamation-triangle::before { content: "⚠️"; }
+            i.fas.fa-database::before { content: "🗄️"; }
+            i.fas.fa-trash-alt::before, i.fas.fa-trash::before { content: "🗑️"; }
+            i.fas.fa-times::before { content: "✕"; font-weight: 800; }
+            i.fas.fa-check::before, i.fas.fa-check-circle::before { content: "✓"; font-weight: 800; }
+            i.fas.fa-edit::before { content: "✏️"; }
+            i.fas.fa-search::before { content: "🔍"; }
+            i.fas.fa-user::before { content: "👤"; }
+            i.fas.fa-users::before { content: "👥"; }
+            i.fas.fa-save::before { content: "💾"; }
+            i.fas.fa-info-circle::before { content: "ℹ️"; }
+            i.fas.fa-chevron-left::before { content: "◀"; }
+            i.fas.fa-chevron-right::before { content: "▶"; }
             @media (max-width: 480px) {
               .hide-xs { display: none !important; }
               .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }

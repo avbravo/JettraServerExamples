@@ -204,13 +204,19 @@ public class SaseipCatalogResource {
 
     // ================= CLIENTES (DG-LSEMA-013) =================
 
+    private Map<String, Object> toClienteResponse(Cliente c) {
+        Map<String, Object> map = new LinkedHashMap<>(DomainMapper.toMap(c));
+        map.put("_version", service.getRepository().findClienteVersion(c.id()));
+        return map;
+    }
+
     @GET
     @Path("/clientes")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
     @Operation(summary = "Listar o buscar clientes por Cédula, RUC, Nombre o Correo")
     public void listClientes(HttpRequest req, HttpResponse res) {
         String q = req.getQueryParam("q");
-        List<Map<String, Object>> list = service.buscarClientes(q).stream().map(DomainMapper::toMap).toList();
+        List<Map<String, Object>> list = service.buscarClientes(q).stream().map(this::toClienteResponse).toList();
         res.json(list);
     }
 
@@ -220,7 +226,7 @@ public class SaseipCatalogResource {
     @Operation(summary = "Obtener cliente por ID")
     public void getCliente(HttpRequest req, HttpResponse res) {
         Cliente c = service.getRepository().findClienteById(req.getPathParam("id"));
-        if (c != null) res.json(DomainMapper.toMap(c));
+        if (c != null) res.json(toClienteResponse(c));
         else res.status(404).json(Map.of("error", "Cliente no encontrado"));
     }
 
@@ -232,7 +238,7 @@ public class SaseipCatalogResource {
         try {
             Map<?, ?> payload = req.getBodyAsJson(Map.class);
             Cliente saved = service.crearOActualizarCliente(payload, null);
-            res.status(201).json(DomainMapper.toMap(saved));
+            res.status(201).json(toClienteResponse(saved));
         } catch (Exception e) {
             res.status(400).json(Map.of("error", e.getMessage()));
         }
@@ -246,7 +252,7 @@ public class SaseipCatalogResource {
         try {
             Map<?, ?> payload = req.getBodyAsJson(Map.class);
             Cliente saved = service.crearOActualizarCliente(payload, req.getPathParam("id"));
-            res.json(DomainMapper.toMap(saved));
+            res.json(toClienteResponse(saved));
         } catch (Exception e) {
             res.status(400).json(Map.of("error", e.getMessage()));
         }
@@ -262,7 +268,7 @@ public class SaseipCatalogResource {
             String nuevaId = DomainMapper.str(payload, "identificacionCorrecta");
             String nuevoDv = DomainMapper.str(payload, "digitoVerificador");
             Cliente updated = service.corregirIdentificacionCliente(req.getPathParam("id"), nuevaId, nuevoDv);
-            res.json(DomainMapper.toMap(updated));
+            res.json(toClienteResponse(updated));
         } catch (Exception e) {
             res.status(400).json(Map.of("error", e.getMessage()));
         }

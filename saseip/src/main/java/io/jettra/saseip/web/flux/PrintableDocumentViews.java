@@ -37,7 +37,7 @@ public final class PrintableDocumentViews {
                 "Universidad Tecnológica de Panamá",
                 "RUC: 8-NT-1-12515 DV: 59 — Centro Regional de Azuero",
                 "Laboratorio de Suelos y Ensayo de Materiales de Azuero (LSEMA)",
-                "DG-LSEMA-003 (Revisión: 01) — COTIZACIÓN");
+                "COTIZACIÓN");
 
         Div metaGrid = Div.of(
                 Column.of(
@@ -92,7 +92,7 @@ public final class PrintableDocumentViews {
         sigGrid.modifier(new Modifier().cssClass("sig-grid-3"));
 
         List<Widget> clauseWidgets = new ArrayList<>();
-        clauseWidgets.add(Div.of(Text.of("Observaciones y Cláusulas DG-LSEMA-003:"))
+        clauseWidgets.add(Div.of(Text.of("Observaciones y Cláusulas:"))
                 .modifier(new Modifier().style("font-weight: 700; margin-bottom: 6px;")));
         for (Map<String, Object> cl : clausulas) {
             clauseWidgets.add(Div.of(
@@ -117,7 +117,7 @@ public final class PrintableDocumentViews {
                 "Universidad Tecnológica de Panamá — Centro Regional de Azuero",
                 "Subdirección de Investigación, Postgrado y Extensión | LSEMA",
                 null,
-                "REGISTRO ADMINISTRATIVO RA-LSEMA-018 — ORDEN DE TRABAJO");
+                "ORDEN DE TRABAJO");
 
         Div metaGrid = Div.of(
                 Column.of(

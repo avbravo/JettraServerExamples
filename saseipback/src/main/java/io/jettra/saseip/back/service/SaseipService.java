@@ -35,7 +35,22 @@ public class SaseipService {
         String id = (idOverride != null && !idOverride.isBlank())
                 ? idOverride.trim()
                 : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_CLIENTES));
-        Cliente c = DomainMapper.toCliente(payload, id);
+        Cliente existente = repo.findClienteById(id);
+        Map<String, Object> enriched = new LinkedHashMap<>();
+        if (payload != null) {
+            payload.forEach((k, v) -> enriched.put(String.valueOf(k), v));
+        }
+        if (existente != null) {
+            if (!enriched.containsKey("fechaRegistro") || enriched.get("fechaRegistro") == null
+                    || String.valueOf(enriched.get("fechaRegistro")).isBlank()) {
+                enriched.put("fechaRegistro", existente.fechaRegistro());
+            }
+            if (!enriched.containsKey("sucursalId") || enriched.get("sucursalId") == null
+                    || String.valueOf(enriched.get("sucursalId")).isBlank()) {
+                enriched.put("sucursalId", existente.sucursalId());
+            }
+        }
+        Cliente c = DomainMapper.toCliente(enriched, id);
         if (c.identificacion().isBlank()) {
             throw new IllegalArgumentException("La Cédula o RUC es obligatoria.");
         }

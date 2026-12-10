@@ -63,8 +63,8 @@ public final class FacturasInformesFluxView {
 
         // ---- Tarjeta Derecha: Reimpresión Universal ----
         JettraFluxSelect tipoSelect = SaseipFluxUi.select("reimp-tipo", "tipo")
-                .addOption("COTIZACION", "Cotización (DG-LSEMA-003)", true)
-                .addOption("ORDEN", "Orden de Trabajo (RA-LSEMA-018)")
+                .addOption("COTIZACION", "Cotización", true)
+                .addOption("ORDEN", "Orden de Trabajo")
                 .addOption("FACTURA", "Factura Externa");
 
         Form reimpForm = Form.of(

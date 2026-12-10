@@ -464,6 +464,85 @@ public class SaseipBackTest {
         assertEquals(200, delEmp.statusCode());
     }
 
+    @Test
+    @DisplayName("RF-05: Edición de Cliente incrementa atómicamente _version en JettraStore y registra historial")
+    public void testClienteEditIncrementsVersionInJettraStore() throws Exception {
+        // 1. Crear cliente de prueba -> versión inicial debe ser v1
+        HttpResponse<String> createRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "tipoCliente":"NATURAL",
+                                  "identificacion":"77099988",
+                                  "digitoVerificador":"0",
+                                  "nombreORazonSocial":"Carlos",
+                                  "apellido":"Mendoza",
+                                  "correoElectronico":"cmendoza@utp.ac.pa",
+                                  "telefono":"6600-1122",
+                                  "direccionCompleta":"Las Tablas, Los Santos"
+                                }
+                                """))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createRes.statusCode());
+        Map<?, ?> created = JSON.fromJson(createRes.body(), Map.class);
+        String cliId = String.valueOf(created.get("id"));
+        assertEquals(1L, ((Number) created.get("_version")).longValue(), "Al crear cliente debe iniciar en versión 1");
+        assertEquals(1L, app.getRepository().findClienteVersion(cliId), "JettraStore debe persistir _version=1");
+
+        // 2. Editar cliente vía PUT /api/v1/clientes/{id} -> campos actualizados y versión incrementada a v2
+        HttpResponse<String> editRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes/" + cliId))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "tipoCliente":"NATURAL",
+                                  "identificacion":"7-709-9988",
+                                  "digitoVerificador":"0",
+                                  "nombreORazonSocial":"Carlos Alberto",
+                                  "apellido":"Mendoza Vega",
+                                  "correoElectronico":"cmendoza.v2@utp.ac.pa",
+                                  "telefono":"6600-3344",
+                                  "direccionCompleta":"Chitré, Herrera"
+                                }
+                                """))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, editRes.statusCode());
+        Map<?, ?> edited = JSON.fromJson(editRes.body(), Map.class);
+        assertEquals("Carlos Alberto", edited.get("nombreORazonSocial"));
+        assertEquals("cmendoza.v2@utp.ac.pa", edited.get("correoElectronico"));
+        assertEquals(2L, ((Number) edited.get("_version")).longValue(), "Primera edición debe incrementar _version a 2");
+        assertEquals(2L, app.getRepository().findClienteVersion(cliId), "JettraStore debe reflejar _version=2");
+
+        // 3. Segunda edición vía corrección de identificación -> versión incrementada a v3
+        HttpResponse<String> fixRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes/" + cliId + "/corregir-identificacion"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("{\"identificacionCorrecta\":\"7-709-9989\",\"digitoVerificador\":\"1\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, fixRes.statusCode());
+        Map<?, ?> fixed = JSON.fromJson(fixRes.body(), Map.class);
+        assertEquals("7-709-9989", fixed.get("identificacion"));
+        assertEquals(3L, ((Number) fixed.get("_version")).longValue(), "Segunda edición debe incrementar _version a 3");
+        assertEquals(3L, app.getRepository().findClienteVersion(cliId), "JettraStore debe reflejar _version=3");
+
+        // 4. Verificar historial persistente en JettraVersionManager (v1, v2, v3)
+        var history = app.getRepository().findClienteVersionHistory(cliId);
+        assertEquals(3, history.size(), "El historial debe contener las 3 versiones inmutables");
+        assertEquals(1L, history.get(0).versionNumber());
+        assertEquals(2L, history.get(1).versionNumber());
+        assertEquals(3L, history.get(2).versionNumber());
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);

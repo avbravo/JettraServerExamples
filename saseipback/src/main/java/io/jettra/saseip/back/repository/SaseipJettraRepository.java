@@ -306,6 +306,27 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         return id != null && !id.isBlank() && client.deleteBucketRecord(database, ENGINE, BUCKET_CLIENTES, id.trim());
     }
 
+    /**
+     * Retorna el número de versión persistido ({@code _version}) de un cliente en JettraStore.
+     */
+    public long findClienteVersion(String id) {
+        if (id == null || id.isBlank()) return 1L;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_CLIENTES, id.trim());
+        long docVer = io.jettra.store.core.JettraDatabase.extractDocumentVersion(doc);
+        if (docVer > 0L) return docVer;
+        return client.getLatestVersion(database, BUCKET_CLIENTES, id.trim())
+                .map(io.jettra.driver.version.RecordVersion::versionNumber)
+                .orElse(1L);
+    }
+
+    /**
+     * Retorna el historial completo de versiones registradas en JettraStore para un cliente.
+     */
+    public List<io.jettra.driver.version.RecordVersion> findClienteVersionHistory(String id) {
+        if (id == null || id.isBlank()) return List.of();
+        return client.getVersionHistory(database, BUCKET_CLIENTES, id.trim());
+    }
+
     // ================= PROYECTOS =================
 
     public Proyecto saveProyecto(Proyecto p) {

@@ -380,10 +380,15 @@ public class SaseipWebTest {
         assertTrue(jwtApi.body().contains("saseip_lsema_db"), "API /api/jwt-status debe retornar metadata de BD");
         assertTrue(jwtApi.body().contains("operador2"), "API /api/jwt-status debe reflejar operador2");
 
-        // Clientes DG-LSEMA-013 con JettraFlux Datatable paginado (12 clientes, tamaño 5 -> 3 páginas) y botones EDITAR / ELIMINAR
+        // Clientes con JettraFlux Datatable paginado (12 clientes, tamaño 5 -> 3 páginas) y botones EDITAR / ELIMINAR
         HttpResponse<String> cliPage1 = getWithCookie("/clientes?size=5&page=1", cookieOp1);
         assertEquals(200, cliPage1.statusCode());
-        assertTrue(cliPage1.body().contains("DG-LSEMA-013"));
+        assertTrue(cliPage1.body().contains("Registro de Cliente"));
+        assertFalse(cliPage1.body().contains("DG-LSEMA-013"), "No debe mostrar código de documento en menús ni títulos");
+        assertFalse(cliPage1.body().contains("Rev. 01"), "No debe mostrar número de revisión en títulos");
+        assertFalse(cliPage1.body().contains("RC-LSEMA-001"), "No debe mostrar código de documento en menús");
+        assertFalse(cliPage1.body().contains("RA-018"), "No debe mostrar código de documento en menús");
+        assertFalse(cliPage1.body().contains("RA-0002"), "No debe mostrar código de documento en menús");
         assertTrue(cliPage1.body().contains("espresso-datatable"), "Directorio de clientes debe usar JettraFlux Datatable");
         assertTrue(cliPage1.body().contains("clientes-datatable-pagination"), "Debe incluir controles de paginación JettraFlux");
         assertTrue(cliPage1.body().contains("✏️ Editar"), "Debe mostrar botón Editar en cada fila de clientes");
@@ -564,7 +569,8 @@ public class SaseipWebTest {
 
         HttpResponse<String> infOp2 = getWithCookie("/informes", cookieOp2);
         assertEquals(200, infOp2.statusCode());
-        assertTrue(infOp2.body().contains("RA-LSEMA-0002"));
+        assertTrue(infOp2.body().contains("Reporte Anual de Producción y Servicios"));
+        assertFalse(infOp2.body().contains("RA-LSEMA-0002"), "No debe mostrar código de documento en informes");
         assertTrue(infOp2.body().contains("operador2"), "La firma del informe debe pertenecer al operador2 autenticado");
 
         // RF-03: Verificar carga de message.properties y renderizado de etiquetas externalizadas
@@ -581,6 +587,24 @@ public class SaseipWebTest {
         assertTrue(sucPage1.body().contains(SaseipMessages.get("sucursales.dir.title")));
         assertTrue(cotPage.body().contains(SaseipMessages.get("cotizaciones.title")));
         assertTrue(infOp2.body().contains(SaseipMessages.get("informes.title")));
+
+        // RF-05 Problema A: Verificar iconos Unicode UTF-8 válidos (sin mojibake) y reglas CSS autocontenidas para fas fa-*
+        assertEquals("💾 Guardar Cambios", SaseipMessages.get("common.btn.save_changes"));
+        assertEquals("✏️ Editar", SaseipMessages.get("common.btn.edit"));
+        assertEquals("🗑️ Eliminar", SaseipMessages.get("common.btn.delete"));
+        assertEquals("🔍 Buscar", SaseipMessages.get("common.btn.search"));
+        assertEquals("🏠 Inicio / Dashboard", SaseipMessages.get("layout.menu.dashboard"));
+        assertEquals("🔐 JWT Activo", SaseipMessages.get("layout.jwt.active"));
+        assertFalse(dash1.body().contains("Ã³"), "Dashboard no debe contener mojibake UTF-8");
+        assertFalse(dash1.body().contains("ð\u009f"), "Dashboard no debe contener emojis corruptos");
+        assertFalse(cliPage1.body().contains("Ã¡"), "Clientes no debe contener mojibake UTF-8");
+        assertTrue(cliPage1.body().contains("i.fas.fa-exclamation-triangle::before"),
+                "Debe incluir reglas CSS autocontenidas para los iconos FontAwesome de JettraConfirmDialog");
+        assertTrue(cliPage1.body().contains("i.fas.fa-database::before"),
+                "Debe incluir regla CSS autocontenida para fa-database en JettraConfirmDialog");
+        assertTrue(cliPage1.body().contains("i.fas.fa-trash-alt::before"),
+                "Debe incluir regla CSS autocontenida para fa-trash-alt en JettraConfirmDialog");
+        assertTrue(dash1.body().contains("Noto Color Emoji"), "Debe incluir fuentes emoji de respaldo");
     }
 
     private static String loginAndGetCookie(String user, String pass) throws Exception {

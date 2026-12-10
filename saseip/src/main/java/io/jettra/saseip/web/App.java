@@ -313,7 +313,7 @@ public class App {
                     }
                 }
             }
-            renderPage(res, "Clientes — Formulario DG-LSEMA-013", "clientes", session, req,
+            renderPage(res, "Clientes", "clientes", session, req,
                     ClientesProyectosFluxView.buildClientes(clientes, editingCliente, q, page, size));
         }));
 
@@ -321,7 +321,7 @@ public class App {
             Map<String, List<String>> form = parseForm(req);
             Map<String, Object> payload = buildClientePayload(form);
             Map<String, Object> result = apiClient.createCliente(session.jwtToken(), payload);
-            redirectResult(res, "/clientes", result, "Cliente registrado correctamente en DG-LSEMA-013.");
+            redirectResult(res, "/clientes", result, "Cliente registrado correctamente.");
         }));
 
         server.post("/clientes/editar", (req, res) -> withSession(req, res, session -> {
@@ -346,7 +346,7 @@ public class App {
             List<List<String>> rows = toClienteExportRows(clientes);
             String filterSummary = (q != null && !q.isBlank()) ? "Búsqueda: " + q : "Listado completo de clientes";
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
-                    "DIRECTORIO DE CLIENTES — DG-LSEMA-013",
+                    "DIRECTORIO DE CLIENTES",
                     "Catálogo Maestro de Clientes LSEMA",
                     filterSummary, headers, rows, session.username());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Clientes"));
@@ -358,7 +358,7 @@ public class App {
             List<String> headers = List.of("Cédula / RUC", "DV", "Tipo", "Nombre / Razón Social", "Correo", "Teléfono", "Dirección");
             List<List<String>> rows = toClienteExportRows(clientes);
             String filterSummary = (q != null && !q.isBlank()) ? "Filtro aplicado — Búsqueda: " + q : "Listado completo de clientes";
-            byte[] xls = SaseipFluxUi.exportToXlsBytes("Clientes", "Directorio de Clientes DG-LSEMA-013 — SASEIP", filterSummary, headers, rows);
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Clientes", "Directorio de Clientes — SASEIP", filterSummary, headers, rows);
             res.contentType("application/vnd.ms-excel; charset=UTF-8")
                     .header("Content-Disposition", "attachment; filename=\"SASEIP_Clientes.xls\"")
                     .body(xls);
@@ -568,7 +568,7 @@ public class App {
             List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), null);
             List<Map<String, Object>> normas = apiClient.listNormas(session.jwtToken(), null);
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
-            renderPage(res, "Cotizaciones Dinámicas — RC-LSEMA-001", "cotizaciones", session, req,
+            renderPage(res, "Cotizaciones Dinámicas", "cotizaciones", session, req,
                     CotizacionOrdenFluxView.buildCotizaciones(clientes, proyectos, normas, cots));
         }));
 
@@ -598,7 +598,7 @@ public class App {
 
         server.get("/centro-ei/cotizaciones/{id}/preview", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> cot = apiClient.getCotizacion(session.jwtToken(), req.getPathParam("id"));
-            String title = "Cotización DG-LSEMA-003 #" + cot.getOrDefault("codigoCotizacion", "");
+            String title = "Cotización #" + cot.getOrDefault("codigoCotizacion", "");
             res.html(fluxRenderer.render(PrintableDocumentViews.buildCotizacionDg003(cot, session.username()), title));
         }));
 
@@ -608,7 +608,7 @@ public class App {
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
             List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
             List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null);
-            renderPage(res, "Órdenes de Trabajo — RA-LSEMA-018", "ordenes", session, req,
+            renderPage(res, "Órdenes de Trabajo", "ordenes", session, req,
                     CotizacionOrdenFluxView.buildOrdenes(cots, tecs, ordenes, fromCot, session));
         }));
 
@@ -652,7 +652,7 @@ public class App {
 
         server.get("/centro-ei/ordenes/{id}/preview", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> ord = apiClient.getOrden(session.jwtToken(), req.getPathParam("id"));
-            String title = "Orden de Trabajo RA-LSEMA-018 " + ord.getOrDefault("codigoOrden", "");
+            String title = "Orden de Trabajo " + ord.getOrDefault("codigoOrden", "");
             res.html(fluxRenderer.render(PrintableDocumentViews.buildOrdenRa018(ord, session.username()), title));
         }));
 
@@ -694,11 +694,11 @@ public class App {
             if ("COTIZACION".equalsIgnoreCase(tipo)) {
                 res.html(fluxRenderer.render(
                         PrintableDocumentViews.buildCotizacionDg003(doc, session.username()),
-                        "Cotización DG-LSEMA-003 #" + numero));
+                        "Cotización #" + numero));
             } else if ("ORDEN".equalsIgnoreCase(tipo)) {
                 res.html(fluxRenderer.render(
                         PrintableDocumentViews.buildOrdenRa018(doc, session.username()),
-                        "Orden de Trabajo RA-LSEMA-018 " + numero));
+                        "Orden de Trabajo " + numero));
             } else {
                 res.html(fluxRenderer.render(
                         PrintableDocumentViews.buildFactura(doc, session.username()),
@@ -717,7 +717,7 @@ public class App {
 
             Map<String, Object> matriz = apiClient.getMatrizAnual(session.jwtToken(), anio, depto, metrica, seg);
             Map<String, Object> mensual = apiClient.getReporteMensual(session.jwtToken(), anio, mes, tipo);
-            renderPage(res, "Informes Administrativos RA-LSEMA-0002 & Excel", "informes", session, req,
+            renderPage(res, "Informes Administrativos & Excel", "informes", session, req,
                     FacturasInformesFluxView.buildInformes(matriz, mensual, anio, mes, depto, metrica, seg, tipo, session));
         }));
 
