@@ -51,6 +51,103 @@ public class SaseipWebTest {
         mockBackend.get("/api/v1/system/info", (req, res) -> res.json(Map.of(
                 "clientesCount", 2, "proyectosCount", 2, "tecnicosCount", 4,
                 "normasCount", 10, "cotizacionesCount", 1, "ordenesCount", 1, "facturasCount", 1)));
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockEmpresas = new java.util.concurrent.ConcurrentHashMap<>();
+        mockEmpresas.put("EMP-01", new java.util.LinkedHashMap<>(Map.of(
+                "id", "EMP-01", "nombre", "Universidad Tecnológica de Panamá", "siglas", "UTP",
+                "ruc", "8-NT-1-12515", "dv", "59", "direccionSedeCentral", "Campus Víctor Levi Sasso")));
+        for (int i = 2; i <= 7; i++) {
+            String eid = String.format("EMP-%02d", i);
+            mockEmpresas.put(eid, new java.util.LinkedHashMap<>(Map.of(
+                    "id", eid, "nombre", "Empresa Paginada " + i, "siglas", "EMP" + i,
+                    "ruc", "15500000" + i, "dv", "0", "direccionSedeCentral", "Ciudad de Panamá")));
+        }
+        mockBackend.get("/api/v1/empresas", (req, res) -> {
+            String q = req.getQueryParam("q");
+            res.json(mockEmpresas.values().stream()
+                    .filter(e -> q == null || q.isBlank()
+                            || String.valueOf(e.getOrDefault("nombre", "")).toLowerCase().contains(q.toLowerCase())
+                            || String.valueOf(e.getOrDefault("siglas", "")).toLowerCase().contains(q.toLowerCase()))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList());
+        });
+        mockBackend.get("/api/v1/empresas/{id}", (req, res) -> {
+            Map<String, Object> e = mockEmpresas.get(req.getPathParam("id"));
+            if (e != null) res.json(e);
+            else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+        mockBackend.post("/api/v1/empresas", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "EMP-NEW-" + (mockEmpresas.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockEmpresas.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.put("/api/v1/empresas/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockEmpresas.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/empresas/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockEmpresas.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockSucursales = new java.util.concurrent.ConcurrentHashMap<>();
+        mockSucursales.put("SUC-01", new java.util.LinkedHashMap<>(Map.of(
+                "id", "SUC-01", "empresaId", "EMP-01", "nombreSede", "Centro Regional de Azuero",
+                "codigoCentro", "CRA-01", "provincia", "Los Santos", "direccion", "Vía Las Tablas", "telefono", "926-0561")));
+        for (int i = 2; i <= 7; i++) {
+            String sid = String.format("SUC-%02d", i);
+            mockSucursales.put(sid, new java.util.LinkedHashMap<>(Map.of(
+                    "id", sid, "empresaId", i % 2 == 0 ? "EMP-02" : "EMP-01", "nombreSede", "Sucursal Paginada " + i,
+                    "codigoCentro", "SUC-0" + i, "provincia", "Herrera", "direccion", "Chitré", "telefono", "996-100" + i)));
+        }
+        mockBackend.get("/api/v1/sucursales", (req, res) -> {
+            String eid = req.getQueryParam("empresaId");
+            String q = req.getQueryParam("q");
+            res.json(mockSucursales.values().stream()
+                    .filter(s -> eid == null || eid.isBlank() || eid.equals(String.valueOf(s.get("empresaId"))))
+                    .filter(s -> q == null || q.isBlank()
+                            || String.valueOf(s.getOrDefault("nombreSede", "")).toLowerCase().contains(q.toLowerCase()))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList());
+        });
+        mockBackend.get("/api/v1/sucursales/{id}", (req, res) -> {
+            Map<String, Object> s = mockSucursales.get(req.getPathParam("id"));
+            if (s != null) res.json(s);
+            else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+        mockBackend.post("/api/v1/sucursales", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "SUC-NEW-" + (mockSucursales.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockSucursales.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.put("/api/v1/sucursales/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockSucursales.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/sucursales/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockSucursales.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+
         java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockClientes = new java.util.concurrent.ConcurrentHashMap<>();
         mockClientes.put("CLI-01", new java.util.LinkedHashMap<>(Map.of(
                 "id", "CLI-01", "tipoCliente", "JURIDICO", "identificacion", "155650059-2-2017",
@@ -413,6 +510,51 @@ public class SaseipWebTest {
         assertTrue(getWithCookie("/normas?size=5&page=1", cookieOp1).body().contains("Cilindros Editados"));
         assertEquals(302, postFormWithCookie("/normas/eliminar", cookieOp1, "normaId=NRM-07").statusCode());
         assertFalse(getWithCookie("/normas?size=10&page=1", cookieOp1).body().contains("Ensayo Norma 7"));
+
+        // RF-02 Accion-0: /empresas y /sucursales (asociadas a empresas) con JettraFlux CRUD, paginación, JettraConfirmDialog, Imprimir y Exportar XLS
+        HttpResponse<String> empPage1 = getWithCookie("/empresas?size=5&page=1", cookieOp1);
+        assertEquals(200, empPage1.statusCode());
+        assertTrue(empPage1.body().contains("espresso-datatable") && empPage1.body().contains("empresas-datatable-pagination"));
+        assertTrue(empPage1.body().contains("Página 1 de 2") && empPage1.body().contains("Universidad Tecnológica de Panamá"));
+        assertTrue(empPage1.body().contains("confirm-delete-empresa") && !empPage1.body().contains("return confirm("));
+        assertTrue(empPage1.body().contains("🖨️ Imprimir") && empPage1.body().contains("📥 Exportar XLS"));
+        HttpResponse<String> empPrint = getWithCookie("/empresas/imprimir?q=UTP", cookieOp1);
+        assertEquals(200, empPrint.statusCode());
+        assertTrue(empPrint.body().contains("Universidad Tecnológica de Panamá") && !empPrint.body().contains("Empresa Paginada 2"));
+        HttpResponse<String> empXls = getWithCookie("/empresas/exportar-xls?q=UTP", cookieOp1);
+        assertEquals(200, empXls.statusCode());
+        assertTrue(empXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
+        assertTrue(empXls.body().contains("<Workbook") && empXls.body().contains("Universidad Tecnológica de Panamá"));
+        assertEquals(302, postFormWithCookie("/empresas", cookieOp1,
+                "nombre=Constructora+Azuero&siglas=CAZ&ruc=155999&dv=12&direccionSedeCentral=Chitre").statusCode());
+        assertTrue(getWithCookie("/empresas?size=20&page=1", cookieOp1).body().contains("Constructora Azuero"));
+        assertEquals(302, postFormWithCookie("/empresas/editar", cookieOp1,
+                "empresaId=EMP-01&nombre=UTP+Actualizada&siglas=UTP&ruc=8-NT-1-12515&dv=59&direccionSedeCentral=Campus").statusCode());
+        assertTrue(getWithCookie("/empresas?size=5&page=1", cookieOp1).body().contains("UTP Actualizada"));
+        assertEquals(302, postFormWithCookie("/empresas/eliminar", cookieOp1, "empresaId=EMP-07").statusCode());
+        assertFalse(getWithCookie("/empresas?size=20&page=1", cookieOp1).body().contains("Empresa Paginada 7"));
+
+        HttpResponse<String> sucPage1 = getWithCookie("/sucursales?size=5&page=1", cookieOp1);
+        assertEquals(200, sucPage1.statusCode());
+        assertTrue(sucPage1.body().contains("espresso-datatable") && sucPage1.body().contains("sucursales-datatable-pagination"));
+        assertTrue(sucPage1.body().contains("Empresa Asociada") && sucPage1.body().contains("Centro Regional de Azuero"));
+        assertTrue(sucPage1.body().contains("confirm-delete-sucursal") && !sucPage1.body().contains("return confirm("));
+        assertTrue(sucPage1.body().contains("🖨️ Imprimir") && sucPage1.body().contains("📥 Exportar XLS"));
+        HttpResponse<String> sucFilteredPrint = getWithCookie("/sucursales/imprimir?empresaId=EMP-01", cookieOp1);
+        assertEquals(200, sucFilteredPrint.statusCode());
+        assertTrue(sucFilteredPrint.body().contains("Centro Regional de Azuero") && !sucFilteredPrint.body().contains("Sucursal Paginada 2"));
+        HttpResponse<String> sucFilteredXls = getWithCookie("/sucursales/exportar-xls?empresaId=EMP-01", cookieOp1);
+        assertEquals(200, sucFilteredXls.statusCode());
+        assertTrue(sucFilteredXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
+        assertTrue(sucFilteredXls.body().contains("<Workbook") && sucFilteredXls.body().contains("Centro Regional de Azuero"));
+        assertEquals(302, postFormWithCookie("/sucursales", cookieOp1,
+                "empresaId=EMP-01&nombreSede=Sede+Veraguas&codigoCentro=CRV-01&provincia=Veraguas&direccion=Santiago&telefono=998-0001").statusCode());
+        assertTrue(getWithCookie("/sucursales?size=20&page=1&empresaId=EMP-01", cookieOp1).body().contains("Sede Veraguas"));
+        assertEquals(302, postFormWithCookie("/sucursales/editar", cookieOp1,
+                "sucursalId=SUC-01&empresaId=EMP-01&nombreSede=Centro+Azuero+Editado&codigoCentro=CRA-01&provincia=Los+Santos&direccion=Las+Tablas&telefono=926-0561").statusCode());
+        assertTrue(getWithCookie("/sucursales?size=5&page=1", cookieOp1).body().contains("Centro Azuero Editado"));
+        assertEquals(302, postFormWithCookie("/sucursales/eliminar", cookieOp1, "sucursalId=SUC-07").statusCode());
+        assertFalse(getWithCookie("/sucursales?size=20&page=1", cookieOp1).body().contains("Sucursal Paginada 7"));
 
         HttpResponse<String> cotPage = getWithCookie("/centro-ei/cotizaciones", cookieOp1);
         assertEquals(200, cotPage.statusCode());

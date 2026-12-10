@@ -81,6 +81,80 @@ public class SaseipService {
         return repo.saveCliente(corregido);
     }
 
+    // ================= EMPRESAS Y SUCURSALES =================
+
+    public List<EmpresaInstitucion> buscarEmpresas(String query) {
+        List<EmpresaInstitucion> all = repo.findAllEmpresas();
+        if (query == null || query.isBlank()) return all;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return all.stream().filter(e ->
+                e.nombre().toLowerCase(Locale.ROOT).contains(q)
+                        || (e.siglas() != null && e.siglas().toLowerCase(Locale.ROOT).contains(q))
+                        || (e.ruc() != null && e.ruc().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public EmpresaInstitucion crearOActualizarEmpresa(Map<?, ?> payload, String idOverride) {
+        String id = (idOverride != null && !idOverride.isBlank())
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_EMPRESAS));
+        String nombre = DomainMapper.strOr(payload, "nombre", "").trim();
+        if (nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre de la empresa/institución es obligatorio.");
+        }
+        String siglas = DomainMapper.strOr(payload, "siglas", "").trim();
+        String ruc = DomainMapper.strOr(payload, "ruc", "").trim();
+        String dv = DomainMapper.strOr(payload, "dv", "0").trim();
+        String direccion = DomainMapper.strOr(payload, "direccionSedeCentral", "").trim();
+        EmpresaInstitucion empresa = new EmpresaInstitucion(id, nombre, siglas, ruc, dv, direccion);
+        return repo.saveEmpresa(empresa);
+    }
+
+    public boolean eliminarEmpresa(String id) {
+        if (id == null || id.isBlank()) return false;
+        List<Sucursal> asociadas = repo.findSucursalesByEmpresa(id);
+        if (!asociadas.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "No se puede eliminar la empresa porque tiene " + asociadas.size()
+                            + " sucursal(es) asociada(s). Elimine o reasigne primero sus sucursales.");
+        }
+        return repo.deleteEmpresa(id);
+    }
+
+    public List<Sucursal> buscarSucursales(String empresaId, String query) {
+        List<Sucursal> base = (empresaId != null && !empresaId.isBlank())
+                ? repo.findSucursalesByEmpresa(empresaId)
+                : repo.findAllSucursales();
+        if (query == null || query.isBlank()) return base;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return base.stream().filter(s ->
+                s.nombreSede().toLowerCase(Locale.ROOT).contains(q)
+                        || (s.codigoCentro() != null && s.codigoCentro().toLowerCase(Locale.ROOT).contains(q))
+                        || (s.provincia() != null && s.provincia().toLowerCase(Locale.ROOT).contains(q))
+                        || (s.direccion() != null && s.direccion().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public Sucursal crearOActualizarSucursal(Map<?, ?> payload, String idOverride) {
+        String empresaId = DomainMapper.strOr(payload, "empresaId", "").trim();
+        if (empresaId.isBlank() || repo.findEmpresaById(empresaId) == null) {
+            throw new IllegalArgumentException("Restricción de integridad: la empresa asociada debe existir previamente.");
+        }
+        String id = (idOverride != null && !idOverride.isBlank())
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_SUCURSALES));
+        String nombreSede = DomainMapper.strOr(payload, "nombreSede", "").trim();
+        if (nombreSede.isBlank()) {
+            throw new IllegalArgumentException("El nombre de la sucursal / sede es obligatorio.");
+        }
+        String codigoCentro = DomainMapper.strOr(payload, "codigoCentro", "").trim();
+        String provincia = DomainMapper.strOr(payload, "provincia", "").trim();
+        String direccion = DomainMapper.strOr(payload, "direccion", "").trim();
+        String telefono = DomainMapper.strOr(payload, "telefono", "").trim();
+        Sucursal sucursal = new Sucursal(id, empresaId, nombreSede, codigoCentro, provincia, direccion, telefono);
+        return repo.saveSucursal(sucursal);
+    }
+
     // ================= PROYECTOS =================
 
     public Proyecto crearOActualizarProyecto(Map<?, ?> payload, String idOverride) {

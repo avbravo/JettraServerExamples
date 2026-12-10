@@ -177,6 +177,8 @@ public class SaseipLayoutView extends FluxView {
         Widget hGeneral = Div.of(Text.of("🏛️ Operación LSEMA")).modifier(new Modifier().cssClass("flux-menu-heading"));
         Div navGeneral = Div.of(
                 navLink("/dashboard", "🏠 Inicio / Dashboard", isActive("dashboard")),
+                navLink("/empresas", "🏢 Empresas / Instituciones", isActive("empresas")),
+                navLink("/sucursales", "🏬 Sucursales por Empresa", isActive("sucursales")),
                 navLink("/produccion", "🏭 Producción (Taller)", isActive("produccion")),
                 navLink("/clientes", "👥 Clientes (DG-LSEMA-013)", isActive("clientes")),
                 navLink("/proyectos", "🏗️ Proyectos de Obra", isActive("proyectos")),
@@ -241,6 +243,8 @@ public class SaseipLayoutView extends FluxView {
         // Pestañas rápidas responsivas (mismo estilo FluxTemplateView)
         Div tabs = Div.of(
                 tabLink("/dashboard", "🏠 Dashboard", isActive("dashboard")),
+                tabLink("/empresas", "🏢 Empresas", isActive("empresas")),
+                tabLink("/sucursales", "🏬 Sucursales", isActive("sucursales")),
                 tabLink("/clientes", "👥 Clientes", isActive("clientes")),
                 tabLink("/proyectos", "🏗️ Proyectos", isActive("proyectos")),
                 tabLink("/centro-ei/cotizaciones", "📋 Cotizaciones", isActive("cotizaciones")),

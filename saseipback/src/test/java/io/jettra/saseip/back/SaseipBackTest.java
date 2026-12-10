@@ -360,6 +360,110 @@ public class SaseipBackTest {
         assertTrue(swg.body().contains("/api/v1/tecnicos"));
     }
 
+    @Test
+    @DisplayName("SASEIP-4: CRUD completo de Empresas y Sucursales asociadas (/api/v1/empresas y /api/v1/sucursales)")
+    public void testEmpresasYSucursalesCrud() throws Exception {
+        // 1. Crear empresa nueva
+        HttpResponse<String> createEmp = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "nombre":"Ingeniería Azuero S.A.",
+                                  "siglas":"IASA",
+                                  "ruc":"155789123-2-2026",
+                                  "dv":"42",
+                                  "direccionSedeCentral":"Chitré, Herrera"
+                                }
+                                """))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createEmp.statusCode());
+        Map<?, ?> emp = JSON.fromJson(createEmp.body(), Map.class);
+        String empId = String.valueOf(emp.get("id"));
+        assertEquals("Ingeniería Azuero S.A.", emp.get("nombre"));
+
+        // 2. Listar y actualizar empresa
+        HttpResponse<String> listEmp = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas?q=IASA"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, listEmp.statusCode());
+        assertTrue(listEmp.body().contains("Ingeniería Azuero S.A."));
+
+        HttpResponse<String> updEmp = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas/" + empId))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "nombre":"Ingeniería Azuero Renovada S.A.",
+                                  "siglas":"IASA",
+                                  "ruc":"155789123-2-2026",
+                                  "dv":"42",
+                                  "direccionSedeCentral":"Las Tablas, Los Santos"
+                                }
+                                """))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, updEmp.statusCode());
+        assertTrue(updEmp.body().contains("Ingeniería Azuero Renovada S.A."));
+
+        // 3. Crear sucursal asociada a la empresa
+        HttpResponse<String> createSuc = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/sucursales"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "empresaId":"%s",
+                                  "nombreSede":"Sucursal Las Tablas",
+                                  "codigoCentro":"SLT-01",
+                                  "provincia":"Los Santos",
+                                  "direccion":"Ave. Belisario Porras",
+                                  "telefono":"994-2200"
+                                }
+                                """.formatted(empId)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createSuc.statusCode());
+        Map<?, ?> suc = JSON.fromJson(createSuc.body(), Map.class);
+        String sucId = String.valueOf(suc.get("id"));
+        assertEquals(empId, suc.get("empresaId"));
+
+        // 4. No permitir eliminar empresa mientras tenga sucursales asociadas
+        HttpResponse<String> blockedDel = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas/" + empId))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, blockedDel.statusCode());
+
+        // 5. Eliminar sucursal y luego eliminar empresa limpiamente
+        HttpResponse<String> delSuc = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/sucursales/" + sucId))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, delSuc.statusCode());
+
+        HttpResponse<String> delEmp = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas/" + empId))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, delEmp.statusCode());
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);

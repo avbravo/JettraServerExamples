@@ -99,6 +99,61 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     }
 
     @Override
+    public List<Map<String, Object>> listEmpresas(String auth, String query) {
+        String path = (query != null && !query.isBlank()) ? "/api/v1/empresas?q=" + enc(query) : "/api/v1/empresas";
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getEmpresa(String auth, String id) {
+        return getMap("/api/v1/empresas/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createEmpresa(String auth, Map<String, Object> empresa) {
+        return postMap("/api/v1/empresas", auth, empresa);
+    }
+
+    @Override
+    public Map<String, Object> updateEmpresa(String auth, String id, Map<String, Object> empresa) {
+        return putMap("/api/v1/empresas/" + enc(id), auth, empresa);
+    }
+
+    @Override
+    public Map<String, Object> deleteEmpresa(String auth, String id) {
+        return deleteMap("/api/v1/empresas/" + enc(id), auth);
+    }
+
+    @Override
+    public List<Map<String, Object>> listSucursales(String auth, String empresaId, String query) {
+        List<String> params = new ArrayList<>();
+        if (empresaId != null && !empresaId.isBlank()) params.add("empresaId=" + enc(empresaId));
+        if (query != null && !query.isBlank()) params.add("q=" + enc(query));
+        String path = "/api/v1/sucursales" + (params.isEmpty() ? "" : "?" + String.join("&", params));
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getSucursal(String auth, String id) {
+        return getMap("/api/v1/sucursales/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createSucursal(String auth, Map<String, Object> sucursal) {
+        return postMap("/api/v1/sucursales", auth, sucursal);
+    }
+
+    @Override
+    public Map<String, Object> updateSucursal(String auth, String id, Map<String, Object> sucursal) {
+        return putMap("/api/v1/sucursales/" + enc(id), auth, sucursal);
+    }
+
+    @Override
+    public Map<String, Object> deleteSucursal(String auth, String id) {
+        return deleteMap("/api/v1/sucursales/" + enc(id), auth);
+    }
+
+    @Override
     public List<Map<String, Object>> listClientes(String auth, String query) {
         String path = (query != null && !query.isBlank()) ? "/api/v1/clientes?q=" + enc(query) : "/api/v1/clientes";
         return getList(path, auth);

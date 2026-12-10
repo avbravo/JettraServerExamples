@@ -21,6 +21,50 @@ public interface SaseipBackendRestClient extends AutoCloseable {
     Map<String, Object> getSystemInfo();
 
     @GET
+    @Path("/empresas")
+    List<Map<String, Object>> listEmpresas(@HeaderParam("Authorization") String auth, @QueryParam("q") String query);
+
+    @GET
+    @Path("/empresas/{id}")
+    Map<String, Object> getEmpresa(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/empresas")
+    Map<String, Object> createEmpresa(@HeaderParam("Authorization") String auth, Map<String, Object> empresa);
+
+    @PUT
+    @Path("/empresas/{id}")
+    Map<String, Object> updateEmpresa(@HeaderParam("Authorization") String auth,
+                                      @PathParam("id") String id, Map<String, Object> empresa);
+
+    @DELETE
+    @Path("/empresas/{id}")
+    Map<String, Object> deleteEmpresa(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
+    @Path("/sucursales")
+    List<Map<String, Object>> listSucursales(@HeaderParam("Authorization") String auth,
+                                             @QueryParam("empresaId") String empresaId,
+                                             @QueryParam("q") String query);
+
+    @GET
+    @Path("/sucursales/{id}")
+    Map<String, Object> getSucursal(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/sucursales")
+    Map<String, Object> createSucursal(@HeaderParam("Authorization") String auth, Map<String, Object> sucursal);
+
+    @PUT
+    @Path("/sucursales/{id}")
+    Map<String, Object> updateSucursal(@HeaderParam("Authorization") String auth,
+                                       @PathParam("id") String id, Map<String, Object> sucursal);
+
+    @DELETE
+    @Path("/sucursales/{id}")
+    Map<String, Object> deleteSucursal(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
     @Path("/clientes")
     List<Map<String, Object>> listClientes(@HeaderParam("Authorization") String auth, @QueryParam("q") String query);
 

@@ -178,6 +178,20 @@ public class App {
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
 
+        // Empresas / Instituciones
+        server.get("/api/v1/empresas", cat::listEmpresas);
+        server.post("/api/v1/empresas", cat::createEmpresa);
+        server.get("/api/v1/empresas/{id}", cat::getEmpresa);
+        server.put("/api/v1/empresas/{id}", cat::updateEmpresa);
+        server.delete("/api/v1/empresas/{id}", cat::deleteEmpresa);
+
+        // Sucursales (asociadas a Empresas)
+        server.get("/api/v1/sucursales", cat::listSucursales);
+        server.post("/api/v1/sucursales", cat::createSucursal);
+        server.get("/api/v1/sucursales/{id}", cat::getSucursal);
+        server.put("/api/v1/sucursales/{id}", cat::updateSucursal);
+        server.delete("/api/v1/sucursales/{id}", cat::deleteSucursal);
+
         // Clientes (DG-LSEMA-013)
         server.get("/api/v1/clientes", cat::listClientes);
         server.post("/api/v1/clientes", cat::createCliente);
@@ -191,6 +205,7 @@ public class App {
         server.get("/api/v1/proyectos/siguiente-numero", cat::nextProyectoNumero);
         server.post("/api/v1/proyectos", cat::createProyecto);
         server.put("/api/v1/proyectos/{id}", cat::updateProyecto);
+        server.delete("/api/v1/proyectos/{id}", cat::deleteProyecto);
 
         // Normas y Cláusulas
         server.get("/api/v1/normas", cat::listNormas);
@@ -230,6 +245,7 @@ public class App {
         System.out.println(" -> Swagger-UI (JettraFlux)     : http://localhost:" + port + "/swagger-ui");
         System.out.println(" -> Auth JWT (Login)            : http://localhost:" + port + "/api/auth/login");
         System.out.println(" -> Técnicos (@RestRepository)  : http://localhost:" + port + "/api/v1/tecnicos");
+        System.out.println(" -> Empresas & Sucursales       : http://localhost:" + port + "/api/v1/empresas | /api/v1/sucursales");
         System.out.println(" -> Clientes (DG-LSEMA-013)     : http://localhost:" + port + "/api/v1/clientes");
         System.out.println(" -> Proyectos                   : http://localhost:" + port + "/api/v1/proyectos");
         System.out.println(" -> Normas ASTM / Cláusulas     : http://localhost:" + port + "/api/v1/normas");

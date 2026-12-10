@@ -158,6 +158,138 @@ public class App {
             renderPage(res, "Servicios de Agrimensura y Topografía", "agrimensura", session, req, content);
         }));
 
+        // ---- Empresas / Instituciones (CRUD, Paginación, Imprimir y Exportar XLS) ----
+        server.get("/empresas", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> empresas = apiClient.listEmpresas(session.jwtToken(), q);
+            Map<String, Object> editingEmpresa = findById(empresas, editId);
+            if (editingEmpresa == null && editId != null && !editId.isBlank()) {
+                Map<String, Object> fetched = apiClient.getEmpresa(session.jwtToken(), editId);
+                if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
+                    editingEmpresa = fetched;
+                }
+            }
+            renderPage(res, "Empresas e Instituciones", "empresas", session, req,
+                    EmpresasSucursalesFluxView.buildEmpresas(empresas, editingEmpresa, q, page, size));
+        }));
+
+        server.post("/empresas", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.createEmpresa(session.jwtToken(), buildEmpresaPayload(form));
+            redirectResult(res, "/empresas", result, "Empresa registrada correctamente.");
+        }));
+
+        server.post("/empresas/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "empresaId", "");
+            Map<String, Object> result = apiClient.updateEmpresa(session.jwtToken(), id, buildEmpresaPayload(form));
+            redirectResult(res, "/empresas", result, "Empresa actualizada correctamente.");
+        }));
+
+        server.post("/empresas/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "empresaId", "");
+            Map<String, Object> result = apiClient.deleteEmpresa(session.jwtToken(), id);
+            redirectResult(res, "/empresas", result, "Empresa eliminada correctamente.");
+        }));
+
+        server.get("/empresas/imprimir", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> empresas = apiClient.listEmpresas(session.jwtToken(), q);
+            List<String> headers = List.of("RUC", "DV", "Siglas", "Nombre / Institución", "Sede Central");
+            List<List<String>> rows = toEmpresaExportRows(empresas);
+            String filterSummary = (q != null && !q.isBlank()) ? "Búsqueda: " + q : "Listado completo de empresas";
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "DIRECTORIO DE EMPRESAS E INSTITUCIONES",
+                    "Catálogo Maestro de Empresas SASEIP",
+                    filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Empresas"));
+        }));
+
+        server.get("/empresas/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> empresas = apiClient.listEmpresas(session.jwtToken(), q);
+            List<String> headers = List.of("RUC", "DV", "Siglas", "Nombre / Institución", "Sede Central");
+            List<List<String>> rows = toEmpresaExportRows(empresas);
+            String filterSummary = (q != null && !q.isBlank()) ? "Filtro aplicado — Búsqueda: " + q : "Listado completo de empresas";
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Empresas", "Directorio de Empresas e Instituciones — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Empresas.xls\"")
+                    .body(xls);
+        }));
+
+        // ---- Sucursales asociadas a Empresas (CRUD, Paginación, Imprimir y Exportar XLS) ----
+        server.get("/sucursales", (req, res) -> withSession(req, res, session -> {
+            String empresaId = req.getQueryParam("empresaId");
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> empresas = apiClient.listEmpresas(session.jwtToken(), null);
+            List<Map<String, Object>> sucursales = apiClient.listSucursales(session.jwtToken(), empresaId, q);
+            Map<String, Object> editingSucursal = findById(sucursales, editId);
+            if (editingSucursal == null && editId != null && !editId.isBlank()) {
+                Map<String, Object> fetched = apiClient.getSucursal(session.jwtToken(), editId);
+                if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
+                    editingSucursal = fetched;
+                }
+            }
+            renderPage(res, "Sucursales por Empresa", "sucursales", session, req,
+                    EmpresasSucursalesFluxView.buildSucursales(empresas, sucursales, empresaId, editingSucursal, q, page, size));
+        }));
+
+        server.post("/sucursales", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.createSucursal(session.jwtToken(), buildSucursalPayload(form));
+            redirectResult(res, "/sucursales", result, "Sucursal registrada correctamente.");
+        }));
+
+        server.post("/sucursales/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "sucursalId", "");
+            Map<String, Object> result = apiClient.updateSucursal(session.jwtToken(), id, buildSucursalPayload(form));
+            redirectResult(res, "/sucursales", result, "Sucursal actualizada correctamente.");
+        }));
+
+        server.post("/sucursales/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "sucursalId", "");
+            Map<String, Object> result = apiClient.deleteSucursal(session.jwtToken(), id);
+            redirectResult(res, "/sucursales", result, "Sucursal eliminada correctamente.");
+        }));
+
+        server.get("/sucursales/imprimir", (req, res) -> withSession(req, res, session -> {
+            String empresaId = req.getQueryParam("empresaId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> empresas = apiClient.listEmpresas(session.jwtToken(), null);
+            List<Map<String, Object>> sucursales = apiClient.listSucursales(session.jwtToken(), empresaId, q);
+            List<String> headers = List.of("Código", "Empresa Asociada", "Sucursal / Sede", "Provincia", "Dirección", "Teléfono");
+            List<List<String>> rows = toSucursalExportRows(empresas, sucursales);
+            String filterSummary = buildSucursalesFilterSummary(empresaId, q);
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "DIRECTORIO DE SUCURSALES POR EMPRESA",
+                    "Catálogo Maestro de Sucursales SASEIP",
+                    filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Sucursales"));
+        }));
+
+        server.get("/sucursales/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String empresaId = req.getQueryParam("empresaId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> empresas = apiClient.listEmpresas(session.jwtToken(), null);
+            List<Map<String, Object>> sucursales = apiClient.listSucursales(session.jwtToken(), empresaId, q);
+            List<String> headers = List.of("Código", "Empresa Asociada", "Sucursal / Sede", "Provincia", "Dirección", "Teléfono");
+            List<List<String>> rows = toSucursalExportRows(empresas, sucursales);
+            String filterSummary = buildSucursalesFilterSummary(empresaId, q);
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Sucursales", "Directorio de Sucursales por Empresa — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Sucursales.xls\"")
+                    .body(xls);
+        }));
+
         // ---- Clientes (DG-LSEMA-013) con Datatable Paginado y CRUD completo ----
         server.get("/clientes", (req, res) -> withSession(req, res, session -> {
             String q = req.getQueryParam("q");
@@ -628,6 +760,72 @@ public class App {
         res.html(fluxRenderer.render(layout, "SASEIP — " + title));
     }
 
+    private static Map<String, Object> buildEmpresaPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("nombre", first(form, "nombre", ""));
+        payload.put("siglas", first(form, "siglas", ""));
+        payload.put("ruc", first(form, "ruc", ""));
+        payload.put("dv", first(form, "dv", "0"));
+        payload.put("direccionSedeCentral", first(form, "direccionSedeCentral", ""));
+        return payload;
+    }
+
+    private static Map<String, Object> buildSucursalPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("empresaId", first(form, "empresaId", ""));
+        payload.put("nombreSede", first(form, "nombreSede", ""));
+        payload.put("codigoCentro", first(form, "codigoCentro", ""));
+        payload.put("provincia", first(form, "provincia", ""));
+        payload.put("direccion", first(form, "direccion", ""));
+        payload.put("telefono", first(form, "telefono", ""));
+        return payload;
+    }
+
+    private static List<List<String>> toEmpresaExportRows(List<Map<String, Object>> empresas) {
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> e : empresas) {
+            rows.add(List.of(
+                    String.valueOf(e.getOrDefault("ruc", "")),
+                    String.valueOf(e.getOrDefault("dv", "0")),
+                    String.valueOf(e.getOrDefault("siglas", "")),
+                    String.valueOf(e.getOrDefault("nombre", "")),
+                    String.valueOf(e.getOrDefault("direccionSedeCentral", ""))
+            ));
+        }
+        return rows;
+    }
+
+    private static List<List<String>> toSucursalExportRows(List<Map<String, Object>> empresas,
+                                                           List<Map<String, Object>> sucursales) {
+        Map<String, String> empresaNames = new LinkedHashMap<>();
+        for (Map<String, Object> e : empresas) {
+            String eid = String.valueOf(e.getOrDefault("id", ""));
+            String siglas = String.valueOf(e.getOrDefault("siglas", ""));
+            String nombre = String.valueOf(e.getOrDefault("nombre", ""));
+            empresaNames.put(eid, siglas.isBlank() ? nombre : (siglas + " — " + nombre));
+        }
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> s : sucursales) {
+            String eid = String.valueOf(s.getOrDefault("empresaId", ""));
+            rows.add(List.of(
+                    String.valueOf(s.getOrDefault("codigoCentro", "")),
+                    empresaNames.getOrDefault(eid, eid),
+                    String.valueOf(s.getOrDefault("nombreSede", "")),
+                    String.valueOf(s.getOrDefault("provincia", "")),
+                    String.valueOf(s.getOrDefault("direccion", "")),
+                    String.valueOf(s.getOrDefault("telefono", ""))
+            ));
+        }
+        return rows;
+    }
+
+    private static String buildSucursalesFilterSummary(String empresaId, String q) {
+        List<String> parts = new ArrayList<>();
+        if (empresaId != null && !empresaId.isBlank()) parts.add("Empresa ID: " + empresaId);
+        if (q != null && !q.isBlank()) parts.add("Búsqueda: " + q);
+        return parts.isEmpty() ? "Listado completo de sucursales" : String.join(" | ", parts);
+    }
+
     private static Map<String, Object> buildClientePayload(Map<String, List<String>> form) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("tipoCliente", first(form, "tipoCliente", "NATURAL"));
@@ -853,6 +1051,7 @@ public class App {
         System.out.println("==================================================================================");
         System.out.println(" -> Login SASEIP                : http://localhost:" + port + "/login");
         System.out.println(" -> Dashboard                   : http://localhost:" + port + "/dashboard");
+        System.out.println(" -> Empresas & Sucursales       : http://localhost:" + port + "/empresas | /sucursales");
         System.out.println(" -> Clientes (DG-LSEMA-013)     : http://localhost:" + port + "/clientes");
         System.out.println(" -> Proyectos                   : http://localhost:" + port + "/proyectos");
         System.out.println(" -> Técnicos & Normas           : http://localhost:" + port + "/tecnicos | /normas");

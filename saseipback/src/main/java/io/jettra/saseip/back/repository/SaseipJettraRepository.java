@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * (JettraStoreDriver) sobre la base de datos {@code saseip_lsema_db}.
  * Implementa además {@link TecnicoRepository} para respaldar {@code TecnicoRestRepository}.
  */
-public class SaseipJettraRepository implements TecnicoRepository {
+public class SaseipJettraRepository implements TecnicoRepository, EmpresaRepository, SucursalRepository {
 
     public static final String ENGINE = "DOCUMENT";
 
@@ -111,9 +111,23 @@ public class SaseipJettraRepository implements TecnicoRepository {
         return e;
     }
 
+    public EmpresaInstitucion findEmpresaById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_EMPRESAS, id.trim());
+        return doc != null ? DomainMapper.toEmpresa(doc) : null;
+    }
+
     public List<EmpresaInstitucion> findAllEmpresas() {
         return client.findAllBucketRecords(database, BUCKET_EMPRESAS).stream()
-                .filter(Objects::nonNull).map(DomainMapper::toEmpresa).toList();
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toEmpresa)
+                .sorted(Comparator.comparing(EmpresaInstitucion::nombre, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    public boolean deleteEmpresa(String id) {
+        if (id == null || id.isBlank()) return false;
+        return client.deleteBucketRecord(database, ENGINE, BUCKET_EMPRESAS, id.trim());
     }
 
     public Sucursal saveSucursal(Sucursal s) {
@@ -121,9 +135,31 @@ public class SaseipJettraRepository implements TecnicoRepository {
         return s;
     }
 
+    public Sucursal findSucursalById(String id) {
+        if (id == null || id.isBlank()) return null;
+        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_SUCURSALES, id.trim());
+        return doc != null ? DomainMapper.toSucursal(doc) : null;
+    }
+
     public List<Sucursal> findAllSucursales() {
         return client.findAllBucketRecords(database, BUCKET_SUCURSALES).stream()
-                .filter(Objects::nonNull).map(DomainMapper::toSucursal).toList();
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toSucursal)
+                .sorted(Comparator.comparing(Sucursal::nombreSede, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    public List<Sucursal> findSucursalesByEmpresa(String empresaId) {
+        if (empresaId == null || empresaId.isBlank()) return findAllSucursales();
+        String target = empresaId.trim();
+        return findAllSucursales().stream()
+                .filter(s -> target.equalsIgnoreCase(s.empresaId()))
+                .toList();
+    }
+
+    public boolean deleteSucursal(String id) {
+        if (id == null || id.isBlank()) return false;
+        return client.deleteBucketRecord(database, ENGINE, BUCKET_SUCURSALES, id.trim());
     }
 
     // ================= TECNICOS (TecnicoRepository @RestRepository) =================

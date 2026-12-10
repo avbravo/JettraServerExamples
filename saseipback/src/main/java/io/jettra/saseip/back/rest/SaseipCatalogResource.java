@@ -65,6 +65,8 @@ public class SaseipCatalogResource {
         body.put("database", database);
         body.put("javaVersion", System.getProperty("java.version"));
         body.put("clientesCount", repo.findAllClientes().size());
+        body.put("empresasCount", repo.findAllEmpresas().size());
+        body.put("sucursalesCount", repo.findAllSucursales().size());
         body.put("proyectosCount", repo.findAllProyectos().size());
         body.put("tecnicosCount", repo.count());
         body.put("normasCount", repo.findAllNormas().size());
@@ -73,6 +75,131 @@ public class SaseipCatalogResource {
         body.put("facturasCount", repo.findAllFacturas().size());
         body.put("sucursales", repo.findAllSucursales().stream().map(DomainMapper::toMap).toList());
         res.json(body);
+    }
+
+    // ================= EMPRESAS E INSTITUCIONES =================
+
+    @GET
+    @Path("/empresas")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
+    @Operation(summary = "Listar o buscar empresas/instituciones por nombre, siglas o RUC")
+    public void listEmpresas(HttpRequest req, HttpResponse res) {
+        String q = req.getQueryParam("q");
+        res.json(service.buscarEmpresas(q).stream().map(DomainMapper::toMap).toList());
+    }
+
+    @GET
+    @Path("/empresas/{id}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
+    @Operation(summary = "Obtener empresa/institución por ID")
+    public void getEmpresa(HttpRequest req, HttpResponse res) {
+        EmpresaInstitucion e = service.getRepository().findEmpresaById(req.getPathParam("id"));
+        if (e != null) res.json(DomainMapper.toMap(e));
+        else res.status(404).json(Map.of("error", "Empresa no encontrada"));
+    }
+
+    @POST
+    @Path("/empresas")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
+    @Operation(summary = "Registrar nueva empresa/institución")
+    public void createEmpresa(HttpRequest req, HttpResponse res) {
+        try {
+            Map<?, ?> payload = req.getBodyAsJson(Map.class);
+            EmpresaInstitucion saved = service.crearOActualizarEmpresa(payload, null);
+            res.status(201).json(DomainMapper.toMap(saved));
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PUT
+    @Path("/empresas/{id}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
+    @Operation(summary = "Actualizar empresa/institución existente")
+    public void updateEmpresa(HttpRequest req, HttpResponse res) {
+        try {
+            Map<?, ?> payload = req.getBodyAsJson(Map.class);
+            EmpresaInstitucion saved = service.crearOActualizarEmpresa(payload, req.getPathParam("id"));
+            res.json(DomainMapper.toMap(saved));
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DELETE
+    @Path("/empresas/{id}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
+    @Operation(summary = "Eliminar empresa/institución por ID")
+    public void deleteEmpresa(HttpRequest req, HttpResponse res) {
+        try {
+            String id = req.getPathParam("id");
+            boolean deleted = service.eliminarEmpresa(id);
+            if (deleted) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "Empresa no encontrada: " + id));
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // ================= SUCURSALES (ASOCIADAS A EMPRESAS) =================
+
+    @GET
+    @Path("/sucursales")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
+    @Operation(summary = "Listar sucursales (filtrables por empresaId y búsqueda q)")
+    public void listSucursales(HttpRequest req, HttpResponse res) {
+        String empresaId = req.getQueryParam("empresaId");
+        String q = req.getQueryParam("q");
+        res.json(service.buscarSucursales(empresaId, q).stream().map(DomainMapper::toMap).toList());
+    }
+
+    @GET
+    @Path("/sucursales/{id}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
+    @Operation(summary = "Obtener sucursal por ID")
+    public void getSucursal(HttpRequest req, HttpResponse res) {
+        Sucursal s = service.getRepository().findSucursalById(req.getPathParam("id"));
+        if (s != null) res.json(DomainMapper.toMap(s));
+        else res.status(404).json(Map.of("error", "Sucursal no encontrada"));
+    }
+
+    @POST
+    @Path("/sucursales")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
+    @Operation(summary = "Registrar nueva sucursal asociada a una empresa")
+    public void createSucursal(HttpRequest req, HttpResponse res) {
+        try {
+            Map<?, ?> payload = req.getBodyAsJson(Map.class);
+            Sucursal saved = service.crearOActualizarSucursal(payload, null);
+            res.status(201).json(DomainMapper.toMap(saved));
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PUT
+    @Path("/sucursales/{id}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
+    @Operation(summary = "Actualizar sucursal existente")
+    public void updateSucursal(HttpRequest req, HttpResponse res) {
+        try {
+            Map<?, ?> payload = req.getBodyAsJson(Map.class);
+            Sucursal saved = service.crearOActualizarSucursal(payload, req.getPathParam("id"));
+            res.json(DomainMapper.toMap(saved));
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DELETE
+    @Path("/sucursales/{id}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
+    @Operation(summary = "Eliminar sucursal por ID")
+    public void deleteSucursal(HttpRequest req, HttpResponse res) {
+        String id = req.getPathParam("id");
+        boolean deleted = service.getRepository().deleteSucursal(id);
+        if (deleted) res.json(Map.of("deleted", true, "id", id));
+        else res.status(404).json(Map.of("error", "Sucursal no encontrada: " + id));
     }
 
     // ================= CLIENTES (DG-LSEMA-013) =================
