@@ -280,12 +280,14 @@ public class SaseipLayoutView extends FluxView {
     }
 
     private Widget buildFooter() {
-        Div left = Div.of(Text.of("UTP — Centro Regional de Azuero • LSEMA • JettraFlux Pure Java 25 Reactive UI"));
+        Span left = Span.of(SaseipMessages.get("layout.footer.text"));
+        left.modifier(new Modifier().cssClass("flux-footer-left"));
         Span backendBadge = Span.of("● " + backendUrl);
         backendBadge.modifier(new Modifier().style("color: var(--success); font-weight: 700;"));
-        Div right = Div.of(Span.of("Backend JWT: "), backendBadge);
+        Span right = Span.of(Span.of(SaseipMessages.get("layout.footer.backend")), backendBadge);
+        right.modifier(new Modifier().cssClass("flux-footer-right"));
         Div footer = Div.of(left, right);
-        footer.modifier(new Modifier().cssClass("ui-layout-footer flux-layout-footer"));
+        footer.modifier(new Modifier().cssClass("flux-layout-footer"));
         return footer;
     }
 
@@ -512,9 +514,17 @@ public class SaseipLayoutView extends FluxView {
 
             .flux-layout-footer {
               background: var(--bg-footer); border-top: 1px solid var(--border-subtle);
-              color: var(--text-muted); padding: 0.75rem 1.5rem; font-size: 0.78rem;
-              display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;
-              width: 100%; max-width: 100%;
+              color: var(--text-muted); padding: 0 1rem !important; font-size: 0.74rem; line-height: 1 !important;
+              height: 36px !important; min-height: 36px !important; max-height: 36px !important;
+              display: flex !important; flex-direction: row !important; justify-content: space-between !important;
+              align-items: center !important; flex-wrap: nowrap !important; gap: 0.75rem;
+              width: 100%; max-width: 100%; flex-shrink: 0; overflow: hidden; white-space: nowrap;
+            }
+            .flux-footer-left {
+              min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            }
+            .flux-footer-right {
+              flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap;
             }
 
             /* Componentes JettraFlux reutilizables y responsivos (min-width:0 evita desbordes en móvil 360px) */
@@ -668,7 +678,8 @@ public class SaseipLayoutView extends FluxView {
               .saseip-grid-4, .saseip-grid-6 { grid-template-columns: minmax(0, 1fr); }
               .app-table th, .app-table td { padding: 0.48rem 0.52rem; font-size: 0.76rem; }
               .datatable-pagination { flex-direction: column; align-items: stretch !important; gap: 0.55rem !important; }
-              .flux-layout-footer { padding: 0.65rem 0.75rem; font-size: 0.72rem; }
+              .flux-layout-footer { padding: 0 0.65rem !important; font-size: 0.7rem; height: 32px !important; min-height: 32px !important; max-height: 32px !important; }
+              .flux-footer-right { display: none !important; }
             }
             @media (max-width: 480px) {
               .hide-xs { display: none !important; }
