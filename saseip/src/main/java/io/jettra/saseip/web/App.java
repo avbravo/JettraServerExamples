@@ -287,14 +287,22 @@ public class App {
         }));
 
         server.get("/distritos", (req, res) -> withSession(req, res, session -> {
+            String paisId = req.getQueryParam("paisId");
             String provinciaId = req.getQueryParam("provinciaId");
+            String distritoId = req.getQueryParam("distritoId");
             String q = req.getQueryParam("q");
             String editId = req.getQueryParam("editId");
             int page = parseIntOr(req.getQueryParam("page"), 1);
             int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), null);
             List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
-            List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), provinciaId, q);
-            Map<String, Object> editingDistrito = findById(distritos, editId);
+            List<Map<String, Object>> allDistritos = apiClient.listDistritos(session.jwtToken(), null, null);
+            List<Map<String, Object>> filteredDistritos = filterDistritosCascade(
+                    provincias, allDistritos, paisId, provinciaId, distritoId, q);
+            Map<String, Object> editingDistrito = findById(filteredDistritos, editId);
+            if (editingDistrito == null) {
+                editingDistrito = findById(allDistritos, editId);
+            }
             if (editingDistrito == null && editId != null && !editId.isBlank()) {
                 Map<String, Object> fetched = apiClient.getDistrito(session.jwtToken(), editId);
                 if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
@@ -302,7 +310,9 @@ public class App {
                 }
             }
             renderPage(res, "Distritos por Provincia", "distritos", session, req,
-                    GeografiaFluxView.buildDistritos(provincias, distritos, provinciaId, editingDistrito, q, page, size));
+                    GeografiaFluxView.buildDistritos(
+                            paises, provincias, allDistritos, filteredDistritos,
+                            paisId, provinciaId, distritoId, editingDistrito, q, page, size));
         }));
 
         server.post("/distritos", (req, res) -> withSession(req, res, session -> {
@@ -326,26 +336,34 @@ public class App {
         }));
 
         server.get("/distritos/imprimir", (req, res) -> withSession(req, res, session -> {
+            String paisId = req.getQueryParam("paisId");
             String provinciaId = req.getQueryParam("provinciaId");
+            String distritoId = req.getQueryParam("distritoId");
             String q = req.getQueryParam("q");
             List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
-            List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), provinciaId, q);
+            List<Map<String, Object>> allDistritos = apiClient.listDistritos(session.jwtToken(), null, null);
+            List<Map<String, Object>> distritos = filterDistritosCascade(
+                    provincias, allDistritos, paisId, provinciaId, distritoId, q);
             List<String> headers = List.of("Código", "Provincia", "Distrito", "Estado");
             List<List<String>> rows = toDistritoExportRows(provincias, distritos);
-            String filterSummary = buildGeoFilterSummary("Provincia ID", provinciaId, q, "Listado completo de distritos");
+            String filterSummary = buildGeoMultiFilterSummary(paisId, provinciaId, distritoId, null, q, "Listado completo de distritos");
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
                     "CATÁLOGO DE DISTRITOS", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Distritos"));
         }));
 
         server.get("/distritos/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String paisId = req.getQueryParam("paisId");
             String provinciaId = req.getQueryParam("provinciaId");
+            String distritoId = req.getQueryParam("distritoId");
             String q = req.getQueryParam("q");
             List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
-            List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), provinciaId, q);
+            List<Map<String, Object>> allDistritos = apiClient.listDistritos(session.jwtToken(), null, null);
+            List<Map<String, Object>> distritos = filterDistritosCascade(
+                    provincias, allDistritos, paisId, provinciaId, distritoId, q);
             List<String> headers = List.of("Código", "Provincia", "Distrito", "Estado");
             List<List<String>> rows = toDistritoExportRows(provincias, distritos);
-            String filterSummary = buildGeoFilterSummary("Provincia ID", provinciaId, q, "Listado completo de distritos");
+            String filterSummary = buildGeoMultiFilterSummary(paisId, provinciaId, distritoId, null, q, "Listado completo de distritos");
             byte[] xls = SaseipFluxUi.exportToXlsBytes("Distritos", "Catálogo de Distritos — SASEIP", filterSummary, headers, rows);
             res.contentType("application/vnd.ms-excel; charset=UTF-8")
                     .header("Content-Disposition", "attachment; filename=\"SASEIP_Distritos.xls\"")
@@ -353,14 +371,24 @@ public class App {
         }));
 
         server.get("/corregimientos", (req, res) -> withSession(req, res, session -> {
+            String paisId = req.getQueryParam("paisId");
+            String provinciaId = req.getQueryParam("provinciaId");
             String distritoId = req.getQueryParam("distritoId");
+            String corregimientoId = req.getQueryParam("corregimientoId");
             String q = req.getQueryParam("q");
             String editId = req.getQueryParam("editId");
             int page = parseIntOr(req.getQueryParam("page"), 1);
             int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> paises = apiClient.listPaises(session.jwtToken(), null);
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
             List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), null, null);
-            List<Map<String, Object>> corregimientos = apiClient.listCorregimientos(session.jwtToken(), distritoId, q);
-            Map<String, Object> editingCorregimiento = findById(corregimientos, editId);
+            List<Map<String, Object>> allCorregimientos = apiClient.listCorregimientos(session.jwtToken(), null, null);
+            List<Map<String, Object>> filteredCorregimientos = filterCorregimientosCascade(
+                    provincias, distritos, allCorregimientos, paisId, provinciaId, distritoId, corregimientoId, q);
+            Map<String, Object> editingCorregimiento = findById(filteredCorregimientos, editId);
+            if (editingCorregimiento == null) {
+                editingCorregimiento = findById(allCorregimientos, editId);
+            }
             if (editingCorregimiento == null && editId != null && !editId.isBlank()) {
                 Map<String, Object> fetched = apiClient.getCorregimiento(session.jwtToken(), editId);
                 if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
@@ -368,7 +396,9 @@ public class App {
                 }
             }
             renderPage(res, "Corregimientos por Distrito", "corregimientos", session, req,
-                    GeografiaFluxView.buildCorregimientos(distritos, corregimientos, distritoId, editingCorregimiento, q, page, size));
+                    GeografiaFluxView.buildCorregimientos(
+                            paises, provincias, distritos, allCorregimientos, filteredCorregimientos,
+                            paisId, provinciaId, distritoId, corregimientoId, editingCorregimiento, q, page, size));
         }));
 
         server.post("/corregimientos", (req, res) -> withSession(req, res, session -> {
@@ -392,26 +422,38 @@ public class App {
         }));
 
         server.get("/corregimientos/imprimir", (req, res) -> withSession(req, res, session -> {
+            String paisId = req.getQueryParam("paisId");
+            String provinciaId = req.getQueryParam("provinciaId");
             String distritoId = req.getQueryParam("distritoId");
+            String corregimientoId = req.getQueryParam("corregimientoId");
             String q = req.getQueryParam("q");
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
             List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), null, null);
-            List<Map<String, Object>> corregimientos = apiClient.listCorregimientos(session.jwtToken(), distritoId, q);
+            List<Map<String, Object>> allCorregimientos = apiClient.listCorregimientos(session.jwtToken(), null, null);
+            List<Map<String, Object>> corregimientos = filterCorregimientosCascade(
+                    provincias, distritos, allCorregimientos, paisId, provinciaId, distritoId, corregimientoId, q);
             List<String> headers = List.of("Código", "Distrito", "Corregimiento", "Estado");
             List<List<String>> rows = toCorregimientoExportRows(distritos, corregimientos);
-            String filterSummary = buildGeoFilterSummary("Distrito ID", distritoId, q, "Listado completo de corregimientos");
+            String filterSummary = buildGeoMultiFilterSummary(paisId, provinciaId, distritoId, corregimientoId, q, "Listado completo de corregimientos");
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
                     "CATÁLOGO DE CORREGIMIENTOS", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Corregimientos"));
         }));
 
         server.get("/corregimientos/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String paisId = req.getQueryParam("paisId");
+            String provinciaId = req.getQueryParam("provinciaId");
             String distritoId = req.getQueryParam("distritoId");
+            String corregimientoId = req.getQueryParam("corregimientoId");
             String q = req.getQueryParam("q");
+            List<Map<String, Object>> provincias = apiClient.listProvincias(session.jwtToken(), null, null);
             List<Map<String, Object>> distritos = apiClient.listDistritos(session.jwtToken(), null, null);
-            List<Map<String, Object>> corregimientos = apiClient.listCorregimientos(session.jwtToken(), distritoId, q);
+            List<Map<String, Object>> allCorregimientos = apiClient.listCorregimientos(session.jwtToken(), null, null);
+            List<Map<String, Object>> corregimientos = filterCorregimientosCascade(
+                    provincias, distritos, allCorregimientos, paisId, provinciaId, distritoId, corregimientoId, q);
             List<String> headers = List.of("Código", "Distrito", "Corregimiento", "Estado");
             List<List<String>> rows = toCorregimientoExportRows(distritos, corregimientos);
-            String filterSummary = buildGeoFilterSummary("Distrito ID", distritoId, q, "Listado completo de corregimientos");
+            String filterSummary = buildGeoMultiFilterSummary(paisId, provinciaId, distritoId, corregimientoId, q, "Listado completo de corregimientos");
             byte[] xls = SaseipFluxUi.exportToXlsBytes("Corregimientos", "Catálogo de Corregimientos — SASEIP", filterSummary, headers, rows);
             res.contentType("application/vnd.ms-excel; charset=UTF-8")
                     .header("Content-Disposition", "attachment; filename=\"SASEIP_Corregimientos.xls\"")
@@ -1201,6 +1243,83 @@ public class App {
         if (parentId != null && !parentId.isBlank()) parts.add(parentLabel + ": " + parentId);
         if (q != null && !q.isBlank()) parts.add("Búsqueda: " + q);
         return parts.isEmpty() ? defaultMsg : String.join(" | ", parts);
+    }
+
+    private static String buildGeoMultiFilterSummary(String paisId, String provinciaId, String distritoId,
+                                                     String corregimientoId, String q, String defaultMsg) {
+        List<String> parts = new ArrayList<>();
+        if (paisId != null && !paisId.isBlank()) parts.add("País: " + paisId);
+        if (provinciaId != null && !provinciaId.isBlank()) parts.add("Provincia: " + provinciaId);
+        if (distritoId != null && !distritoId.isBlank()) parts.add("Distrito: " + distritoId);
+        if (corregimientoId != null && !corregimientoId.isBlank()) parts.add("Corregimiento: " + corregimientoId);
+        if (q != null && !q.isBlank()) parts.add("Búsqueda: " + q);
+        return parts.isEmpty() ? defaultMsg : String.join(" | ", parts);
+    }
+
+    private static List<Map<String, Object>> filterDistritosCascade(List<Map<String, Object>> provincias,
+                                                                    List<Map<String, Object>> distritos,
+                                                                    String paisId,
+                                                                    String provinciaId,
+                                                                    String distritoId,
+                                                                    String q) {
+        Map<String, String> provToPais = new LinkedHashMap<>();
+        for (Map<String, Object> pr : provincias) {
+            provToPais.put(String.valueOf(pr.getOrDefault("id", "")), String.valueOf(pr.getOrDefault("paisId", "")));
+        }
+        String needle = (q != null && !q.isBlank()) ? q.trim().toLowerCase(Locale.ROOT) : "";
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> d : distritos) {
+            String did = String.valueOf(d.getOrDefault("id", ""));
+            String prid = String.valueOf(d.getOrDefault("provinciaId", ""));
+            String pid = provToPais.getOrDefault(prid, "");
+            if (paisId != null && !paisId.isBlank() && !paisId.equalsIgnoreCase(pid)) continue;
+            if (provinciaId != null && !provinciaId.isBlank() && !provinciaId.equalsIgnoreCase(prid)) continue;
+            if (distritoId != null && !distritoId.isBlank() && !distritoId.equalsIgnoreCase(did)) continue;
+            if (!needle.isEmpty()) {
+                String nom = String.valueOf(d.getOrDefault("nombre", "")).toLowerCase(Locale.ROOT);
+                String cod = String.valueOf(d.getOrDefault("codigo", "")).toLowerCase(Locale.ROOT);
+                if (!nom.contains(needle) && !cod.contains(needle)) continue;
+            }
+            out.add(d);
+        }
+        return out;
+    }
+
+    private static List<Map<String, Object>> filterCorregimientosCascade(List<Map<String, Object>> provincias,
+                                                                         List<Map<String, Object>> distritos,
+                                                                         List<Map<String, Object>> corregimientos,
+                                                                         String paisId,
+                                                                         String provinciaId,
+                                                                         String distritoId,
+                                                                         String corregimientoId,
+                                                                         String q) {
+        Map<String, String> provToPais = new LinkedHashMap<>();
+        for (Map<String, Object> pr : provincias) {
+            provToPais.put(String.valueOf(pr.getOrDefault("id", "")), String.valueOf(pr.getOrDefault("paisId", "")));
+        }
+        Map<String, String> distToProv = new LinkedHashMap<>();
+        for (Map<String, Object> d : distritos) {
+            distToProv.put(String.valueOf(d.getOrDefault("id", "")), String.valueOf(d.getOrDefault("provinciaId", "")));
+        }
+        String needle = (q != null && !q.isBlank()) ? q.trim().toLowerCase(Locale.ROOT) : "";
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> c : corregimientos) {
+            String cid = String.valueOf(c.getOrDefault("id", ""));
+            String did = String.valueOf(c.getOrDefault("distritoId", ""));
+            String prid = distToProv.getOrDefault(did, "");
+            String pid = provToPais.getOrDefault(prid, "");
+            if (paisId != null && !paisId.isBlank() && !paisId.equalsIgnoreCase(pid)) continue;
+            if (provinciaId != null && !provinciaId.isBlank() && !provinciaId.equalsIgnoreCase(prid)) continue;
+            if (distritoId != null && !distritoId.isBlank() && !distritoId.equalsIgnoreCase(did)) continue;
+            if (corregimientoId != null && !corregimientoId.isBlank() && !corregimientoId.equalsIgnoreCase(cid)) continue;
+            if (!needle.isEmpty()) {
+                String nom = String.valueOf(c.getOrDefault("nombre", "")).toLowerCase(Locale.ROOT);
+                String cod = String.valueOf(c.getOrDefault("codigo", "")).toLowerCase(Locale.ROOT);
+                if (!nom.contains(needle) && !cod.contains(needle)) continue;
+            }
+            out.add(c);
+        }
+        return out;
     }
 
     private static Map<String, Object> buildClientePayload(Map<String, List<String>> form) {

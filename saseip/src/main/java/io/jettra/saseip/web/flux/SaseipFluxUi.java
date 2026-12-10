@@ -156,7 +156,13 @@ public final class SaseipFluxUi {
     }
 
     public static JettraFluxSelect selectCompact(String name, String extraStyle) {
-        JettraFluxSelect sel = JettraFluxSelect.of(name);
+        return selectCompactWithId(null, name, extraStyle);
+    }
+
+    public static JettraFluxSelect selectCompactWithId(String id, String name, String extraStyle) {
+        JettraFluxSelect sel = (id != null && !id.isBlank())
+                ? JettraFluxSelect.of(id, name)
+                : JettraFluxSelect.of(name);
         sel.modifier(new Modifier().cssClass("app-select").style(SELECT_BASE_STYLE + " " + extraStyle));
         return sel;
     }

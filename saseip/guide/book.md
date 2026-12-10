@@ -222,3 +222,16 @@ Siguiendo el mismo patrón de **RF-06**, se migraron los formularios de creació
 - **Acción-1 (`/clientes`):** `ClientesProyectosFluxView.buildClientes` usa `cliente-form-modal` (`btn-nuevo-cliente`, `saseipOpenClienteNuevo`, `saseipOpenClienteEditar`) preservando radio buttons Natural/Jurídico y formateo de Cédula/RUC.
 - **Acción-2 (`/proyectos`):** `ClientesProyectosFluxView.buildProyectos` usa `proyecto-form-modal` (`btn-nuevo-proyecto`, `saseipOpenProyectoNuevo`, `saseipOpenProyectoEditar`) incluyendo la sección del Representante Técnico en Obra.
 - **Acción-3 (`/tecnicos`):** `TecnicosNormasFluxView.buildTecnicos` usa `tecnico-form-modal` (`btn-nuevo-tecnico`, `saseipOpenTecnicoNuevo`, `saseipOpenTecnicoEditar`) incluyendo los checkboxes de Rol Conductor y Rol Ayudante.
+
+---
+
+## 13. RF-08: Select One en Cascada en `/distritos` y `/corregimientos`
+
+En `GeografiaFluxView` y `App` se añadieron filtros y diálogos jerárquicos con `JettraFluxSelect` en cascada:
+
+- **`/distritos`:**
+  - **Filtro principal (`Catálogo de Distritos por Provincia`):** Select One **País** (`dist-filter-pais`) + Select One **Provincia** (`dist-filter-provincia`) + Select One **Distrito** (`dist-filter-distrito`) + búsqueda `q`, sincronizados en cascada y propagados en paginación, impresión y exportación XLS.
+  - **Diálogo Crear / Editar (`distrito-form-modal`):** Select One **País** (`distrito-pais-select`) + Select One **Provincia** (`distrito-parent-select`), recargando automáticamente las provincias al cambiar de país y precargando ambos niveles al editar.
+- **`/corregimientos`:**
+  - **Filtro principal (`Catálogo de Corregimientos por Distrito`):** Select One **País** (`corr-filter-pais`) + Select One **Provincia** (`corr-filter-provincia`) + Select One **Distrito** (`corr-filter-distrito`) + Select One **Corregimiento** (`corr-filter-corregimiento`) + búsqueda `q`, sincronizados en cascada y propagados en paginación, impresión y exportación XLS.
+  - **Diálogo Crear / Editar (`corregimiento-form-modal`):** Select One **País** (`corregimiento-pais-select`) + Select One **Provincia** (`corregimiento-provincia-select`) + Select One **Distrito** (`corregimiento-parent-select`), recargando automáticamente provincias y distritos al seleccionar el nivel superior.

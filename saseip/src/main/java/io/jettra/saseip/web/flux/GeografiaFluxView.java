@@ -17,6 +17,7 @@ import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
+import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.i18n.SaseipMessages;
 
 import java.net.URLEncoder;
@@ -35,6 +36,8 @@ import java.util.Map;
  * {@code JettraConfirmDialog} (Eliminar).
  */
 public final class GeografiaFluxView {
+
+    private static final JettraJson JSON = new JettraJson();
 
     private GeografiaFluxView() {
     }
@@ -243,58 +246,616 @@ public final class GeografiaFluxView {
                 "provincias");
     }
 
-    // ================= DISTRITOS (/distritos) =================
+    // ================= DISTRITOS (/distritos) — RF-08 Cascada País -> Provincia -> Distrito =================
 
-    public static Widget buildDistritos(List<Map<String, Object>> provincias,
+    public static Widget buildDistritos(List<Map<String, Object>> paises,
+                                        List<Map<String, Object>> provincias,
+                                        List<Map<String, Object>> allDistritos,
                                         List<Map<String, Object>> distritos,
+                                        String selectedPaisId,
                                         String selectedProvinciaId,
+                                        String selectedDistritoId,
                                         Map<String, Object> editingDistrito,
                                         String searchQuery,
                                         int page,
                                         int pageSize) {
-        return buildHierarchicalGeoView(
-                "distrito",
-                "🏘️",
-                "/distritos",
-                "provinciaId",
-                "distritoId",
-                provincias,
-                distritos,
-                selectedProvinciaId,
-                editingDistrito,
-                searchQuery,
-                page,
-                pageSize,
-                "/corregimientos?distritoId=",
-                SaseipMessages.get("distritos.btn.corregimientos"),
-                "distritos");
+        Map<String, String> provToPais = new LinkedHashMap<>();
+        Map<String, String> provLabelById = new LinkedHashMap<>();
+        for (Map<String, Object> pr : provincias) {
+            String prid = str(pr.get("id"));
+            provToPais.put(prid, str(pr.get("paisId")));
+            provLabelById.put(prid, formatLabel(pr));
+        }
+        Map<String, String> distToProv = new LinkedHashMap<>();
+        for (Map<String, Object> d : allDistritos) {
+            distToProv.put(str(d.get("id")), str(d.get("provinciaId")));
+        }
+
+        // Resolver selección efectiva de filtro (País -> Provincia -> Distrito)
+        String effProvId = notBlank(selectedProvinciaId)
+                ? selectedProvinciaId.trim()
+                : (notBlank(selectedDistritoId) ? distToProv.getOrDefault(selectedDistritoId.trim(), "") : "");
+        String effPaisId = notBlank(selectedPaisId)
+                ? selectedPaisId.trim()
+                : (notBlank(effProvId) ? provToPais.getOrDefault(effProvId, "") : "");
+        String effDistId = notBlank(selectedDistritoId) ? selectedDistritoId.trim() : "";
+
+        boolean isEditing = editingDistrito != null && notBlank(str(editingDistrito.get("id")));
+        String editId = isEditing ? str(editingDistrito.get("id")) : "";
+        String editProvinciaId = isEditing ? str(editingDistrito.get("provinciaId")) : effProvId;
+        String editPaisId = notBlank(editProvinciaId)
+                ? provToPais.getOrDefault(editProvinciaId, effPaisId)
+                : (notBlank(effPaisId) ? effPaisId : (!paises.isEmpty() ? str(paises.get(0).get("id")) : ""));
+        String editCodigo = isEditing ? str(editingDistrito.get("codigo")) : "";
+        String editNombre = isEditing ? str(editingDistrito.get("nombre")) : "";
+        boolean editActivo = !isEditing || boolVal(editingDistrito.get("activo"), true);
+
+        // ---- Selects del Diálogo Modal: País + Provincia ----
+        JettraFluxSelect modalPaisSelect = SaseipFluxUi.select("distrito-pais-select", "paisId")
+                .required(true)
+                .onChange("saseipModalDistOnPaisChange()");
+        for (Map<String, Object> p : paises) {
+            String pid = str(p.get("id"));
+            modalPaisSelect.addOption(pid, formatLabel(p), pid.equals(editPaisId));
+        }
+
+        JettraFluxSelect modalProvSelect = SaseipFluxUi.select("distrito-parent-select", "provinciaId").required(true);
+        for (Map<String, Object> pr : provincias) {
+            String prid = str(pr.get("id"));
+            String pid = str(pr.get("paisId"));
+            if (!notBlank(editPaisId) || editPaisId.equals(pid)) {
+                modalProvSelect.addOption(prid, formatLabel(pr), prid.equals(editProvinciaId));
+            }
+        }
+
+        String modalId = "distrito-form-modal";
+        String titleCreate = SaseipMessages.get("distritos.title.create");
+        String titleEdit = SaseipMessages.get("distritos.title.edit");
+        String subCreate = SaseipMessages.get("distritos.sub.create");
+        String subEdit = SaseipMessages.get("distritos.sub.edit");
+        String badgeCreate = SaseipMessages.get("sucursales.modal.badge.create");
+        String badgeEdit = SaseipMessages.get("sucursales.modal.badge.edit");
+        String btnRegister = SaseipMessages.get("distritos.btn.register");
+        String btnSave = SaseipMessages.get("common.btn.save_changes");
+        String alertPrefix = SaseipMessages.format("distritos.editing.alert", "").trim();
+
+        InputHidden hiddenId = InputHidden.of("distritoId", editId);
+        hiddenId.id("distrito-modal-id");
+        Alert editingAlert = buildEditingAlert("distrito-editing-alert", "distrito-editing-alert-text",
+                isEditing, isEditing ? SaseipMessages.format("distritos.editing.alert", editNombre) : "");
+        JettraFluxSelect activoSelect = buildActivoSelect("distrito-activo", editActivo);
+
+        Div rowPaisProv = Div.of(
+                SaseipFluxUi.field(SaseipMessages.get("provincias.field.parent"), modalPaisSelect),
+                SaseipFluxUi.field(SaseipMessages.get("distritos.field.parent"), modalProvSelect)
+        );
+        rowPaisProv.modifier(new Modifier().cssClass("saseip-grid-2"));
+
+        Div rowCodeStatus = Div.of(
+                SaseipFluxUi.field(SaseipMessages.get("distritos.field.codigo"),
+                        SaseipFluxUi.textInputWithId("distrito-codigo", "codigo",
+                                SaseipMessages.get("distritos.field.codigo.placeholder"), editCodigo, false)),
+                SaseipFluxUi.field(SaseipMessages.get("geo.field.estado"), activoSelect)
+        );
+        rowCodeStatus.modifier(new Modifier().cssClass("saseip-grid-2"));
+
+        Row modalActions = buildModalActions(modalId, "distrito-modal-submit", "distrito-modal-cancel",
+                isEditing, btnRegister, btnSave);
+
+        Form modalForm = Form.of(
+                hiddenId,
+                editingAlert,
+                rowPaisProv,
+                SaseipFluxUi.field(SaseipMessages.get("distritos.field.nombre"),
+                        SaseipFluxUi.textInputWithId("distrito-nombre", "nombre",
+                                SaseipMessages.get("distritos.field.nombre.placeholder"), editNombre, true)),
+                rowCodeStatus,
+                modalActions
+        ).action(isEditing ? "/distritos/editar" : "/distritos").method("POST");
+        modalForm.id("distrito-modal-form");
+
+        JettraFluxModal modal = JettraFluxModal.of(modalId)
+                .header(buildModalHeader("🏘️", modalId, "distrito-modal-title", "distrito-modal-badge", "distrito-modal-subtitle",
+                        isEditing ? titleEdit : titleCreate,
+                        isEditing ? badgeEdit : badgeCreate,
+                        isEditing ? subEdit : subCreate,
+                        isEditing))
+                .maxWidth("620px")
+                .borderColor("rgba(139, 92, 246, 0.45)")
+                .glowColor("rgba(139, 92, 246, 0.18)")
+                .open(isEditing)
+                .addBody(modalForm);
+
+        // ---- Barra de Filtros en Cascada: Select One País + Select One Provincia + Select One Distrito ----
+        JettraFluxSelect filterPaisSelect = SaseipFluxUi.selectCompactWithId(
+                        "dist-filter-pais", "paisId", "min-width: 145px; width: auto;")
+                .onChange("saseipFilterDistOnPaisChange()");
+        filterPaisSelect.addOption("", SaseipMessages.get("provincias.filter.all"), !notBlank(effPaisId));
+        for (Map<String, Object> p : paises) {
+            String pid = str(p.get("id"));
+            filterPaisSelect.addOption(pid, formatLabel(p), pid.equals(effPaisId));
+        }
+
+        JettraFluxSelect filterProvSelect = SaseipFluxUi.selectCompactWithId(
+                        "dist-filter-provincia", "provinciaId", "min-width: 155px; width: auto;")
+                .onChange("saseipFilterDistOnProvChange()");
+        filterProvSelect.addOption("", SaseipMessages.get("distritos.filter.all"), !notBlank(effProvId));
+        for (Map<String, Object> pr : provincias) {
+            String prid = str(pr.get("id"));
+            String pid = str(pr.get("paisId"));
+            if (!notBlank(effPaisId) || effPaisId.equals(pid)) {
+                filterProvSelect.addOption(prid, formatLabel(pr), prid.equals(effProvId));
+            }
+        }
+
+        JettraFluxSelect filterDistSelect = SaseipFluxUi.selectCompactWithId(
+                "dist-filter-distrito", "distritoId", "min-width: 155px; width: auto;");
+        filterDistSelect.addOption("", SaseipMessages.get("corregimientos.filter.all"), !notBlank(effDistId));
+        for (Map<String, Object> d : allDistritos) {
+            String did = str(d.get("id"));
+            String prid = str(d.get("provinciaId"));
+            String pid = provToPais.getOrDefault(prid, "");
+            boolean matchPais = !notBlank(effPaisId) || effPaisId.equals(pid);
+            boolean matchProv = !notBlank(effProvId) || effProvId.equals(prid);
+            if (matchPais && matchProv) {
+                filterDistSelect.addOption(did, formatLabel(d), did.equals(effDistId));
+            }
+        }
+
+        int safeSize = SaseipFluxUi.normalizePageSize(pageSize);
+        List<String> filterPairs = new ArrayList<>();
+        Map<String, String> preserved = new LinkedHashMap<>();
+        if (notBlank(selectedPaisId)) {
+            filterPairs.add("paisId=" + URLEncoder.encode(selectedPaisId, StandardCharsets.UTF_8));
+            preserved.put("paisId", selectedPaisId);
+        }
+        if (notBlank(selectedProvinciaId)) {
+            filterPairs.add("provinciaId=" + URLEncoder.encode(selectedProvinciaId, StandardCharsets.UTF_8));
+            preserved.put("provinciaId", selectedProvinciaId);
+        }
+        if (notBlank(selectedDistritoId)) {
+            filterPairs.add("distritoId=" + URLEncoder.encode(selectedDistritoId, StandardCharsets.UTF_8));
+            preserved.put("distritoId", selectedDistritoId);
+        }
+        if (notBlank(searchQuery)) {
+            filterPairs.add("q=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8));
+            preserved.put("q", searchQuery);
+        }
+        String exportQuery = filterPairs.isEmpty() ? "" : "?" + String.join("&", filterPairs);
+
+        TextInput searchInput = TextInput.builder()
+                .name("q")
+                .placeholder(SaseipMessages.get("distritos.search.placeholder"))
+                .value(searchQuery != null ? searchQuery : "")
+                .modifier(new Modifier().cssClass("app-input").style("min-width: 130px; flex: 1 1 130px;"))
+                .build();
+
+        Form filterForm = Form.of(
+                InputHidden.of("size", String.valueOf(safeSize)),
+                filterPaisSelect,
+                filterProvSelect,
+                filterDistSelect,
+                searchInput,
+                SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.filter"), "app-btn-secondary")
+        ).action("/distritos").method("GET");
+        filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
+
+        Button newBtn = SaseipFluxUi.actionButton(
+                SaseipMessages.get("common.btn.new"),
+                "saseipOpenGeoNuevo_distrito('" + escapeJs(effPaisId) + "','" + escapeJs(effProvId) + "')",
+                "app-btn-primary app-btn-sm");
+        newBtn.id("btn-nuevo-distrito");
+
+        Row actionsBar = Row.of(
+                newBtn,
+                SaseipFluxUi.linkButton("/distritos/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
+                SaseipFluxUi.linkButton("/distritos/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
+        );
+        actionsBar.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
+
+        Row toolbar = Row.of(filterForm, actionsBar);
+        toolbar.modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"));
+
+        Div dirHeader = Div.of(SaseipFluxUi.sectionTitleNoMargin(SaseipMessages.get("distritos.dir.title")), toolbar);
+        dirHeader.modifier(new Modifier().cssClass("section-header-bar"));
+
+        List<List<Widget>> rows = new ArrayList<>();
+        for (Map<String, Object> d : distritos) {
+            String did = str(d.get("id"));
+            String prid = str(d.get("provinciaId"));
+            String pid = provToPais.getOrDefault(prid, "");
+            String codigo = str(d.get("codigo"));
+            String nombre = str(d.get("nombre"));
+            boolean activo = boolVal(d.get("activo"), true);
+            String provLabel = provLabelById.getOrDefault(prid, prid);
+
+            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+            editBtn.modifier(new Modifier()
+                    .attribute("type", "button")
+                    .attribute("onclick", "saseipOpenGeoEditar_distrito(this)")
+                    .attribute("data-id", SaseipLayoutView.esc(did))
+                    .attribute("data-pais-id", SaseipLayoutView.esc(pid))
+                    .attribute("data-parent-id", SaseipLayoutView.esc(prid))
+                    .attribute("data-codigo", SaseipLayoutView.esc(codigo))
+                    .attribute("data-nombre", SaseipLayoutView.esc(nombre))
+                    .attribute("data-activo", String.valueOf(activo))
+                    .cssClass("app-btn-primary app-btn-sm"));
+
+            Widget corrBtn = SaseipFluxUi.linkButton(
+                    "/corregimientos?distritoId=" + URLEncoder.encode(did, StandardCharsets.UTF_8),
+                    SaseipMessages.get("distritos.btn.corregimientos"),
+                    "app-btn-secondary app-btn-sm",
+                    false);
+            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-distrito", did,
+                    nombre + (codigo.isBlank() ? "" : " (" + codigo + ")"));
+
+            Widget actionsCell = Row.of(editBtn, corrBtn, delBtn)
+                    .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
+
+            rows.add(List.of(
+                    SaseipFluxUi.monoBold(codigo.isBlank() ? "—" : codigo),
+                    SaseipFluxUi.pill(provLabel, "pill-primary"),
+                    SaseipFluxUi.bold(nombre),
+                    SaseipFluxUi.pill(activo ? SaseipMessages.get("geo.estado.activo") : SaseipMessages.get("geo.estado.inactivo"),
+                            activo ? "pill-success" : "pill-danger"),
+                    actionsCell
+            ));
+        }
+
+        Widget table = SaseipFluxUi.paginatedDatatable(
+                "distritos-datatable",
+                List.of(
+                        SaseipMessages.get("distritos.col.codigo"),
+                        SaseipMessages.get("distritos.col.parent"),
+                        SaseipMessages.get("distritos.col.nombre"),
+                        SaseipMessages.get("geo.col.estado"),
+                        SaseipMessages.get("geo.col.acciones")),
+                rows, page, pageSize, "/distritos", preserved, SaseipMessages.get("distritos.item.label"));
+
+        Widget card = SaseipFluxUi.card(dirHeader, table);
+        Widget deleteDialog = SaseipFluxUi.confirmDeleteDialog(
+                "confirm-delete-distrito",
+                SaseipMessages.get("distritos.confirm.delete.title"),
+                SaseipMessages.get("distritos.confirm.delete.msg"),
+                SaseipMessages.get("distritos.confirm.delete.target"),
+                "/distritos/eliminar",
+                "distritoId");
+
+        RawScript script = RawScript.of(buildDistritoCascadeScript(
+                provincias, allDistritos, provToPais, modalId,
+                titleCreate, titleEdit, subCreate, subEdit,
+                badgeCreate, badgeEdit, btnRegister, btnSave, alertPrefix));
+
+        return Div.of(card, modal, deleteDialog, script);
     }
 
-    // ================= CORREGIMIENTOS (/corregimientos) =================
+    // ================= CORREGIMIENTOS (/corregimientos) — RF-08 Cascada País -> Provincia -> Distrito -> Corregimiento =================
 
-    public static Widget buildCorregimientos(List<Map<String, Object>> distritos,
+    public static Widget buildCorregimientos(List<Map<String, Object>> paises,
+                                             List<Map<String, Object>> provincias,
+                                             List<Map<String, Object>> distritos,
+                                             List<Map<String, Object>> allCorregimientos,
                                              List<Map<String, Object>> corregimientos,
+                                             String selectedPaisId,
+                                             String selectedProvinciaId,
                                              String selectedDistritoId,
+                                             String selectedCorregimientoId,
                                              Map<String, Object> editingCorregimiento,
                                              String searchQuery,
                                              int page,
                                              int pageSize) {
-        return buildHierarchicalGeoView(
-                "corregimiento",
-                "📍",
-                "/corregimientos",
-                "distritoId",
-                "corregimientoId",
-                distritos,
-                corregimientos,
-                selectedDistritoId,
-                editingCorregimiento,
-                searchQuery,
-                page,
-                pageSize,
-                null,
-                null,
-                "corregimientos");
+        Map<String, String> provToPais = new LinkedHashMap<>();
+        for (Map<String, Object> pr : provincias) {
+            provToPais.put(str(pr.get("id")), str(pr.get("paisId")));
+        }
+        Map<String, String> distToProv = new LinkedHashMap<>();
+        Map<String, String> distLabelById = new LinkedHashMap<>();
+        for (Map<String, Object> d : distritos) {
+            String did = str(d.get("id"));
+            distToProv.put(did, str(d.get("provinciaId")));
+            distLabelById.put(did, formatLabel(d));
+        }
+        Map<String, String> corrToDist = new LinkedHashMap<>();
+        for (Map<String, Object> c : allCorregimientos) {
+            corrToDist.put(str(c.get("id")), str(c.get("distritoId")));
+        }
+
+        // Resolver selección efectiva de filtro (País -> Provincia -> Distrito -> Corregimiento)
+        String effCorrId = notBlank(selectedCorregimientoId) ? selectedCorregimientoId.trim() : "";
+        String effDistId = notBlank(selectedDistritoId)
+                ? selectedDistritoId.trim()
+                : (notBlank(effCorrId) ? corrToDist.getOrDefault(effCorrId, "") : "");
+        String effProvId = notBlank(selectedProvinciaId)
+                ? selectedProvinciaId.trim()
+                : (notBlank(effDistId) ? distToProv.getOrDefault(effDistId, "") : "");
+        String effPaisId = notBlank(selectedPaisId)
+                ? selectedPaisId.trim()
+                : (notBlank(effProvId) ? provToPais.getOrDefault(effProvId, "") : "");
+
+        boolean isEditing = editingCorregimiento != null && notBlank(str(editingCorregimiento.get("id")));
+        String editId = isEditing ? str(editingCorregimiento.get("id")) : "";
+        String editDistritoId = isEditing ? str(editingCorregimiento.get("distritoId")) : effDistId;
+        String editProvinciaId = notBlank(editDistritoId)
+                ? distToProv.getOrDefault(editDistritoId, effProvId)
+                : effProvId;
+        String editPaisId = notBlank(editProvinciaId)
+                ? provToPais.getOrDefault(editProvinciaId, effPaisId)
+                : (notBlank(effPaisId) ? effPaisId : (!paises.isEmpty() ? str(paises.get(0).get("id")) : ""));
+        String editCodigo = isEditing ? str(editingCorregimiento.get("codigo")) : "";
+        String editNombre = isEditing ? str(editingCorregimiento.get("nombre")) : "";
+        boolean editActivo = !isEditing || boolVal(editingCorregimiento.get("activo"), true);
+
+        // ---- Selects del Diálogo Modal: País + Provincia + Distrito ----
+        JettraFluxSelect modalPaisSelect = SaseipFluxUi.select("corregimiento-pais-select", "paisId")
+                .required(true)
+                .onChange("saseipModalCorrOnPaisChange()");
+        for (Map<String, Object> p : paises) {
+            String pid = str(p.get("id"));
+            modalPaisSelect.addOption(pid, formatLabel(p), pid.equals(editPaisId));
+        }
+
+        JettraFluxSelect modalProvSelect = SaseipFluxUi.select("corregimiento-provincia-select", "provinciaId")
+                .required(true)
+                .onChange("saseipModalCorrOnProvChange()");
+        for (Map<String, Object> pr : provincias) {
+            String prid = str(pr.get("id"));
+            String pid = str(pr.get("paisId"));
+            if (!notBlank(editPaisId) || editPaisId.equals(pid)) {
+                modalProvSelect.addOption(prid, formatLabel(pr), prid.equals(editProvinciaId));
+            }
+        }
+
+        JettraFluxSelect modalDistSelect = SaseipFluxUi.select("corregimiento-parent-select", "distritoId").required(true);
+        for (Map<String, Object> d : distritos) {
+            String did = str(d.get("id"));
+            String prid = str(d.get("provinciaId"));
+            String pid = provToPais.getOrDefault(prid, "");
+            boolean matchPais = !notBlank(editPaisId) || editPaisId.equals(pid);
+            boolean matchProv = !notBlank(editProvinciaId) || editProvinciaId.equals(prid);
+            if (matchPais && matchProv) {
+                modalDistSelect.addOption(did, formatLabel(d), did.equals(editDistritoId));
+            }
+        }
+
+        String modalId = "corregimiento-form-modal";
+        String titleCreate = SaseipMessages.get("corregimientos.title.create");
+        String titleEdit = SaseipMessages.get("corregimientos.title.edit");
+        String subCreate = SaseipMessages.get("corregimientos.sub.create");
+        String subEdit = SaseipMessages.get("corregimientos.sub.edit");
+        String badgeCreate = SaseipMessages.get("sucursales.modal.badge.create");
+        String badgeEdit = SaseipMessages.get("sucursales.modal.badge.edit");
+        String btnRegister = SaseipMessages.get("corregimientos.btn.register");
+        String btnSave = SaseipMessages.get("common.btn.save_changes");
+        String alertPrefix = SaseipMessages.format("corregimientos.editing.alert", "").trim();
+
+        InputHidden hiddenId = InputHidden.of("corregimientoId", editId);
+        hiddenId.id("corregimiento-modal-id");
+        Alert editingAlert = buildEditingAlert("corregimiento-editing-alert", "corregimiento-editing-alert-text",
+                isEditing, isEditing ? SaseipMessages.format("corregimientos.editing.alert", editNombre) : "");
+        JettraFluxSelect activoSelect = buildActivoSelect("corregimiento-activo", editActivo);
+
+        Div rowPaisProv = Div.of(
+                SaseipFluxUi.field(SaseipMessages.get("provincias.field.parent"), modalPaisSelect),
+                SaseipFluxUi.field(SaseipMessages.get("distritos.field.parent"), modalProvSelect)
+        );
+        rowPaisProv.modifier(new Modifier().cssClass("saseip-grid-2"));
+
+        Div rowCodeStatus = Div.of(
+                SaseipFluxUi.field(SaseipMessages.get("corregimientos.field.codigo"),
+                        SaseipFluxUi.textInputWithId("corregimiento-codigo", "codigo",
+                                SaseipMessages.get("corregimientos.field.codigo.placeholder"), editCodigo, false)),
+                SaseipFluxUi.field(SaseipMessages.get("geo.field.estado"), activoSelect)
+        );
+        rowCodeStatus.modifier(new Modifier().cssClass("saseip-grid-2"));
+
+        Row modalActions = buildModalActions(modalId, "corregimiento-modal-submit", "corregimiento-modal-cancel",
+                isEditing, btnRegister, btnSave);
+
+        Form modalForm = Form.of(
+                hiddenId,
+                editingAlert,
+                rowPaisProv,
+                SaseipFluxUi.field(SaseipMessages.get("corregimientos.field.parent"), modalDistSelect),
+                SaseipFluxUi.field(SaseipMessages.get("corregimientos.field.nombre"),
+                        SaseipFluxUi.textInputWithId("corregimiento-nombre", "nombre",
+                                SaseipMessages.get("corregimientos.field.nombre.placeholder"), editNombre, true)),
+                rowCodeStatus,
+                modalActions
+        ).action(isEditing ? "/corregimientos/editar" : "/corregimientos").method("POST");
+        modalForm.id("corregimiento-modal-form");
+
+        JettraFluxModal modal = JettraFluxModal.of(modalId)
+                .header(buildModalHeader("📍", modalId, "corregimiento-modal-title", "corregimiento-modal-badge", "corregimiento-modal-subtitle",
+                        isEditing ? titleEdit : titleCreate,
+                        isEditing ? badgeEdit : badgeCreate,
+                        isEditing ? subEdit : subCreate,
+                        isEditing))
+                .maxWidth("640px")
+                .borderColor("rgba(139, 92, 246, 0.45)")
+                .glowColor("rgba(139, 92, 246, 0.18)")
+                .open(isEditing)
+                .addBody(modalForm);
+
+        // ---- Barra de Filtros en Cascada: País + Provincia + Distrito + Corregimiento ----
+        JettraFluxSelect filterPaisSelect = SaseipFluxUi.selectCompactWithId(
+                        "corr-filter-pais", "paisId", "min-width: 135px; width: auto;")
+                .onChange("saseipFilterCorrOnPaisChange()");
+        filterPaisSelect.addOption("", SaseipMessages.get("provincias.filter.all"), !notBlank(effPaisId));
+        for (Map<String, Object> p : paises) {
+            String pid = str(p.get("id"));
+            filterPaisSelect.addOption(pid, formatLabel(p), pid.equals(effPaisId));
+        }
+
+        JettraFluxSelect filterProvSelect = SaseipFluxUi.selectCompactWithId(
+                        "corr-filter-provincia", "provinciaId", "min-width: 145px; width: auto;")
+                .onChange("saseipFilterCorrOnProvChange()");
+        filterProvSelect.addOption("", SaseipMessages.get("distritos.filter.all"), !notBlank(effProvId));
+        for (Map<String, Object> pr : provincias) {
+            String prid = str(pr.get("id"));
+            String pid = str(pr.get("paisId"));
+            if (!notBlank(effPaisId) || effPaisId.equals(pid)) {
+                filterProvSelect.addOption(prid, formatLabel(pr), prid.equals(effProvId));
+            }
+        }
+
+        JettraFluxSelect filterDistSelect = SaseipFluxUi.selectCompactWithId(
+                        "corr-filter-distrito", "distritoId", "min-width: 145px; width: auto;")
+                .onChange("saseipFilterCorrOnDistChange()");
+        filterDistSelect.addOption("", SaseipMessages.get("corregimientos.filter.all"), !notBlank(effDistId));
+        for (Map<String, Object> d : distritos) {
+            String did = str(d.get("id"));
+            String prid = str(d.get("provinciaId"));
+            String pid = provToPais.getOrDefault(prid, "");
+            boolean matchPais = !notBlank(effPaisId) || effPaisId.equals(pid);
+            boolean matchProv = !notBlank(effProvId) || effProvId.equals(prid);
+            if (matchPais && matchProv) {
+                filterDistSelect.addOption(did, formatLabel(d), did.equals(effDistId));
+            }
+        }
+
+        JettraFluxSelect filterCorrSelect = SaseipFluxUi.selectCompactWithId(
+                "corr-filter-corregimiento", "corregimientoId", "min-width: 155px; width: auto;");
+        filterCorrSelect.addOption("", SaseipMessages.get("corregimientos.filter.all_corregimientos"), !notBlank(effCorrId));
+        for (Map<String, Object> c : allCorregimientos) {
+            String cid = str(c.get("id"));
+            String did = str(c.get("distritoId"));
+            String prid = distToProv.getOrDefault(did, "");
+            String pid = provToPais.getOrDefault(prid, "");
+            boolean matchPais = !notBlank(effPaisId) || effPaisId.equals(pid);
+            boolean matchProv = !notBlank(effProvId) || effProvId.equals(prid);
+            boolean matchDist = !notBlank(effDistId) || effDistId.equals(did);
+            if (matchPais && matchProv && matchDist) {
+                filterCorrSelect.addOption(cid, formatLabel(c), cid.equals(effCorrId));
+            }
+        }
+
+        int safeSize = SaseipFluxUi.normalizePageSize(pageSize);
+        List<String> filterPairs = new ArrayList<>();
+        Map<String, String> preserved = new LinkedHashMap<>();
+        if (notBlank(selectedPaisId)) {
+            filterPairs.add("paisId=" + URLEncoder.encode(selectedPaisId, StandardCharsets.UTF_8));
+            preserved.put("paisId", selectedPaisId);
+        }
+        if (notBlank(selectedProvinciaId)) {
+            filterPairs.add("provinciaId=" + URLEncoder.encode(selectedProvinciaId, StandardCharsets.UTF_8));
+            preserved.put("provinciaId", selectedProvinciaId);
+        }
+        if (notBlank(selectedDistritoId)) {
+            filterPairs.add("distritoId=" + URLEncoder.encode(selectedDistritoId, StandardCharsets.UTF_8));
+            preserved.put("distritoId", selectedDistritoId);
+        }
+        if (notBlank(selectedCorregimientoId)) {
+            filterPairs.add("corregimientoId=" + URLEncoder.encode(selectedCorregimientoId, StandardCharsets.UTF_8));
+            preserved.put("corregimientoId", selectedCorregimientoId);
+        }
+        if (notBlank(searchQuery)) {
+            filterPairs.add("q=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8));
+            preserved.put("q", searchQuery);
+        }
+        String exportQuery = filterPairs.isEmpty() ? "" : "?" + String.join("&", filterPairs);
+
+        TextInput searchInput = TextInput.builder()
+                .name("q")
+                .placeholder(SaseipMessages.get("corregimientos.search.placeholder"))
+                .value(searchQuery != null ? searchQuery : "")
+                .modifier(new Modifier().cssClass("app-input").style("min-width: 125px; flex: 1 1 125px;"))
+                .build();
+
+        Form filterForm = Form.of(
+                InputHidden.of("size", String.valueOf(safeSize)),
+                filterPaisSelect,
+                filterProvSelect,
+                filterDistSelect,
+                filterCorrSelect,
+                searchInput,
+                SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.filter"), "app-btn-secondary")
+        ).action("/corregimientos").method("GET");
+        filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
+
+        Button newBtn = SaseipFluxUi.actionButton(
+                SaseipMessages.get("common.btn.new"),
+                "saseipOpenGeoNuevo_corregimiento('" + escapeJs(effPaisId) + "','" + escapeJs(effProvId) + "','" + escapeJs(effDistId) + "')",
+                "app-btn-primary app-btn-sm");
+        newBtn.id("btn-nuevo-corregimiento");
+
+        Row actionsBar = Row.of(
+                newBtn,
+                SaseipFluxUi.linkButton("/corregimientos/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
+                SaseipFluxUi.linkButton("/corregimientos/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
+        );
+        actionsBar.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
+
+        Row toolbar = Row.of(filterForm, actionsBar);
+        toolbar.modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"));
+
+        Div dirHeader = Div.of(SaseipFluxUi.sectionTitleNoMargin(SaseipMessages.get("corregimientos.dir.title")), toolbar);
+        dirHeader.modifier(new Modifier().cssClass("section-header-bar"));
+
+        List<List<Widget>> rows = new ArrayList<>();
+        for (Map<String, Object> c : corregimientos) {
+            String cid = str(c.get("id"));
+            String did = str(c.get("distritoId"));
+            String prid = distToProv.getOrDefault(did, "");
+            String pid = provToPais.getOrDefault(prid, "");
+            String codigo = str(c.get("codigo"));
+            String nombre = str(c.get("nombre"));
+            boolean activo = boolVal(c.get("activo"), true);
+            String distLabel = distLabelById.getOrDefault(did, did);
+
+            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+            editBtn.modifier(new Modifier()
+                    .attribute("type", "button")
+                    .attribute("onclick", "saseipOpenGeoEditar_corregimiento(this)")
+                    .attribute("data-id", SaseipLayoutView.esc(cid))
+                    .attribute("data-pais-id", SaseipLayoutView.esc(pid))
+                    .attribute("data-provincia-id", SaseipLayoutView.esc(prid))
+                    .attribute("data-parent-id", SaseipLayoutView.esc(did))
+                    .attribute("data-codigo", SaseipLayoutView.esc(codigo))
+                    .attribute("data-nombre", SaseipLayoutView.esc(nombre))
+                    .attribute("data-activo", String.valueOf(activo))
+                    .cssClass("app-btn-primary app-btn-sm"));
+
+            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-corregimiento", cid,
+                    nombre + (codigo.isBlank() ? "" : " (" + codigo + ")"));
+
+            Widget actionsCell = Row.of(editBtn, delBtn)
+                    .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
+
+            rows.add(List.of(
+                    SaseipFluxUi.monoBold(codigo.isBlank() ? "—" : codigo),
+                    SaseipFluxUi.pill(distLabel, "pill-primary"),
+                    SaseipFluxUi.bold(nombre),
+                    SaseipFluxUi.pill(activo ? SaseipMessages.get("geo.estado.activo") : SaseipMessages.get("geo.estado.inactivo"),
+                            activo ? "pill-success" : "pill-danger"),
+                    actionsCell
+            ));
+        }
+
+        Widget table = SaseipFluxUi.paginatedDatatable(
+                "corregimientos-datatable",
+                List.of(
+                        SaseipMessages.get("corregimientos.col.codigo"),
+                        SaseipMessages.get("corregimientos.col.parent"),
+                        SaseipMessages.get("corregimientos.col.nombre"),
+                        SaseipMessages.get("geo.col.estado"),
+                        SaseipMessages.get("geo.col.acciones")),
+                rows, page, pageSize, "/corregimientos", preserved, SaseipMessages.get("corregimientos.item.label"));
+
+        Widget card = SaseipFluxUi.card(dirHeader, table);
+        Widget deleteDialog = SaseipFluxUi.confirmDeleteDialog(
+                "confirm-delete-corregimiento",
+                SaseipMessages.get("corregimientos.confirm.delete.title"),
+                SaseipMessages.get("corregimientos.confirm.delete.msg"),
+                SaseipMessages.get("corregimientos.confirm.delete.target"),
+                "/corregimientos/eliminar",
+                "corregimientoId");
+
+        RawScript script = RawScript.of(buildCorregimientoCascadeScript(
+                provincias, distritos, allCorregimientos, provToPais, distToProv, modalId,
+                titleCreate, titleEdit, subCreate, subEdit,
+                badgeCreate, badgeEdit, btnRegister, btnSave, alertPrefix));
+
+        return Div.of(card, modal, deleteDialog, script);
     }
 
     /**
@@ -720,6 +1281,343 @@ public final class GeografiaFluxView {
                 key, escapeJs(titleEdit), key, escapeJs(subEdit), key, escapeJs(badgeEdit),
                 key, escapeJs(btnSave), key, key, key, key, escapeJs(modalId)
         );
+    }
+
+    private static String buildDistritoCascadeScript(List<Map<String, Object>> provincias,
+                                                     List<Map<String, Object>> distritos,
+                                                     Map<String, String> provToPais,
+                                                     String modalId,
+                                                     String titleCreate, String titleEdit,
+                                                     String subCreate, String subEdit,
+                                                     String badgeCreate, String badgeEdit,
+                                                     String btnRegister, String btnSave,
+                                                     String alertPrefix) {
+        String provsJson = toCascadeJson(provincias, "paisId", null);
+        String distsJson = toCascadeJson(distritos, "provinciaId", provToPais);
+        String allProvLabel = SaseipMessages.get("distritos.filter.all");
+        String allDistLabel = SaseipMessages.get("corregimientos.filter.all");
+        return """
+            var __saseipDistProvs = %s;
+            var __saseipDistItems = %s;
+            function __saseipFillSelect(sel, list, emptyLabel, selectedVal) {
+              if (!sel) return;
+              sel.innerHTML = '';
+              if (emptyLabel !== null) {
+                var o0 = document.createElement('option');
+                o0.value = '';
+                o0.textContent = emptyLabel;
+                sel.appendChild(o0);
+              }
+              list.forEach(function(it) {
+                var o = document.createElement('option');
+                o.value = it.id;
+                o.textContent = it.label;
+                if (selectedVal && it.id === selectedVal) o.selected = true;
+                sel.appendChild(o);
+              });
+              if (selectedVal) sel.value = selectedVal;
+            }
+            function saseipFilterDistOnPaisChange() {
+              var paisSel = document.getElementById('dist-filter-pais');
+              var provSel = document.getElementById('dist-filter-provincia');
+              var distSel = document.getElementById('dist-filter-distrito');
+              var pid = paisSel ? paisSel.value : '';
+              var filteredProvs = pid ? __saseipDistProvs.filter(function(p){ return p.parentId === pid; }) : __saseipDistProvs;
+              __saseipFillSelect(provSel, filteredProvs, '%s', '');
+              var filteredDists = pid ? __saseipDistItems.filter(function(d){ return d.grandParentId === pid; }) : __saseipDistItems;
+              __saseipFillSelect(distSel, filteredDists, '%s', '');
+            }
+            function saseipFilterDistOnProvChange() {
+              var paisSel = document.getElementById('dist-filter-pais');
+              var provSel = document.getElementById('dist-filter-provincia');
+              var distSel = document.getElementById('dist-filter-distrito');
+              var pid = paisSel ? paisSel.value : '';
+              var prid = provSel ? provSel.value : '';
+              var filteredDists = __saseipDistItems.filter(function(d){
+                if (prid && d.parentId !== prid) return false;
+                if (pid && d.grandParentId !== pid) return false;
+                return true;
+              });
+              __saseipFillSelect(distSel, filteredDists, '%s', '');
+            }
+            function saseipModalDistOnPaisChange(selectedProvId) {
+              var paisSel = document.getElementById('distrito-pais-select');
+              var provSel = document.getElementById('distrito-parent-select');
+              var pid = paisSel ? paisSel.value : '';
+              var filteredProvs = pid ? __saseipDistProvs.filter(function(p){ return p.parentId === pid; }) : __saseipDistProvs;
+              __saseipFillSelect(provSel, filteredProvs, null, selectedProvId || '');
+            }
+            function saseipOpenGeoNuevo_distrito(defaultPaisId, defaultProvId) {
+              var f = document.getElementById('distrito-modal-form');
+              if (f) f.action = '/distritos';
+              var idEl = document.getElementById('distrito-modal-id');
+              if (idEl) idEl.value = '';
+              var ab = document.getElementById('distrito-editing-alert');
+              if (ab) ab.style.display = 'none';
+              var t = document.getElementById('distrito-modal-title');
+              if (t) t.textContent = '%s';
+              var s = document.getElementById('distrito-modal-subtitle');
+              if (s) s.textContent = '%s';
+              var b = document.getElementById('distrito-modal-badge');
+              if (b) { b.textContent = '%s'; b.className = 'pill pill-primary'; }
+              var sb = document.getElementById('distrito-modal-submit');
+              if (sb) { sb.textContent = '%s'; sb.className = 'espresso-button btn btn-primary app-btn-primary'; }
+              var paisSel = document.getElementById('distrito-pais-select');
+              if (paisSel) {
+                if (defaultPaisId) paisSel.value = defaultPaisId;
+                else if (paisSel.options.length > 0) paisSel.selectedIndex = 0;
+              }
+              saseipModalDistOnPaisChange(defaultProvId || '');
+              var n = document.getElementById('distrito-nombre'); if (n) n.value = '';
+              var c = document.getElementById('distrito-codigo'); if (c) c.value = '';
+              var act = document.getElementById('distrito-activo'); if (act) act.value = 'true';
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+            function saseipOpenGeoEditar_distrito(btn) {
+              if (!btn) return;
+              var d = btn.dataset || {};
+              var f = document.getElementById('distrito-modal-form');
+              if (f) f.action = '/distritos/editar';
+              var idEl = document.getElementById('distrito-modal-id');
+              if (idEl) idEl.value = d.id || '';
+              var ab = document.getElementById('distrito-editing-alert');
+              var at = document.getElementById('distrito-editing-alert-text');
+              if (at) at.textContent = '%s ' + (d.nombre || '');
+              if (ab) ab.style.display = 'flex';
+              var t = document.getElementById('distrito-modal-title');
+              if (t) t.textContent = '%s';
+              var s = document.getElementById('distrito-modal-subtitle');
+              if (s) s.textContent = '%s';
+              var b = document.getElementById('distrito-modal-badge');
+              if (b) { b.textContent = '%s'; b.className = 'pill pill-warning'; }
+              var sb = document.getElementById('distrito-modal-submit');
+              if (sb) { sb.textContent = '%s'; sb.className = 'espresso-button btn btn-primary app-btn-warning'; }
+              var paisSel = document.getElementById('distrito-pais-select');
+              if (paisSel && d.paisId) paisSel.value = d.paisId;
+              saseipModalDistOnPaisChange(d.parentId || '');
+              var n = document.getElementById('distrito-nombre'); if (n) n.value = d.nombre || '';
+              var c = document.getElementById('distrito-codigo'); if (c) c.value = d.codigo || '';
+              var act = document.getElementById('distrito-activo'); if (act) act.value = (d.activo === 'false') ? 'false' : 'true';
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+            """.formatted(
+                provsJson, distsJson,
+                escapeJs(allProvLabel), escapeJs(allDistLabel), escapeJs(allDistLabel),
+                escapeJs(titleCreate), escapeJs(subCreate), escapeJs(badgeCreate), escapeJs(btnRegister), escapeJs(modalId),
+                escapeJs(alertPrefix), escapeJs(titleEdit), escapeJs(subEdit), escapeJs(badgeEdit), escapeJs(btnSave), escapeJs(modalId)
+        );
+    }
+
+    private static String buildCorregimientoCascadeScript(List<Map<String, Object>> provincias,
+                                                          List<Map<String, Object>> distritos,
+                                                          List<Map<String, Object>> corregimientos,
+                                                          Map<String, String> provToPais,
+                                                          Map<String, String> distToProv,
+                                                          String modalId,
+                                                          String titleCreate, String titleEdit,
+                                                          String subCreate, String subEdit,
+                                                          String badgeCreate, String badgeEdit,
+                                                          String btnRegister, String btnSave,
+                                                          String alertPrefix) {
+        String provsJson = toCascadeJson(provincias, "paisId", null);
+        String distsJson = toCascadeJson(distritos, "provinciaId", provToPais);
+        List<Map<String, Object>> corrNodes = new ArrayList<>();
+        for (Map<String, Object> c : corregimientos) {
+            String cid = str(c.get("id"));
+            String did = str(c.get("distritoId"));
+            String prid = distToProv.getOrDefault(did, "");
+            String pid = provToPais.getOrDefault(prid, "");
+            Map<String, Object> node = new LinkedHashMap<>();
+            node.put("id", cid);
+            node.put("parentId", did);
+            node.put("provId", prid);
+            node.put("paisId", pid);
+            node.put("label", formatLabel(c));
+            corrNodes.add(node);
+        }
+        String corrsJson = JSON.toJson(corrNodes);
+        String allProvLabel = SaseipMessages.get("distritos.filter.all");
+        String allDistLabel = SaseipMessages.get("corregimientos.filter.all");
+        String allCorrLabel = SaseipMessages.get("corregimientos.filter.all_corregimientos");
+        return """
+            var __saseipCorrProvs = %s;
+            var __saseipCorrDists = %s;
+            var __saseipCorrItems = %s;
+            function __saseipFillCorrSelect(sel, list, emptyLabel, selectedVal) {
+              if (!sel) return;
+              sel.innerHTML = '';
+              if (emptyLabel !== null) {
+                var o0 = document.createElement('option');
+                o0.value = '';
+                o0.textContent = emptyLabel;
+                sel.appendChild(o0);
+              }
+              list.forEach(function(it) {
+                var o = document.createElement('option');
+                o.value = it.id;
+                o.textContent = it.label;
+                if (selectedVal && it.id === selectedVal) o.selected = true;
+                sel.appendChild(o);
+              });
+              if (selectedVal) sel.value = selectedVal;
+            }
+            function saseipFilterCorrOnPaisChange() {
+              var paisSel = document.getElementById('corr-filter-pais');
+              var provSel = document.getElementById('corr-filter-provincia');
+              var distSel = document.getElementById('corr-filter-distrito');
+              var corrSel = document.getElementById('corr-filter-corregimiento');
+              var pid = paisSel ? paisSel.value : '';
+              var provs = pid ? __saseipCorrProvs.filter(function(p){ return p.parentId === pid; }) : __saseipCorrProvs;
+              __saseipFillCorrSelect(provSel, provs, '%s', '');
+              var dists = pid ? __saseipCorrDists.filter(function(d){ return d.grandParentId === pid; }) : __saseipCorrDists;
+              __saseipFillCorrSelect(distSel, dists, '%s', '');
+              var corrs = pid ? __saseipCorrItems.filter(function(c){ return c.paisId === pid; }) : __saseipCorrItems;
+              __saseipFillCorrSelect(corrSel, corrs, '%s', '');
+            }
+            function saseipFilterCorrOnProvChange() {
+              var paisSel = document.getElementById('corr-filter-pais');
+              var provSel = document.getElementById('corr-filter-provincia');
+              var distSel = document.getElementById('corr-filter-distrito');
+              var corrSel = document.getElementById('corr-filter-corregimiento');
+              var pid = paisSel ? paisSel.value : '';
+              var prid = provSel ? provSel.value : '';
+              var dists = __saseipCorrDists.filter(function(d){
+                if (prid && d.parentId !== prid) return false;
+                if (pid && d.grandParentId !== pid) return false;
+                return true;
+              });
+              __saseipFillCorrSelect(distSel, dists, '%s', '');
+              var corrs = __saseipCorrItems.filter(function(c){
+                if (prid && c.provId !== prid) return false;
+                if (pid && c.paisId !== pid) return false;
+                return true;
+              });
+              __saseipFillCorrSelect(corrSel, corrs, '%s', '');
+            }
+            function saseipFilterCorrOnDistChange() {
+              var paisSel = document.getElementById('corr-filter-pais');
+              var provSel = document.getElementById('corr-filter-provincia');
+              var distSel = document.getElementById('corr-filter-distrito');
+              var corrSel = document.getElementById('corr-filter-corregimiento');
+              var pid = paisSel ? paisSel.value : '';
+              var prid = provSel ? provSel.value : '';
+              var did = distSel ? distSel.value : '';
+              var corrs = __saseipCorrItems.filter(function(c){
+                if (did && c.parentId !== did) return false;
+                if (prid && c.provId !== prid) return false;
+                if (pid && c.paisId !== pid) return false;
+                return true;
+              });
+              __saseipFillCorrSelect(corrSel, corrs, '%s', '');
+            }
+            function saseipModalCorrOnPaisChange(selectedProvId, selectedDistId) {
+              var paisSel = document.getElementById('corregimiento-pais-select');
+              var provSel = document.getElementById('corregimiento-provincia-select');
+              var pid = paisSel ? paisSel.value : '';
+              var provs = pid ? __saseipCorrProvs.filter(function(p){ return p.parentId === pid; }) : __saseipCorrProvs;
+              __saseipFillCorrSelect(provSel, provs, null, selectedProvId || '');
+              saseipModalCorrOnProvChange(selectedDistId || '');
+            }
+            function saseipModalCorrOnProvChange(selectedDistId) {
+              var paisSel = document.getElementById('corregimiento-pais-select');
+              var provSel = document.getElementById('corregimiento-provincia-select');
+              var distSel = document.getElementById('corregimiento-parent-select');
+              var pid = paisSel ? paisSel.value : '';
+              var prid = provSel ? provSel.value : '';
+              var dists = __saseipCorrDists.filter(function(d){
+                if (prid && d.parentId !== prid) return false;
+                if (pid && d.grandParentId !== pid) return false;
+                return true;
+              });
+              __saseipFillCorrSelect(distSel, dists, null, selectedDistId || '');
+            }
+            function saseipOpenGeoNuevo_corregimiento(defaultPaisId, defaultProvId, defaultDistId) {
+              var f = document.getElementById('corregimiento-modal-form');
+              if (f) f.action = '/corregimientos';
+              var idEl = document.getElementById('corregimiento-modal-id');
+              if (idEl) idEl.value = '';
+              var ab = document.getElementById('corregimiento-editing-alert');
+              if (ab) ab.style.display = 'none';
+              var t = document.getElementById('corregimiento-modal-title');
+              if (t) t.textContent = '%s';
+              var s = document.getElementById('corregimiento-modal-subtitle');
+              if (s) s.textContent = '%s';
+              var b = document.getElementById('corregimiento-modal-badge');
+              if (b) { b.textContent = '%s'; b.className = 'pill pill-primary'; }
+              var sb = document.getElementById('corregimiento-modal-submit');
+              if (sb) { sb.textContent = '%s'; sb.className = 'espresso-button btn btn-primary app-btn-primary'; }
+              var paisSel = document.getElementById('corregimiento-pais-select');
+              if (paisSel) {
+                if (defaultPaisId) paisSel.value = defaultPaisId;
+                else if (paisSel.options.length > 0) paisSel.selectedIndex = 0;
+              }
+              saseipModalCorrOnPaisChange(defaultProvId || '', defaultDistId || '');
+              var n = document.getElementById('corregimiento-nombre'); if (n) n.value = '';
+              var c = document.getElementById('corregimiento-codigo'); if (c) c.value = '';
+              var act = document.getElementById('corregimiento-activo'); if (act) act.value = 'true';
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+            function saseipOpenGeoEditar_corregimiento(btn) {
+              if (!btn) return;
+              var d = btn.dataset || {};
+              var f = document.getElementById('corregimiento-modal-form');
+              if (f) f.action = '/corregimientos/editar';
+              var idEl = document.getElementById('corregimiento-modal-id');
+              if (idEl) idEl.value = d.id || '';
+              var ab = document.getElementById('corregimiento-editing-alert');
+              var at = document.getElementById('corregimiento-editing-alert-text');
+              if (at) at.textContent = '%s ' + (d.nombre || '');
+              if (ab) ab.style.display = 'flex';
+              var t = document.getElementById('corregimiento-modal-title');
+              if (t) t.textContent = '%s';
+              var s = document.getElementById('corregimiento-modal-subtitle');
+              if (s) s.textContent = '%s';
+              var b = document.getElementById('corregimiento-modal-badge');
+              if (b) { b.textContent = '%s'; b.className = 'pill pill-warning'; }
+              var sb = document.getElementById('corregimiento-modal-submit');
+              if (sb) { sb.textContent = '%s'; sb.className = 'espresso-button btn btn-primary app-btn-warning'; }
+              var paisSel = document.getElementById('corregimiento-pais-select');
+              if (paisSel && d.paisId) paisSel.value = d.paisId;
+              saseipModalCorrOnPaisChange(d.provinciaId || '', d.parentId || '');
+              var n = document.getElementById('corregimiento-nombre'); if (n) n.value = d.nombre || '';
+              var c = document.getElementById('corregimiento-codigo'); if (c) c.value = d.codigo || '';
+              var act = document.getElementById('corregimiento-activo'); if (act) act.value = (d.activo === 'false') ? 'false' : 'true';
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+            """.formatted(
+                provsJson, distsJson, corrsJson,
+                escapeJs(allProvLabel), escapeJs(allDistLabel), escapeJs(allCorrLabel),
+                escapeJs(allDistLabel), escapeJs(allCorrLabel), escapeJs(allCorrLabel),
+                escapeJs(titleCreate), escapeJs(subCreate), escapeJs(badgeCreate), escapeJs(btnRegister), escapeJs(modalId),
+                escapeJs(alertPrefix), escapeJs(titleEdit), escapeJs(subEdit), escapeJs(badgeEdit), escapeJs(btnSave), escapeJs(modalId)
+        );
+    }
+
+    private static String toCascadeJson(List<Map<String, Object>> items, String parentKey, Map<String, String> parentToGrandParent) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Map<String, Object> item : items) {
+            String id = str(item.get("id"));
+            String parentId = str(item.get(parentKey));
+            Map<String, Object> node = new LinkedHashMap<>();
+            node.put("id", id);
+            node.put("parentId", parentId);
+            if (parentToGrandParent != null) {
+                node.put("grandParentId", parentToGrandParent.getOrDefault(parentId, ""));
+            }
+            node.put("label", formatLabel(item));
+            list.add(node);
+        }
+        return JSON.toJson(list);
+    }
+
+    private static String formatLabel(Map<String, Object> item) {
+        String nombre = str(item.get("nombre"));
+        String cod = notBlank(str(item.get("codigoIso"))) ? str(item.get("codigoIso")) : str(item.get("codigo"));
+        return cod.isBlank() ? nombre : (cod + " — " + nombre);
+    }
+
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
     }
 
     private static String str(Object o) {

@@ -814,23 +814,54 @@ public class SaseipWebTest {
         assertEquals(200, distPage.statusCode());
         assertTrue(distPage.body().contains("id=\"distrito-form-modal\"") && distPage.body().contains("id=\"btn-nuevo-distrito\""));
         assertTrue(distPage.body().contains("Las Tablas") && distPage.body().contains("confirm-delete-distrito"));
+        // RF-08 Accion-0 (/distritos): filtros en cascada País + Provincia + Distrito y diálogo País + Provincia
+        assertTrue(distPage.body().contains("id=\"dist-filter-pais\"")
+                        && distPage.body().contains("id=\"dist-filter-provincia\"")
+                        && distPage.body().contains("id=\"dist-filter-distrito\""),
+                "RF-08: /distritos debe incluir Select One País + Provincia + Distrito en el filtro principal");
+        assertTrue(distPage.body().contains("id=\"distrito-pais-select\"")
+                        && distPage.body().contains("id=\"distrito-parent-select\"")
+                        && distPage.body().contains("saseipModalDistOnPaisChange()"),
+                "RF-08: el diálogo de /distritos debe incluir Select One País y Provincia en cascada");
+        assertTrue(distPage.body().contains("data-pais-id=\"PAIS-PA\"") && distPage.body().contains("data-parent-id=\"PROV-LS\""));
+        HttpResponse<String> distCascadeFilter = getWithCookie("/distritos?paisId=PAIS-PA&provinciaId=PROV-LS&distritoId=DIST-LT", cookieOp1);
+        assertEquals(200, distCascadeFilter.statusCode());
+        assertTrue(distCascadeFilter.body().contains("Las Tablas"));
         assertEquals(302, postFormWithCookie("/distritos", cookieOp1, "provinciaId=PROV-LS&codigo=0703&nombre=Guarar%C3%A9&activo=true").statusCode());
         assertTrue(getWithCookie("/distritos?provinciaId=PROV-LS", cookieOp1).body().contains("Guararé"));
-        assertEquals(200, getWithCookie("/distritos/imprimir?provinciaId=PROV-LS", cookieOp1).statusCode());
-        assertEquals(200, getWithCookie("/distritos/exportar-xls?provinciaId=PROV-LS", cookieOp1).statusCode());
+        assertEquals(200, getWithCookie("/distritos/imprimir?paisId=PAIS-PA&provinciaId=PROV-LS", cookieOp1).statusCode());
+        assertEquals(200, getWithCookie("/distritos/exportar-xls?paisId=PAIS-PA&provinciaId=PROV-LS", cookieOp1).statusCode());
 
         HttpResponse<String> corrPage = getWithCookie("/corregimientos?distritoId=DIST-LT", cookieOp1);
         assertEquals(200, corrPage.statusCode());
         assertTrue(corrPage.body().contains("id=\"corregimiento-form-modal\"") && corrPage.body().contains("id=\"btn-nuevo-corregimiento\""));
         assertTrue(corrPage.body().contains("Las Tablas Cabecera") && corrPage.body().contains("confirm-delete-corregimiento"));
+        // RF-08 Accion-0 (/corregimientos): filtros País + Provincia + Distrito + Corregimiento y diálogo País + Provincia + Distrito
+        assertTrue(corrPage.body().contains("id=\"corr-filter-pais\"")
+                        && corrPage.body().contains("id=\"corr-filter-provincia\"")
+                        && corrPage.body().contains("id=\"corr-filter-distrito\"")
+                        && corrPage.body().contains("id=\"corr-filter-corregimiento\""),
+                "RF-08: /corregimientos debe incluir Select One País + Provincia + Distrito + Corregimiento en el filtro principal");
+        assertTrue(corrPage.body().contains("id=\"corregimiento-pais-select\"")
+                        && corrPage.body().contains("id=\"corregimiento-provincia-select\"")
+                        && corrPage.body().contains("id=\"corregimiento-parent-select\"")
+                        && corrPage.body().contains("saseipModalCorrOnPaisChange()")
+                        && corrPage.body().contains("saseipModalCorrOnProvChange()"),
+                "RF-08: el diálogo de /corregimientos debe incluir Select One País, Provincia y Distrito en cascada");
+        assertTrue(corrPage.body().contains("data-pais-id=\"PAIS-PA\"")
+                && corrPage.body().contains("data-provincia-id=\"PROV-LS\"")
+                && corrPage.body().contains("data-parent-id=\"DIST-LT\""));
+        HttpResponse<String> corrCascadeFilter = getWithCookie("/corregimientos?paisId=PAIS-PA&provinciaId=PROV-LS&distritoId=DIST-LT&corregimientoId=CORR-LTC", cookieOp1);
+        assertEquals(200, corrCascadeFilter.statusCode());
+        assertTrue(corrCascadeFilter.body().contains("Las Tablas Cabecera"));
         assertEquals(302, postFormWithCookie("/corregimientos", cookieOp1, "distritoId=DIST-LT&codigo=070202&nombre=Santo+Domingo&activo=true").statusCode());
         assertTrue(getWithCookie("/corregimientos?distritoId=DIST-LT", cookieOp1).body().contains("Santo Domingo"));
         assertEquals(302, postFormWithCookie("/corregimientos/editar", cookieOp1, "corregimientoId=CORR-LTC&distritoId=DIST-LT&codigo=070201&nombre=Las+Tablas+Centro&activo=true").statusCode());
         assertTrue(getWithCookie("/corregimientos?distritoId=DIST-LT", cookieOp1).body().contains("Las Tablas Centro"));
         assertEquals(302, postFormWithCookie("/corregimientos/eliminar", cookieOp1, "corregimientoId=CORR-LTC").statusCode());
         assertFalse(getWithCookie("/corregimientos?distritoId=DIST-LT", cookieOp1).body().contains("Las Tablas Centro"));
-        assertEquals(200, getWithCookie("/corregimientos/imprimir?distritoId=DIST-LT", cookieOp1).statusCode());
-        assertEquals(200, getWithCookie("/corregimientos/exportar-xls?distritoId=DIST-LT", cookieOp1).statusCode());
+        assertEquals(200, getWithCookie("/corregimientos/imprimir?paisId=PAIS-PA&provinciaId=PROV-LS&distritoId=DIST-LT", cookieOp1).statusCode());
+        assertEquals(200, getWithCookie("/corregimientos/exportar-xls?paisId=PAIS-PA&provinciaId=PROV-LS&distritoId=DIST-LT", cookieOp1).statusCode());
 
         HttpResponse<String> cotPage = getWithCookie("/centro-ei/cotizaciones", cookieOp1);
         assertEquals(200, cotPage.statusCode());
