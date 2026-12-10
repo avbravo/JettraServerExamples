@@ -2,12 +2,15 @@ package io.jettra.saseip.web.flux;
 
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Button;
 import io.jettra.flux.widgets.Column;
 import io.jettra.flux.widgets.Div;
 import io.jettra.flux.widgets.Form;
 import io.jettra.flux.widgets.InputHidden;
+import io.jettra.flux.widgets.JettraFluxModal;
 import io.jettra.flux.widgets.JettraFluxSelect;
+import io.jettra.flux.widgets.RawScript;
 import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
@@ -56,57 +59,73 @@ public final class TecnicosNormasFluxView {
         boolean editCond = isEditing && Boolean.TRUE.equals(editingTecnico.get("esConductor"));
         boolean editAyu = isEditing && Boolean.TRUE.equals(editingTecnico.get("esAyudante"));
 
+        // ---- Diálogo Modal JettraFlux: Registro Simplificado / Edición de Técnicos (RF-07 Acción-3) ----
+        String modalId = "tecnico-form-modal";
+        String titleCreate = SaseipMessages.get("tecnicos.title.create");
+        String titleEdit = SaseipMessages.get("tecnicos.title.edit");
+        String subCreate = SaseipMessages.get("tecnicos.sub.create");
+        String subEdit = SaseipMessages.get("tecnicos.sub.edit");
+        String badgeCreate = SaseipMessages.get("sucursales.modal.badge.create");
+        String badgeEdit = SaseipMessages.get("sucursales.modal.badge.edit");
+        String btnSave = SaseipMessages.get("tecnicos.btn.save");
+        String btnSaveChanges = SaseipMessages.get("common.btn.save_changes");
+        String alertEditPrefix = SaseipMessages.format("tecnicos.editing.alert", "", "").replace("()", "").trim();
+
+        InputHidden hiddenTecnicoId = InputHidden.of("tecnicoId", editId);
+        hiddenTecnicoId.id("tecnico-modal-id");
+
+        Alert editingAlert = SaseipFluxUi.modalEditingAlert(
+                "tecnico-editing-alert",
+                "tecnico-editing-alert-text",
+                isEditing,
+                isEditing ? SaseipMessages.format("tecnicos.editing.alert", editNombre, editCedula) : "");
+
         TextInput cedInput = SaseipFluxUi.textInputWithId("tec-ced", "cedula", "77012345", editCedula, true);
         Button btnFormat = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.format"), "formatCedulaInput('tec-ced')", "app-btn-secondary app-btn-sm");
         Div cedRow = Div.of(cedInput, btnFormat);
         cedRow.modifier(new Modifier().cssClass("input-row"));
 
         Div rolesBar = Div.of(
-                SaseipFluxUi.checkboxOption("esConductor", "true", SaseipMessages.get("tecnicos.role.conductor"), editCond),
-                SaseipFluxUi.checkboxOption("esAyudante", "true", SaseipMessages.get("tecnicos.role.ayudante"), editAyu)
+                SaseipFluxUi.checkboxOptionWithId("tec-es-conductor", "esConductor", "true", SaseipMessages.get("tecnicos.role.conductor"), editCond),
+                SaseipFluxUi.checkboxOptionWithId("tec-es-ayudante", "esAyudante", "true", SaseipMessages.get("tecnicos.role.ayudante"), editAyu)
         );
         rolesBar.modifier(new Modifier().cssClass("radio-bar"));
 
-        List<Widget> formChildren = new ArrayList<>();
-        if (isEditing) {
-            formChildren.add(InputHidden.of("tecnicoId", editId));
-            formChildren.add(SaseipFluxUi.infoAlert(SaseipMessages.format("tecnicos.editing.alert", editNombre, editCedula)));
-        }
-        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("tecnicos.field.cedula"), cedRow));
-        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("tecnicos.field.nombre"),
-                SaseipFluxUi.textInput("nombreCompleto", SaseipMessages.get("tecnicos.field.nombre.placeholder"), editNombre, true)));
-        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("tecnicos.field.cargo"),
-                SaseipFluxUi.textInput("cargo", SaseipMessages.get("tecnicos.field.cargo.placeholder"), editCargo, true)));
-        formChildren.add(SaseipFluxUi.formGroup(rolesBar));
-        if (isEditing) {
-            Row editActions = Row.of(
-                    SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.save_changes"), "app-btn-warning"),
-                    SaseipFluxUi.linkButton("/tecnicos", SaseipMessages.get("common.btn.cancel"), "app-btn-secondary", false)
-            );
-            editActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
-            formChildren.add(editActions);
-        } else {
-            formChildren.add(SaseipFluxUi.submitButton(SaseipMessages.get("tecnicos.btn.save"), "app-btn-primary btn-full"));
-        }
+        Row modalActions = SaseipFluxUi.modalActions(
+                modalId, "tecnico-modal-submit", "tecnico-modal-cancel",
+                isEditing, btnSave, "app-btn-primary", btnSaveChanges);
 
-        Form form = Form.of(formChildren.toArray(new Widget[0]))
-                .action(isEditing ? "/tecnicos/editar" : "/tecnicos")
-                .method("POST");
+        Form form = Form.of(
+                hiddenTecnicoId,
+                editingAlert,
+                SaseipFluxUi.field(SaseipMessages.get("tecnicos.field.cedula"), cedRow),
+                SaseipFluxUi.field(SaseipMessages.get("tecnicos.field.nombre"),
+                        SaseipFluxUi.textInputWithId("tec-nombre", "nombreCompleto",
+                                SaseipMessages.get("tecnicos.field.nombre.placeholder"), editNombre, true)),
+                SaseipFluxUi.field(SaseipMessages.get("tecnicos.field.cargo"),
+                        SaseipFluxUi.textInputWithId("tec-cargo", "cargo",
+                                SaseipMessages.get("tecnicos.field.cargo.placeholder"), editCargo, true)),
+                SaseipFluxUi.formGroup(rolesBar),
+                modalActions
+        ).action(isEditing ? "/tecnicos/editar" : "/tecnicos").method("POST");
+        form.id("tecnico-modal-form");
 
-        Widget formCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle(isEditing ? SaseipMessages.get("tecnicos.title.edit") : SaseipMessages.get("tecnicos.title.create")),
-                SaseipFluxUi.sectionSub(isEditing
-                        ? SaseipMessages.get("tecnicos.sub.edit")
-                        : SaseipMessages.get("tecnicos.sub.create")),
-                form
-        );
+        JettraFluxModal tecnicoModal = JettraFluxModal.of(modalId)
+                .header(SaseipFluxUi.modalHeader("👷", modalId,
+                        "tecnico-modal-title", "tecnico-modal-badge", "tecnico-modal-subtitle",
+                        isEditing ? titleEdit : titleCreate,
+                        isEditing ? badgeEdit : badgeCreate,
+                        isEditing ? subEdit : subCreate,
+                        isEditing))
+                .maxWidth("600px")
+                .borderColor("rgba(139, 92, 246, 0.45)")
+                .glowColor("rgba(139, 92, 246, 0.18)")
+                .open(isEditing)
+                .addBody(form);
 
-        int safePage = Math.max(1, page);
         int safeSize = SaseipFluxUi.normalizePageSize(pageSize);
         String qParam = (searchQuery != null && !searchQuery.isBlank())
                 ? "?q=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8) : "";
-        String encodedQ = (searchQuery != null && !searchQuery.isBlank())
-                ? "&q=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8) : "";
 
         TextInput searchInput = TextInput.builder()
                 .name("q")
@@ -122,7 +141,14 @@ public final class TecnicosNormasFluxView {
         ).action("/tecnicos").method("GET");
         searchForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
+        Button newBtn = SaseipFluxUi.actionButton(
+                SaseipMessages.get("common.btn.new"),
+                "saseipOpenTecnicoNuevo()",
+                "app-btn-primary app-btn-sm");
+        newBtn.id("btn-nuevo-tecnico");
+
         Row exportActions = Row.of(
+                newBtn,
                 SaseipFluxUi.linkButton("/tecnicos/imprimir" + qParam, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
                 SaseipFluxUi.linkButton("/tecnicos/exportar-xls" + qParam, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
         );
@@ -142,6 +168,7 @@ public final class TecnicosNormasFluxView {
             String tid = str(t.get("id"));
             String ced = str(t.get("cedula"));
             String nombre = str(t.get("nombreCompleto"));
+            String cargo = str(t.get("cargo"));
             boolean cond = Boolean.TRUE.equals(t.get("esConductor"));
             boolean ayu = Boolean.TRUE.equals(t.get("esAyudante"));
             List<Widget> roleBadges = new ArrayList<>();
@@ -152,9 +179,17 @@ public final class TecnicosNormasFluxView {
             Widget badgesRow = Row.of(roleBadges.toArray(new Widget[0]))
                     .modifier(new Modifier().style("display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center;"));
 
-            String editUrl = "/tecnicos?editId=" + URLEncoder.encode(tid, StandardCharsets.UTF_8)
-                    + "&page=" + safePage + "&size=" + safeSize + encodedQ;
-            Widget editBtn = SaseipFluxUi.linkButton(editUrl, SaseipMessages.get("common.btn.edit"), "app-btn-primary app-btn-sm", false);
+            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+            editBtn.modifier(new Modifier()
+                    .attribute("type", "button")
+                    .attribute("onclick", "saseipOpenTecnicoEditar(this)")
+                    .attribute("data-id", SaseipLayoutView.esc(tid))
+                    .attribute("data-cedula", SaseipLayoutView.esc(ced))
+                    .attribute("data-nombre", SaseipLayoutView.esc(nombre))
+                    .attribute("data-cargo", SaseipLayoutView.esc(cargo))
+                    .attribute("data-conductor", String.valueOf(cond))
+                    .attribute("data-ayudante", String.valueOf(ayu))
+                    .cssClass("app-btn-primary app-btn-sm"));
             Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-tecnico", tid, nombre + " (" + ced + ")");
 
             Widget actionsCell = Row.of(editBtn, delBtn)
@@ -163,7 +198,7 @@ public final class TecnicosNormasFluxView {
             rows.add(List.of(
                     SaseipFluxUi.monoBold(ced),
                     SaseipFluxUi.bold(nombre),
-                    Text.of(str(t.get("cargo"))),
+                    Text.of(cargo),
                     badgesRow,
                     actionsCell
             ));
@@ -200,9 +235,92 @@ public final class TecnicosNormasFluxView {
                 "/tecnicos/eliminar",
                 "tecnicoId");
 
-        Div split = Div.of(formCard, tableCard);
-        split.modifier(new Modifier().cssClass("saseip-split"));
-        return Div.of(split, deleteDialog);
+        RawScript modalScript = RawScript.of(buildTecnicoModalScript(
+                modalId, titleCreate, titleEdit, subCreate, subEdit,
+                badgeCreate, badgeEdit, btnSave, btnSaveChanges, alertEditPrefix));
+
+        return Div.of(tableCard, tecnicoModal, deleteDialog, modalScript);
+    }
+
+    private static String buildTecnicoModalScript(String modalId,
+                                                  String titleCreate,
+                                                  String titleEdit,
+                                                  String subCreate,
+                                                  String subEdit,
+                                                  String badgeCreate,
+                                                  String badgeEdit,
+                                                  String btnSave,
+                                                  String btnSaveChanges,
+                                                  String alertEditPrefix) {
+        return """
+            function saseipOpenTecnicoNuevo() {
+              var form = document.getElementById('tecnico-modal-form');
+              if (form) form.action = '/tecnicos';
+              var idField = document.getElementById('tecnico-modal-id');
+              if (idField) idField.value = '';
+              var alertBox = document.getElementById('tecnico-editing-alert');
+              if (alertBox) alertBox.style.display = 'none';
+              var titleEl = document.getElementById('tecnico-modal-title');
+              if (titleEl) titleEl.textContent = '%s';
+              var subEl = document.getElementById('tecnico-modal-subtitle');
+              if (subEl) subEl.textContent = '%s';
+              var badgeEl = document.getElementById('tecnico-modal-badge');
+              if (badgeEl) { badgeEl.textContent = '%s'; badgeEl.className = 'pill pill-primary'; }
+              var submitBtn = document.getElementById('tecnico-modal-submit');
+              if (submitBtn) {
+                submitBtn.textContent = '%s';
+                submitBtn.className = 'espresso-button btn btn-primary app-btn-primary';
+              }
+              ['tec-ced', 'tec-nombre', 'tec-cargo'].forEach(function(fid) {
+                var el = document.getElementById(fid);
+                if (el) el.value = '';
+              });
+              var c1 = document.getElementById('tec-es-conductor'); if (c1) c1.checked = false;
+              var c2 = document.getElementById('tec-es-ayudante'); if (c2) c2.checked = false;
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+
+            function saseipOpenTecnicoEditar(btn) {
+              if (!btn) return;
+              var d = btn.dataset || {};
+              var form = document.getElementById('tecnico-modal-form');
+              if (form) form.action = '/tecnicos/editar';
+              var idField = document.getElementById('tecnico-modal-id');
+              if (idField) idField.value = d.id || '';
+              var alertBox = document.getElementById('tecnico-editing-alert');
+              var alertTxt = document.getElementById('tecnico-editing-alert-text');
+              if (alertTxt) alertTxt.textContent = '%s ' + (d.nombre || '') + (d.cedula ? ' (' + d.cedula + ')' : '');
+              if (alertBox) alertBox.style.display = 'flex';
+              var titleEl = document.getElementById('tecnico-modal-title');
+              if (titleEl) titleEl.textContent = '%s';
+              var subEl = document.getElementById('tecnico-modal-subtitle');
+              if (subEl) subEl.textContent = '%s';
+              var badgeEl = document.getElementById('tecnico-modal-badge');
+              if (badgeEl) { badgeEl.textContent = '%s'; badgeEl.className = 'pill pill-warning'; }
+              var submitBtn = document.getElementById('tecnico-modal-submit');
+              if (submitBtn) {
+                submitBtn.textContent = '%s';
+                submitBtn.className = 'espresso-button btn btn-primary app-btn-warning';
+              }
+              var ced = document.getElementById('tec-ced'); if (ced) ced.value = d.cedula || '';
+              var nom = document.getElementById('tec-nombre'); if (nom) nom.value = d.nombre || '';
+              var car = document.getElementById('tec-cargo'); if (car) car.value = d.cargo || '';
+              var c1 = document.getElementById('tec-es-conductor'); if (c1) c1.checked = d.conductor === 'true';
+              var c2 = document.getElementById('tec-es-ayudante'); if (c2) c2.checked = d.ayudante === 'true';
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+            """.formatted(
+                escapeJs(titleCreate), escapeJs(subCreate), escapeJs(badgeCreate), escapeJs(btnSave), escapeJs(modalId),
+                escapeJs(alertEditPrefix), escapeJs(titleEdit), escapeJs(subEdit), escapeJs(badgeEdit), escapeJs(btnSaveChanges), escapeJs(modalId)
+        );
+    }
+
+    private static String escapeJs(String value) {
+        if (value == null) return "";
+        return value.replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\r", " ")
+                .replace("\n", " ");
     }
 
     public static Widget buildNormas(List<Map<String, Object>> normas,

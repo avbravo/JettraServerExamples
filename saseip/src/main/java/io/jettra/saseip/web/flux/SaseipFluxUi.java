@@ -101,14 +101,21 @@ public final class SaseipFluxUi {
     }
 
     public static TextInput emailInput(String name, String placeholder, String value, boolean required) {
-        return TextInput.builder()
+        return emailInputWithId(null, name, placeholder, value, required);
+    }
+
+    public static TextInput emailInputWithId(String id, String name, String placeholder, String value, boolean required) {
+        TextInput.Builder b = TextInput.builder()
                 .name(name)
                 .inputType("email")
                 .placeholder(placeholder != null ? placeholder : "")
                 .value(value != null ? value : "")
                 .required(required)
-                .modifier(new Modifier().cssClass("app-input"))
-                .build();
+                .modifier(new Modifier().cssClass("app-input"));
+        if (id != null && !id.isBlank()) {
+            b.id(id);
+        }
+        return b.build();
     }
 
     public static TextInput numberInput(String id, String name, String placeholder, String value,
@@ -128,7 +135,14 @@ public final class SaseipFluxUi {
     }
 
     public static TextArea textArea(String name, int rows, String placeholder) {
+        return textAreaWithId(null, name, rows, placeholder);
+    }
+
+    public static TextArea textAreaWithId(String id, String name, int rows, String placeholder) {
         TextArea ta = TextArea.of(name).rows(rows).placeholder(placeholder != null ? placeholder : "");
+        if (id != null && !id.isBlank()) {
+            ta.id(id);
+        }
         ta.modifier(new Modifier().cssClass("app-textarea"));
         return ta;
     }
@@ -152,11 +166,18 @@ public final class SaseipFluxUi {
     }
 
     public static Widget checkboxOption(String name, String value, String labelText, boolean checked) {
+        return checkboxOptionWithId(null, name, value, labelText, checked);
+    }
+
+    public static Widget checkboxOptionWithId(String id, String name, String value, String labelText, boolean checked) {
         TextInput.Builder cbBuilder = TextInput.builder()
                 .name(name)
                 .inputType("checkbox")
                 .value(value)
                 .modifier(new Modifier().style("width: 15px; height: 15px; margin: 0; accent-color: var(--primary); cursor: pointer;"));
+        if (id != null && !id.isBlank()) {
+            cbBuilder.id(id);
+        }
         if (checked) {
             cbBuilder.attribute("checked", "checked");
         }
@@ -164,6 +185,74 @@ public final class SaseipFluxUi {
         Label lbl = Label.of(cb, Span.of(labelText));
         lbl.modifier(new Modifier().style("display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--text-main);"));
         return lbl;
+    }
+
+    public static Alert modalEditingAlert(String alertId, String textId, boolean visible, String text) {
+        Text txt = Text.of(text != null ? text : "");
+        txt.id(textId);
+        Alert alert = Alert.of(txt).severity("info");
+        alert.id(alertId);
+        alert.modifier(new Modifier()
+                .cssClass("alert-info")
+                .style(visible ? "display: flex;" : "display: none;"));
+        return alert;
+    }
+
+    public static Div modalHeader(String iconEmoji, String modalId,
+                                  String titleId, String badgeId, String subId,
+                                  String title, String badge, String subtitle,
+                                  boolean isEditing) {
+        Header h = Header.of(3, title);
+        h.id(titleId);
+        h.modifier(new Modifier().style("margin: 0; font-size: 1rem; font-weight: 800; color: var(--text-main);"));
+
+        Badge b = Badge.of(badge);
+        b.id(badgeId);
+        b.modifier(new Modifier().cssClass(isEditing ? "pill pill-warning" : "pill pill-primary"));
+
+        Row titleRow = Row.of(Span.of(iconEmoji), h, b);
+        titleRow.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"));
+
+        Paragraph sub = Paragraph.of(subtitle);
+        sub.id(subId);
+        sub.modifier(new Modifier().style("margin: 0.25rem 0 0 0; font-size: 0.78rem; color: var(--text-muted);"));
+
+        Div left = Div.of(titleRow, sub);
+        Button closeBtn = Button.of("✕");
+        closeBtn.modifier(new Modifier()
+                .attribute("type", "button")
+                .attribute("onclick", "JettraFluxModal.close('" + modalId + "')")
+                .attribute("aria-label", SaseipMessages.get("common.btn.cancel"))
+                .cssClass("app-btn-secondary app-btn-sm")
+                .style("padding: 0.25rem 0.55rem; font-weight: 800;"));
+
+        Div header = Div.of(left, closeBtn);
+        header.modifier(new Modifier().style(
+                "padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-subtle); "
+                        + "background: var(--bg-subtle); display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem;"));
+        return header;
+    }
+
+    public static Row modalActions(String modalId, String submitId, String cancelId,
+                                   boolean isEditing, String btnCreateLabel, String btnCreateCss, String btnSaveLabel) {
+        Button submitBtn = Button.of(isEditing ? btnSaveLabel : btnCreateLabel);
+        submitBtn.id(submitId);
+        submitBtn.modifier(new Modifier()
+                .attribute("type", "submit")
+                .cssClass(isEditing ? "app-btn-warning" : btnCreateCss));
+
+        Button cancelBtn = actionButton(
+                SaseipMessages.get("common.btn.cancel"),
+                "JettraFluxModal.close('" + modalId + "')",
+                "app-btn-secondary");
+        cancelBtn.id(cancelId);
+
+        Row row = Row.of(cancelBtn, submitBtn);
+        row.modifier(new Modifier()
+                .cssClass("input-row")
+                .style("justify-content: flex-end; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.9rem; "
+                        + "padding-top: 0.85rem; border-top: 1px solid var(--border-subtle);"));
+        return row;
     }
 
     /**

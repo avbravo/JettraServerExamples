@@ -1,12 +1,16 @@
 [
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Empresas","structureType":"NONE","createdAt":1796918145284,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clientes","structureType":"NONE","createdAt":1796918145364,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Proyectos","structureType":"NONE","createdAt":1796918145378,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Cotizaciones","structureType":"NONE","createdAt":1796918145392,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Sucursales","structureType":"NONE","createdAt":1796918145304,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Tecnicos","structureType":"NONE","createdAt":1796918145319,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clausulas","structureType":"NONE","createdAt":1796918145349,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"OrdenesTrabajo","structureType":"NONE","createdAt":1796918145412,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"NormasEnsayo","structureType":"NONE","createdAt":1796918145335,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Facturas","structureType":"NONE","createdAt":1796918145427,"attributes":[]}
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Proyectos","structureType":"NONE","createdAt":1796928115831,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Cotizaciones","structureType":"NONE","createdAt":1796928115849,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Distritos","structureType":"NONE","createdAt":1796928115699,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Tecnicos","structureType":"NONE","createdAt":1796928115767,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Paises","structureType":"NONE","createdAt":1796928115658,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clausulas","structureType":"NONE","createdAt":1796928115801,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Corregimientos","structureType":"NONE","createdAt":1796928115716,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Empresas","structureType":"NONE","createdAt":1796928115733,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clientes","structureType":"NONE","createdAt":1796928115816,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Provincias","structureType":"NONE","createdAt":1796928115676,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Sucursales","structureType":"NONE","createdAt":1796928115751,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"OrdenesTrabajo","structureType":"NONE","createdAt":1796928115868,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"NormasEnsayo","structureType":"NONE","createdAt":1796928115785,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Facturas","structureType":"NONE","createdAt":1796928115883,"attributes":[]}
 ]

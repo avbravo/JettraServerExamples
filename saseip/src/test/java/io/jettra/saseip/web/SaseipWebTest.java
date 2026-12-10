@@ -556,6 +556,14 @@ public class SaseipWebTest {
         assertTrue(cliPage1.body().contains("clientes-datatable-pagination"), "Debe incluir controles de paginación JettraFlux");
         assertTrue(cliPage1.body().contains("✏️ Editar"), "Debe mostrar botón Editar en cada fila de clientes");
         assertTrue(cliPage1.body().contains("🗑️ Eliminar"), "Debe mostrar botón Eliminar en cada fila de clientes");
+        // RF-07 Accion-1: Registro de Cliente en diálogo JettraFluxModal abierto desde Nuevo y Editar
+        assertTrue(cliPage1.body().contains("id=\"cliente-form-modal\"")
+                        && cliPage1.body().contains("id=\"btn-nuevo-cliente\"")
+                        && cliPage1.body().contains("saseipOpenClienteNuevo()")
+                        && cliPage1.body().contains("saseipOpenClienteEditar(this)"),
+                "RF-07 Accion-1: /clientes debe abrir Registro de Cliente en JettraFluxModal desde Nuevo y Editar");
+        assertFalse(cliPage1.body().contains("class=\"espresso-div saseip-split\""),
+                "RF-07 Accion-1: /clientes no debe mostrar el formulario incrustado lateralmente");
         assertFalse(cliPage1.body().contains(">Corregir<"), "Accion-0: /clientes no debe mostrar el botón Corregir");
         assertFalse(cliPage1.body().contains("Corregir ID Histórico"), "Accion-0: /clientes no debe mostrar columna Corregir ID Histórico");
         assertFalse(cliPage1.body().contains("return confirm("), "Accion-1: no debe usar window.confirm() de JavaScript");
@@ -624,6 +632,17 @@ public class SaseipWebTest {
         assertTrue(pryPage1.body().contains("Página 1 de 2"), "/proyectos debe mostrar 2 páginas con 7 registros y tamaño 5");
         assertTrue(pryPage1.body().contains("✏️ Editar") && pryPage1.body().contains("🗑️ Eliminar"));
         assertTrue(pryPage1.body().contains("confirm-delete-proyecto"), "/proyectos debe usar JettraConfirmDialog");
+        assertTrue(pryPage1.body().contains("id=\"proyecto-form-modal\"")
+                        && pryPage1.body().contains("id=\"btn-nuevo-proyecto\"")
+                        && pryPage1.body().contains("saseipOpenProyectoNuevo(")
+                        && pryPage1.body().contains("saseipOpenProyectoEditar(this)"),
+                "RF-07 Accion-2: /proyectos debe abrir Registro de Proyecto en JettraFluxModal desde Nuevo y Editar");
+        assertFalse(pryPage1.body().contains("class=\"espresso-div saseip-split\""),
+                "RF-07 Accion-2: /proyectos no debe mostrar el formulario incrustado lateralmente");
+        HttpResponse<String> pryEditView = getWithCookie("/proyectos?editId=PRY-01&size=5&page=1", cookieOp1);
+        assertEquals(200, pryEditView.statusCode());
+        assertTrue(pryEditView.body().contains("id=\"proyecto-form-modal\"") && pryEditView.body().contains("display:flex;")
+                && pryEditView.body().contains("action=\"/proyectos/editar\""));
         assertTrue(pryPage1.body().contains("🖨️ Imprimir") && pryPage1.body().contains("📥 Exportar XLS"));
         HttpResponse<String> pryPrint = getWithCookie("/proyectos/imprimir?clienteId=CLI-01", cookieOp1);
         assertEquals(200, pryPrint.statusCode());
@@ -645,6 +664,17 @@ public class SaseipWebTest {
         assertTrue(tecPage1.body().contains("Página 1 de 2"));
         assertTrue(tecPage1.body().contains("✏️ Editar") && tecPage1.body().contains("🗑️ Eliminar"));
         assertTrue(tecPage1.body().contains("confirm-delete-tecnico"), "/tecnicos debe usar JettraConfirmDialog");
+        assertTrue(tecPage1.body().contains("id=\"tecnico-form-modal\"")
+                        && tecPage1.body().contains("id=\"btn-nuevo-tecnico\"")
+                        && tecPage1.body().contains("saseipOpenTecnicoNuevo()")
+                        && tecPage1.body().contains("saseipOpenTecnicoEditar(this)"),
+                "RF-07 Accion-3: /tecnicos debe abrir Registro Simplificado de Técnicos en JettraFluxModal desde Nuevo y Editar");
+        assertFalse(tecPage1.body().contains("class=\"espresso-div saseip-split\""),
+                "RF-07 Accion-3: /tecnicos no debe mostrar el formulario incrustado lateralmente");
+        HttpResponse<String> tecEditView = getWithCookie("/tecnicos?editId=TEC-01&size=5&page=1", cookieOp1);
+        assertEquals(200, tecEditView.statusCode());
+        assertTrue(tecEditView.body().contains("id=\"tecnico-form-modal\"") && tecEditView.body().contains("display:flex;")
+                && tecEditView.body().contains("action=\"/tecnicos/editar\""));
         assertTrue(tecPage1.body().contains("🖨️ Imprimir") && tecPage1.body().contains("📥 Exportar XLS"));
         HttpResponse<String> tecPrint = getWithCookie("/tecnicos/imprimir?q=Roger", cookieOp1);
         assertEquals(200, tecPrint.statusCode());
@@ -686,6 +716,17 @@ public class SaseipWebTest {
         assertTrue(empPage1.body().contains("espresso-datatable") && empPage1.body().contains("empresas-datatable-pagination"));
         assertTrue(empPage1.body().contains("Página 1 de 2") && empPage1.body().contains("Universidad Tecnológica de Panamá"));
         assertTrue(empPage1.body().contains("confirm-delete-empresa") && !empPage1.body().contains("return confirm("));
+        assertTrue(empPage1.body().contains("id=\"empresa-form-modal\"")
+                        && empPage1.body().contains("id=\"btn-nueva-empresa\"")
+                        && empPage1.body().contains("saseipOpenEmpresaNuevo()")
+                        && empPage1.body().contains("saseipOpenEmpresaEditar(this)"),
+                "RF-07 Accion-0: /empresas debe abrir Registro de Empresa en JettraFluxModal desde Nuevo y Editar");
+        assertFalse(empPage1.body().contains("class=\"espresso-div saseip-split\""),
+                "RF-07 Accion-0: /empresas no debe mostrar el formulario incrustado lateralmente");
+        HttpResponse<String> empEditView = getWithCookie("/empresas?editId=EMP-01&size=5&page=1", cookieOp1);
+        assertEquals(200, empEditView.statusCode());
+        assertTrue(empEditView.body().contains("id=\"empresa-form-modal\"") && empEditView.body().contains("display:flex;")
+                && empEditView.body().contains("action=\"/empresas/editar\""));
         assertTrue(empPage1.body().contains("🖨️ Imprimir") && empPage1.body().contains("📥 Exportar XLS"));
         HttpResponse<String> empPrint = getWithCookie("/empresas/imprimir?q=UTP", cookieOp1);
         assertEquals(200, empPrint.statusCode());

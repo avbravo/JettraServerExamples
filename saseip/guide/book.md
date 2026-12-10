@@ -211,3 +211,14 @@ Se integró la sección **🌍 División Territorial** en el menú lateral de `S
 - **`/provincias`** (`🗺️ Provincias`): filtrado por `paisId` y búsqueda `q`, acceso directo a `🏘️ Distritos`, diálogo `JettraFluxModal` (`provincia-form-modal`) y confirmación `JettraConfirmDialog`.
 - **`/distritos`** (`🏘️ Distritos`): filtrado por `provinciaId` y búsqueda `q`, acceso directo a `📍 Corregimientos`, diálogo `JettraFluxModal` (`distrito-form-modal`) y confirmación `JettraConfirmDialog`.
 - **`/corregimientos`** (`📍 Corregimientos`): filtrado por `distritoId` y búsqueda `q`, diálogo `JettraFluxModal` (`corregimiento-form-modal`) y confirmación `JettraConfirmDialog`.
+
+---
+
+## 12. RF-07: Diálogos `JettraFluxModal` en `/empresas`, `/clientes`, `/proyectos` y `/tecnicos`
+
+Siguiendo el mismo patrón de **RF-06**, se migraron los formularios de creación y edición desde paneles laterales incrustados a diálogos modales **JettraFlux** (`JettraFluxModal`), dejando los directorios paginados a ancho completo con botón **`➕ Nuevo`** y apertura en modo edición desde **`✏️ Editar`** (y compatibilidad directa con `?editId=<id>`):
+
+- **Acción-0 (`/empresas`):** `EmpresasSucursalesFluxView.buildEmpresas` usa `empresa-form-modal` (`btn-nueva-empresa`, `saseipOpenEmpresaNuevo`, `saseipOpenEmpresaEditar`).
+- **Acción-1 (`/clientes`):** `ClientesProyectosFluxView.buildClientes` usa `cliente-form-modal` (`btn-nuevo-cliente`, `saseipOpenClienteNuevo`, `saseipOpenClienteEditar`) preservando radio buttons Natural/Jurídico y formateo de Cédula/RUC.
+- **Acción-2 (`/proyectos`):** `ClientesProyectosFluxView.buildProyectos` usa `proyecto-form-modal` (`btn-nuevo-proyecto`, `saseipOpenProyectoNuevo`, `saseipOpenProyectoEditar`) incluyendo la sección del Representante Técnico en Obra.
+- **Acción-3 (`/tecnicos`):** `TecnicosNormasFluxView.buildTecnicos` usa `tecnico-form-modal` (`btn-nuevo-tecnico`, `saseipOpenTecnicoNuevo`, `saseipOpenTecnicoEditar`) incluyendo los checkboxes de Rol Conductor y Rol Ayudante.

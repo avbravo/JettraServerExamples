@@ -1,0 +1,6 @@
+[
+  {"activo":true,"paisId":"PAIS-PA","id":"PROV-HE","_version":1,"_updatedAt":"2026-12-10T18:41:56.129350737Z","codigo":"06","nombre":"Herrera","_id":"PROV-HE"},
+  {"activo":true,"paisId":"PAIS-PA","id":"PROV-PA","_version":1,"_updatedAt":"2026-12-10T18:41:56.185438351Z","codigo":"08","nombre":"Panamá","_id":"PROV-PA"},
+  {"activo":true,"paisId":"PAIS-PA","id":"6b1af3773126229ed8815dc3ee2ea48a","_version":2,"_updatedAt":"2026-12-10T18:46:29.658260463Z","codigo":"03","nombre":"DARIEN","_id":"6b1af3773126229ed8815dc3ee2ea48a"},
+  {"activo":true,"paisId":"PAIS-PA","id":"PROV-LS","_version":1,"_updatedAt":"2026-12-10T18:41:56.064095263Z","codigo":"07","nombre":"Los Santos","_id":"PROV-LS"}
+]
