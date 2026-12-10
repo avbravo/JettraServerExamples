@@ -206,6 +206,20 @@ public class SaseipCatalogResource {
         }
     }
 
+    @DELETE
+    @Path("/proyectos/{id}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
+    @Operation(summary = "Eliminar proyecto por ID")
+    public void deleteProyecto(HttpRequest req, HttpResponse res) {
+        String id = req.getPathParam("id");
+        boolean deleted = service.getRepository().deleteProyecto(id);
+        if (deleted) {
+            res.json(Map.of("deleted", true, "id", id));
+        } else {
+            res.status(404).json(Map.of("error", "Proyecto no encontrado: " + id));
+        }
+    }
+
     // ================= NORMAS Y CLAUSULAS =================
 
     @GET

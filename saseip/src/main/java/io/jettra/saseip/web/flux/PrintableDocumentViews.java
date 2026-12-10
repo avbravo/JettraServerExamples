@@ -240,6 +240,49 @@ public final class PrintableDocumentViews {
         return wrapPrintable(header, metaGrid, table, grandTotalBar, footerSig);
     }
 
+    /**
+     * Vista imprimible 100% JettraFlux para listados completos o filtrados de catálogos
+     * (Proyectos, Técnicos, Normas ASTM/AASHTO).
+     */
+    public static Widget buildCatalogPrintView(String title,
+                                               String subtitle,
+                                               String filterSummary,
+                                               List<String> headers,
+                                               List<List<String>> rows,
+                                               String operadorActual) {
+        Widget header = docHeader(
+                "Universidad Tecnológica de Panamá — Centro Regional de Azuero",
+                "Laboratorio de Suelos y Ensayo de Materiales (LSEMA) | SASEIP",
+                subtitle,
+                title);
+
+        Div metaBar = Div.of(
+                kv("Filtro aplicado: ", filterSummary != null && !filterSummary.isBlank() ? filterSummary : "Listado completo"),
+                kv("Total de registros: ", String.valueOf(rows != null ? rows.size() : 0)),
+                kv("Emitido por: ", operadorActual != null ? operadorActual : "—")
+        );
+        metaBar.modifier(new Modifier().cssClass("meta-grid-3"));
+
+        List<Widget> headerWidgets = new ArrayList<>();
+        for (String h : headers) {
+            headerWidgets.add(Text.of(h));
+        }
+        List<List<Widget>> widgetRows = new ArrayList<>();
+        if (rows != null) {
+            for (List<String> r : rows) {
+                List<Widget> wr = new ArrayList<>(r.size());
+                for (String cell : r) {
+                    wr.add(Text.of(cell != null ? cell : ""));
+                }
+                widgetRows.add(wr);
+            }
+        }
+        Datatable table = Datatable.ofWidgets(headerWidgets, widgetRows);
+        table.modifier(new Modifier().cssClass("doc-table"));
+
+        return wrapPrintable(header, metaBar, table);
+    }
+
     private static Widget docHeader(String title, String line1, String line2, String subtitle) {
         List<Widget> children = new ArrayList<>();
         children.add(Div.of(Text.of(title)).modifier(new Modifier().cssClass("doc-title")));

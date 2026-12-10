@@ -146,6 +146,16 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     }
 
     @Override
+    public Map<String, Object> updateProyecto(String auth, String id, Map<String, Object> proyecto) {
+        return putMap("/api/v1/proyectos/" + enc(id), auth, proyecto);
+    }
+
+    @Override
+    public Map<String, Object> deleteProyecto(String auth, String id) {
+        return deleteMap("/api/v1/proyectos/" + enc(id), auth);
+    }
+
+    @Override
     public List<Map<String, Object>> listTecnicos() {
         return listTecnicos(null);
     }
@@ -157,6 +167,16 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     @Override
     public Map<String, Object> createTecnico(String auth, Map<String, Object> tecnico) {
         return postMap("/api/v1/tecnicos", auth, tecnico);
+    }
+
+    @Override
+    public Map<String, Object> updateTecnico(String auth, String id, Map<String, Object> tecnico) {
+        return putMap("/api/v1/tecnicos/" + enc(id), auth, tecnico);
+    }
+
+    @Override
+    public Map<String, Object> deleteTecnico(String auth, String id) {
+        return deleteMap("/api/v1/tecnicos/" + enc(id), auth);
     }
 
     @Override
@@ -172,6 +192,16 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     @Override
     public Map<String, Object> createNorma(String auth, Map<String, Object> norma) {
         return postMap("/api/v1/normas", auth, norma);
+    }
+
+    @Override
+    public Map<String, Object> updateNorma(String auth, String id, Map<String, Object> norma) {
+        return putMap("/api/v1/normas/" + enc(id), auth, norma);
+    }
+
+    @Override
+    public Map<String, Object> deleteNorma(String auth, String id) {
+        return deleteMap("/api/v1/normas/" + enc(id), auth);
     }
 
     public List<Map<String, Object>> listClausulas() {

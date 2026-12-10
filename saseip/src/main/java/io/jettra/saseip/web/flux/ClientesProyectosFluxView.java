@@ -146,24 +146,36 @@ public final class ClientesProyectosFluxView {
                 .modifier(new Modifier().cssClass("app-input").style("min-width: 0; flex: 1 1 160px;"))
                 .build();
 
+        int safePage = Math.max(1, page);
+        int safeSize = SaseipFluxUi.normalizePageSize(pageSize);
+        String qQuery = (searchQuery != null && !searchQuery.isBlank())
+                ? "?q=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8)
+                : "";
+        String encodedQ = (searchQuery != null && !searchQuery.isBlank())
+                ? "&q=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8)
+                : "";
+
         Form searchForm = Form.of(
-                InputHidden.of("size", String.valueOf(SaseipFluxUi.normalizePageSize(pageSize))),
+                InputHidden.of("size", String.valueOf(safeSize)),
                 searchInput,
                 SaseipFluxUi.submitButton("🔍 Buscar", "app-btn-secondary")
         ).action("/clientes").method("GET");
         searchForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
+        Row exportActions = Row.of(
+                SaseipFluxUi.linkButton("/clientes/imprimir" + qQuery, "🖨️ Imprimir", "app-btn-secondary app-btn-sm", true),
+                SaseipFluxUi.linkButton("/clientes/exportar-xls" + qQuery, "📥 Exportar XLS", "app-btn-success app-btn-sm", false)
+        );
+        exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
+
+        Row toolbar = Row.of(searchForm, exportActions);
+        toolbar.modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"));
+
         Div dirHeader = Div.of(
-                SaseipFluxUi.sectionTitleNoMargin("Directorio y Corrección de Cédula/RUC"),
-                searchForm
+                SaseipFluxUi.sectionTitleNoMargin("Directorio de Clientes"),
+                toolbar
         );
         dirHeader.modifier(new Modifier().cssClass("section-header-bar"));
-
-        int safePage = Math.max(1, page);
-        int safeSize = SaseipFluxUi.normalizePageSize(pageSize);
-        String encodedQ = (searchQuery != null && !searchQuery.isBlank())
-                ? "&q=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8)
-                : "";
 
         List<List<Widget>> tableRows = new ArrayList<>();
         for (Map<String, Object> c : clientes) {
@@ -187,45 +199,13 @@ public final class ClientesProyectosFluxView {
                     SaseipFluxUi.muted(dir)
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
-            TextInput corrIdentInput = TextInput.builder()
-                    .name("identificacionCorrecta")
-                    .placeholder("Cédula/RUC correcto")
-                    .required(true)
-                    .modifier(new Modifier().cssClass("app-input").style("min-width: 110px; padding: 0.3rem 0.45rem; font-size: 0.76rem;"))
-                    .build();
-
-            TextInput corrDvInput = TextInput.builder()
-                    .name("digitoVerificador")
-                    .value(dv)
-                    .modifier(new Modifier().cssClass("app-input").style("width: 44px; padding: 0.3rem 0.35rem; font-size: 0.76rem;"))
-                    .build();
-
-            Form fixForm = Form.of(
-                    InputHidden.of("clienteId", id),
-                    corrIdentInput,
-                    corrDvInput,
-                    SaseipFluxUi.submitButton("Corregir", "app-btn-warning app-btn-sm")
-            ).action("/clientes/corregir-id").method("POST");
-            fixForm.modifier(new Modifier().cssClass("input-row"));
-
-            // Botones CRUD: EDITAR y ELIMINAR
+            // Botones CRUD: EDITAR y ELIMINAR (confirmación con componente JettraFlux JettraConfirmDialog)
             String editUrl = "/clientes?editId=" + URLEncoder.encode(id, StandardCharsets.UTF_8)
                     + "&page=" + safePage + "&size=" + safeSize + encodedQ;
             Widget editBtn = SaseipFluxUi.linkButton(editUrl, "✏️ Editar", "app-btn-primary app-btn-sm", false);
+            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-cliente", id, nombre + " (" + ident + ")");
 
-            Button delBtn = Button.of("🗑️ Eliminar");
-            delBtn.modifier(new Modifier()
-                    .attribute("type", "submit")
-                    .attribute("onclick", "return confirm('¿Desea eliminar este cliente?');")
-                    .cssClass("app-btn-danger app-btn-sm"));
-
-            Form deleteForm = Form.of(
-                    InputHidden.of("clienteId", id),
-                    delBtn
-            ).action("/clientes/eliminar").method("POST");
-            deleteForm.modifier(new Modifier().style("margin: 0; display: inline-flex;"));
-
-            Widget crudActionsCell = Row.of(editBtn, deleteForm)
+            Widget crudActionsCell = Row.of(editBtn, delBtn)
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             tableRows.add(List.of(
@@ -234,7 +214,6 @@ public final class ClientesProyectosFluxView {
                     SaseipFluxUi.bold(nombre),
                     Text.of(correo),
                     contactCell,
-                    fixForm,
                     crudActionsCell
             ));
         }
@@ -246,7 +225,7 @@ public final class ClientesProyectosFluxView {
 
         Widget paginatedTable = SaseipFluxUi.paginatedDatatable(
                 "clientes-datatable",
-                List.of("Cédula / RUC", "Tipo", "Nombre / Razón Social", "Correo", "Contacto", "Corregir ID Histórico", "Acciones"),
+                List.of("Cédula / RUC", "Tipo", "Nombre / Razón Social", "Correo", "Contacto", "Acciones"),
                 tableRows,
                 page,
                 pageSize,
@@ -255,13 +234,40 @@ public final class ClientesProyectosFluxView {
                 "clientes");
 
         Widget directoryCard = SaseipFluxUi.card(dirHeader, paginatedTable);
+        Widget deleteDialog = SaseipFluxUi.confirmDeleteDialog(
+                "confirm-delete-cliente",
+                "Confirmar Eliminación de Cliente",
+                "¿Está seguro de que desea eliminar este cliente del directorio DG-LSEMA-013? Esta acción no se puede deshacer.",
+                "Cliente a eliminar:",
+                "/clientes/eliminar",
+                "clienteId");
 
-        return Div.of(registerCard, directoryCard).modifier(new Modifier().cssClass("saseip-split"));
+        Div split = Div.of(registerCard, directoryCard);
+        split.modifier(new Modifier().cssClass("saseip-split"));
+        return Div.of(split, deleteDialog);
     }
 
     public static Widget buildProyectos(List<Map<String, Object>> clientes,
                                         List<Map<String, Object>> proyectos,
-                                        String selectedClienteId) {
+                                        String selectedClienteId,
+                                        Map<String, Object> editingProyecto,
+                                        int page,
+                                        int pageSize) {
+        boolean isEditing = editingProyecto != null && !str(editingProyecto.get("id")).isBlank();
+        String editId = isEditing ? str(editingProyecto.get("id")) : "";
+        String editClienteId = isEditing ? str(editingProyecto.get("clienteId")) : (selectedClienteId != null ? selectedClienteId : "");
+        String editNombre = isEditing ? str(editingProyecto.get("nombreProyecto")) : "";
+        String editUbicacion = isEditing ? str(editingProyecto.get("direccionUbicacion")) : "";
+        String editTel = isEditing ? str(editingProyecto.get("telefono")) : "";
+        String editFax = isEditing ? str(editingProyecto.get("fax")) : "";
+        @SuppressWarnings("unchecked")
+        Map<String, Object> editRep = (isEditing && editingProyecto.get("representante") instanceof Map<?, ?> m)
+                ? (Map<String, Object>) m : Map.of();
+        String editRepNombre = str(editRep.get("nombreCompleto"));
+        String editRepIdent = str(editRep.get("identificacion"));
+        String editRepDv = !str(editRep.get("digitoVerificador")).isBlank() ? str(editRep.get("digitoVerificador")) : "0";
+        String editRepTel = str(editRep.get("telefono"));
+
         JettraFluxSelect createClientSelect = SaseipFluxUi.select("pry-cliente-create", "clienteId").required(true);
         JettraFluxSelect filterClientSelect = SaseipFluxUi.selectCompact("clienteId", "min-width: 190px; width: auto;");
         filterClientSelect.addOption("", "Todos los clientes", selectedClienteId == null || selectedClienteId.isBlank());
@@ -269,26 +275,25 @@ public final class ClientesProyectosFluxView {
         for (Map<String, Object> c : clientes) {
             String cid = str(c.get("id"));
             String label = str(c.get("identificacion")) + " — " + str(c.get("nombreORazonSocial"));
-            boolean selected = cid.equals(selectedClienteId);
-            createClientSelect.addOption(cid, label, selected);
-            filterClientSelect.addOption(cid, label, selected);
+            createClientSelect.addOption(cid, label, cid.equals(editClienteId));
+            filterClientSelect.addOption(cid, label, cid.equals(selectedClienteId));
         }
 
         Div rowTelFax = Div.of(
-                SaseipFluxUi.field("Teléfono en Obra", SaseipFluxUi.textInput("telefono", "", "", false)),
-                SaseipFluxUi.field("Fax", SaseipFluxUi.textInput("fax", "", "", false))
+                SaseipFluxUi.field("Teléfono en Obra", SaseipFluxUi.textInput("telefono", "", editTel, false)),
+                SaseipFluxUi.field("Fax", SaseipFluxUi.textInput("fax", "", editFax, false))
         );
         rowTelFax.modifier(new Modifier().cssClass("saseip-grid-2"));
 
         Div repRow1 = Div.of(
-                SaseipFluxUi.field("Nombre Completo *", SaseipFluxUi.textInput("representanteNombre", "", "", true)),
-                SaseipFluxUi.field("Cédula / RUC *", SaseipFluxUi.textInputWithId("rep-ident", "representanteIdentificacion", "", "", true))
+                SaseipFluxUi.field("Nombre Completo *", SaseipFluxUi.textInput("representanteNombre", "", editRepNombre, true)),
+                SaseipFluxUi.field("Cédula / RUC *", SaseipFluxUi.textInputWithId("rep-ident", "representanteIdentificacion", "", editRepIdent, true))
         );
         repRow1.modifier(new Modifier().cssClass("saseip-grid-2"));
 
         Div repRow2 = Div.of(
-                SaseipFluxUi.field("DV", SaseipFluxUi.textInput("representanteDv", "0", "0", false)),
-                SaseipFluxUi.field("Teléfono Directo", SaseipFluxUi.textInput("representanteTelefono", "", "", false))
+                SaseipFluxUi.field("DV", SaseipFluxUi.textInput("representanteDv", "0", editRepDv, false)),
+                SaseipFluxUi.field("Teléfono Directo", SaseipFluxUi.textInput("representanteTelefono", "", editRepTel, false))
         );
         repRow2.modifier(new Modifier().cssClass("saseip-grid-2"));
 
@@ -300,44 +305,84 @@ public final class ClientesProyectosFluxView {
         );
         repSection.modifier(new Modifier().style("border-top: 1px solid var(--border-subtle); padding-top: 0.75rem; margin-top: 0.5rem;"));
 
-        Form createForm = Form.of(
-                SaseipFluxUi.field("Cliente Asociado *", createClientSelect),
-                SaseipFluxUi.field("Denominación de la Obra / Proyecto *",
-                        SaseipFluxUi.textInput("nombreProyecto", "Ej. Construcción Puente sobre Río La Villa", "", true)),
-                SaseipFluxUi.field("Ubicación Física Detallada",
-                        SaseipFluxUi.textInput("direccionUbicacion", "Prov. Los Santos, Distrito...", "", false)),
-                rowTelFax,
-                repSection,
-                SaseipFluxUi.submitButton("➕ Asignar Número y Registrar Proyecto", "app-btn-success btn-full")
-        ).action("/proyectos").method("POST");
+        List<Widget> formChildren = new ArrayList<>();
+        if (isEditing) {
+            formChildren.add(InputHidden.of("proyectoId", editId));
+            formChildren.add(SaseipFluxUi.infoAlert("✏️ Editando proyecto: " + editNombre + " (" + str(editingProyecto.get("codigoProyecto")) + ")"));
+        }
+        formChildren.add(SaseipFluxUi.field("Cliente Asociado *", createClientSelect));
+        formChildren.add(SaseipFluxUi.field("Denominación de la Obra / Proyecto *",
+                SaseipFluxUi.textInput("nombreProyecto", "Ej. Construcción Puente sobre Río La Villa", editNombre, true)));
+        formChildren.add(SaseipFluxUi.field("Ubicación Física Detallada",
+                SaseipFluxUi.textInput("direccionUbicacion", "Prov. Los Santos, Distrito...", editUbicacion, false)));
+        formChildren.add(rowTelFax);
+        formChildren.add(repSection);
+        if (isEditing) {
+            Row editActions = Row.of(
+                    SaseipFluxUi.submitButton("💾 Guardar Cambios", "app-btn-warning"),
+                    SaseipFluxUi.linkButton("/proyectos", "Cancelar", "app-btn-secondary", false)
+            );
+            editActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
+            formChildren.add(editActions);
+        } else {
+            formChildren.add(SaseipFluxUi.submitButton("➕ Asignar Número y Registrar Proyecto", "app-btn-success btn-full"));
+        }
+
+        Form createOrEditForm = Form.of(formChildren.toArray(new Widget[0]))
+                .action(isEditing ? "/proyectos/editar" : "/proyectos")
+                .method("POST");
 
         Widget createCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle("Registro de Proyecto por Cliente"),
-                SaseipFluxUi.sectionSub("Requiere cliente registrado. El número secuencial se asigna automáticamente."),
-                createForm
+                SaseipFluxUi.sectionTitle(isEditing ? "Editar Proyecto por Cliente" : "Registro de Proyecto por Cliente"),
+                SaseipFluxUi.sectionSub(isEditing
+                        ? "Actualice los datos del proyecto seleccionado y presione Guardar Cambios."
+                        : "Requiere cliente registrado. El número secuencial se asigna automáticamente."),
+                createOrEditForm
         );
 
-        // Tabla de proyectos
+        // Barra de filtro, Imprimir y Exportar XLS
+        int safePage = Math.max(1, page);
+        int safeSize = SaseipFluxUi.normalizePageSize(pageSize);
+        String filterQuery = (selectedClienteId != null && !selectedClienteId.isBlank())
+                ? "?clienteId=" + URLEncoder.encode(selectedClienteId, StandardCharsets.UTF_8)
+                : "";
+        String encodedClienteParam = (selectedClienteId != null && !selectedClienteId.isBlank())
+                ? "&clienteId=" + URLEncoder.encode(selectedClienteId, StandardCharsets.UTF_8)
+                : "";
+
         Form filterForm = Form.of(
+                InputHidden.of("size", String.valueOf(safeSize)),
                 filterClientSelect,
                 SaseipFluxUi.submitButton("Filtrar", "app-btn-secondary")
         ).action("/proyectos").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row"));
 
+        Row exportActions = Row.of(
+                SaseipFluxUi.linkButton("/proyectos/imprimir" + filterQuery, "🖨️ Imprimir", "app-btn-secondary app-btn-sm", true),
+                SaseipFluxUi.linkButton("/proyectos/exportar-xls" + filterQuery, "📥 Exportar XLS", "app-btn-success app-btn-sm", false)
+        );
+        exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
+
+        Row toolbar = Row.of(filterForm, exportActions);
+        toolbar.modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"));
+
         Div listHeader = Div.of(
                 SaseipFluxUi.sectionTitleNoMargin("Historial de Proyectos por Cliente"),
-                filterForm
+                toolbar
         );
         listHeader.modifier(new Modifier().style(
                 "display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.85rem;"));
 
         List<List<Widget>> rows = new ArrayList<>();
         for (Map<String, Object> p : proyectos) {
+            String pid = str(p.get("id"));
+            String codigo = str(p.get("codigoProyecto"));
+            String nombrePry = str(p.get("nombreProyecto"));
             @SuppressWarnings("unchecked")
             Map<String, Object> rep = p.get("representante") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
 
             Widget codeCell = Row.of(
-                    SaseipFluxUi.monoColored(str(p.get("codigoProyecto")), "var(--success)"),
+                    SaseipFluxUi.monoColored(codigo, "var(--success)"),
                     SaseipFluxUi.mutedInline(" (#" + str(p.get("numeroSecuencial")) + ")")
             ).modifier(new Modifier().style("display: flex; align-items: baseline; gap: 0.25rem;"));
 
@@ -353,23 +398,50 @@ public final class ClientesProyectosFluxView {
                             + " | Tel: " + str(rep.getOrDefault("telefono", "—")))
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
+            String editUrl = "/proyectos?editId=" + URLEncoder.encode(pid, StandardCharsets.UTF_8)
+                    + "&page=" + safePage + "&size=" + safeSize + encodedClienteParam;
+            Widget editBtn = SaseipFluxUi.linkButton(editUrl, "✏️ Editar", "app-btn-primary app-btn-sm", false);
+            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-proyecto", pid, nombrePry + " (" + codigo + ")");
+
+            Widget actionsCell = Row.of(editBtn, delBtn)
+                    .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
+
             rows.add(List.of(
                     codeCell,
-                    SaseipFluxUi.bold(str(p.get("nombreProyecto"))),
+                    SaseipFluxUi.bold(nombrePry),
                     locCell,
-                    repCell
+                    repCell,
+                    actionsCell
             ));
         }
 
-        Widget table = SaseipFluxUi.datatable(
+        Map<String, String> preserved = new LinkedHashMap<>();
+        if (selectedClienteId != null && !selectedClienteId.isBlank()) {
+            preserved.put("clienteId", selectedClienteId);
+        }
+
+        Widget table = SaseipFluxUi.paginatedDatatable(
                 "proyectos-datatable",
-                List.of("Código / No.", "Proyecto", "Ubicación / Contacto", "Residente de Obra"),
+                List.of("Código / No.", "Proyecto", "Ubicación / Contacto", "Residente de Obra", "Acciones"),
                 rows,
-                "No hay proyectos registrados para el filtro seleccionado.");
+                page,
+                pageSize,
+                "/proyectos",
+                preserved,
+                "proyectos");
 
         Widget listCard = SaseipFluxUi.card(listHeader, table);
+        Widget deleteDialog = SaseipFluxUi.confirmDeleteDialog(
+                "confirm-delete-proyecto",
+                "Confirmar Eliminación de Proyecto",
+                "¿Está seguro de que desea eliminar este proyecto? Esta acción no se puede deshacer.",
+                "Proyecto a eliminar:",
+                "/proyectos/eliminar",
+                "proyectoId");
 
-        return Div.of(createCard, listCard).modifier(new Modifier().cssClass("saseip-split"));
+        Div split = Div.of(createCard, listCard);
+        split.modifier(new Modifier().cssClass("saseip-split"));
+        return Div.of(split, deleteDialog);
     }
 
     private static String str(Object o) {

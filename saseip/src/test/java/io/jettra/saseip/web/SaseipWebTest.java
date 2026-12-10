@@ -66,7 +66,11 @@ public class SaseipWebTest {
                     "telefono", "6600-00" + String.format("%02d", i), "direccionCompleta", "Chitré")));
         }
         mockBackend.get("/api/v1/clientes", (req, res) -> {
+            String q = req.getQueryParam("q");
             List<Map<String, Object>> ordered = mockClientes.values().stream()
+                    .filter(c -> q == null || q.isBlank()
+                            || String.valueOf(c.getOrDefault("nombreORazonSocial", "")).toLowerCase().contains(q.toLowerCase())
+                            || String.valueOf(c.getOrDefault("identificacion", "")).toLowerCase().contains(q.toLowerCase()))
                     .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
                     .toList();
             res.json(ordered);
@@ -93,15 +97,103 @@ public class SaseipWebTest {
         });
         mockBackend.get("/api/v1/ordenes", (req, res) -> res.json(List.of()));
         mockBackend.get("/api/v1/facturas", (req, res) -> res.json(List.of()));
-        mockBackend.get("/api/v1/proyectos", (req, res) -> res.json(List.of(Map.of(
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockProyectos = new java.util.concurrent.ConcurrentHashMap<>();
+        mockProyectos.put("PRY-01", new java.util.LinkedHashMap<>(Map.of(
                 "id", "PRY-01", "clienteId", "CLI-01", "numeroSecuencial", 1,
-                "codigoProyecto", "PRY-0001", "nombreProyecto", "Sub Estación Las Tablas"))));
-        mockBackend.get("/api/v1/tecnicos", (req, res) -> res.json(List.of(Map.of(
+                "codigoProyecto", "PRY-0001", "nombreProyecto", "Sub Estación Las Tablas",
+                "direccionUbicacion", "Las Tablas", "telefono", "994-1001")));
+        for (int i = 2; i <= 7; i++) {
+            String pid = String.format("PRY-%02d", i);
+            mockProyectos.put(pid, new java.util.LinkedHashMap<>(Map.of(
+                    "id", pid, "clienteId", i % 2 == 0 ? "CLI-02" : "CLI-01", "numeroSecuencial", i,
+                    "codigoProyecto", String.format("PRY-%04d", i), "nombreProyecto", "Obra Paginada " + i,
+                    "direccionUbicacion", "Chitré", "telefono", "996-000" + i)));
+        }
+        mockBackend.get("/api/v1/proyectos", (req, res) -> {
+            String cid = req.getQueryParam("clienteId");
+            List<Map<String, Object>> list = mockProyectos.values().stream()
+                    .filter(p -> cid == null || cid.isBlank() || cid.equals(String.valueOf(p.get("clienteId"))))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList();
+            res.json(list);
+        });
+        mockBackend.put("/api/v1/proyectos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> existing = mockProyectos.getOrDefault(id, new java.util.LinkedHashMap<>());
+            Map<String, Object> updated = new java.util.LinkedHashMap<>(existing);
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockProyectos.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/proyectos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockProyectos.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockTecnicos = new java.util.concurrent.ConcurrentHashMap<>();
+        mockTecnicos.put("TEC-01", new java.util.LinkedHashMap<>(Map.of(
                 "id", "TEC-01", "cedula", "7-701-1122", "nombreCompleto", "Roger Rodríguez",
-                "cargo", "Técnico Senior", "esConductor", false, "esAyudante", false))));
-        mockBackend.get("/api/v1/normas", (req, res) -> res.json(List.of(Map.of(
-                "id", "NRM-C39", "categoria", "CONCRETO", "codigoNorma", "ASTM C39",
-                "descripcion", "Compresión Cilindros", "precioUnitario", 12.00))));
+                "cargo", "Técnico Senior", "esConductor", false, "esAyudante", false)));
+        for (int i = 2; i <= 7; i++) {
+            String tid = String.format("TEC-%02d", i);
+            mockTecnicos.put(tid, new java.util.LinkedHashMap<>(Map.of(
+                    "id", tid, "cedula", "7-702-000" + i, "nombreCompleto", "Técnico Paginado " + i,
+                    "cargo", i % 2 == 0 ? "Conductor Logística" : "Analista Suelos",
+                    "esConductor", i % 2 == 0, "esAyudante", i % 2 != 0)));
+        }
+        mockBackend.get("/api/v1/tecnicos", (req, res) -> res.json(mockTecnicos.values().stream()
+                .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id")))).toList()));
+        mockBackend.put("/api/v1/tecnicos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockTecnicos.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/tecnicos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockTecnicos.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockNormas = new java.util.concurrent.ConcurrentHashMap<>();
+        mockNormas.put("NRM-01", new java.util.LinkedHashMap<>(Map.of(
+                "id", "NRM-01", "categoria", "CONCRETO", "codigoNorma", "ASTM C39",
+                "descripcion", "Compresión Cilindros", "precioUnitario", 12.00)));
+        for (int i = 2; i <= 7; i++) {
+            String nid = String.format("NRM-%02d", i);
+            mockNormas.put(nid, new java.util.LinkedHashMap<>(Map.of(
+                    "id", nid, "categoria", i % 2 == 0 ? "PERCOLACION" : "CONCRETO",
+                    "codigoNorma", "ASTM D10" + i, "descripcion", "Ensayo Norma " + i,
+                    "precioUnitario", 20.00 + i)));
+        }
+        mockBackend.get("/api/v1/normas", (req, res) -> {
+            String cat = req.getQueryParam("categoria");
+            List<Map<String, Object>> list = mockNormas.values().stream()
+                    .filter(n -> cat == null || cat.isBlank() || cat.equalsIgnoreCase(String.valueOf(n.get("categoria"))))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList();
+            res.json(list);
+        });
+        mockBackend.put("/api/v1/normas/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockNormas.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/normas/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockNormas.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
         mockBackend.get("/api/v1/clausulas", (req, res) -> res.json(List.of(Map.of(
                 "id", "CL-01", "orden", 1, "texto", "Presentar cotización", "esGeneral", true))));
         mockBackend.get("/api/v1/cotizaciones", (req, res) -> res.json(List.of(Map.of(
@@ -198,6 +290,19 @@ public class SaseipWebTest {
         assertTrue(cliPage1.body().contains("clientes-datatable-pagination"), "Debe incluir controles de paginación JettraFlux");
         assertTrue(cliPage1.body().contains("✏️ Editar"), "Debe mostrar botón Editar en cada fila de clientes");
         assertTrue(cliPage1.body().contains("🗑️ Eliminar"), "Debe mostrar botón Eliminar en cada fila de clientes");
+        assertFalse(cliPage1.body().contains(">Corregir<"), "Accion-0: /clientes no debe mostrar el botón Corregir");
+        assertFalse(cliPage1.body().contains("Corregir ID Histórico"), "Accion-0: /clientes no debe mostrar columna Corregir ID Histórico");
+        assertFalse(cliPage1.body().contains("return confirm("), "Accion-1: no debe usar window.confirm() de JavaScript");
+        assertTrue(cliPage1.body().contains("confirm-delete-cliente"), "Accion-1: /clientes debe usar JettraConfirmDialog");
+        assertTrue(cliPage1.body().contains("JettraConfirmDialog.open("), "Accion-1: botón Eliminar debe abrir JettraConfirmDialog");
+        assertTrue(cliPage1.body().contains("🖨️ Imprimir") && cliPage1.body().contains("📥 Exportar XLS"), "Accion-5: /clientes debe incluir Imprimir y Exportar XLS");
+        HttpResponse<String> cliPrint = getWithCookie("/clientes/imprimir?q=Instel", cookieOp1);
+        assertEquals(200, cliPrint.statusCode());
+        assertTrue(cliPrint.body().contains("Instel Ing S.A.") && !cliPrint.body().contains("Cliente Paginado 2"));
+        HttpResponse<String> cliXls = getWithCookie("/clientes/exportar-xls?q=Instel", cookieOp1);
+        assertEquals(200, cliXls.statusCode());
+        assertTrue(cliXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
+        assertTrue(cliXls.body().contains("<Workbook") && cliXls.body().contains("Instel Ing S.A.") && !cliXls.body().contains("Cliente Paginado 2"));
         assertTrue(cliPage1.body().contains("Página 1 de 3"), "Con 12 clientes y tamaño 5 debe mostrar Página 1 de 3");
         assertTrue(cliPage1.body().contains("Mostrando 1–5 de 12 clientes"), "Página 1 debe mostrar rango 1–5 de 12");
         assertTrue(cliPage1.body().contains("Instel Ing S.A."), "Página 1 debe contener el primer cliente");
@@ -243,7 +348,71 @@ public class SaseipWebTest {
             HttpResponse<String> pageResp = getWithCookie(path, cookieOp1);
             assertEquals(200, pageResp.statusCode());
             assertTrue(pageResp.body().contains("espresso-datatable"), path + " debe renderizar JettraFlux Datatable");
+            assertFalse(pageResp.body().contains("return confirm("), path + " no debe usar confirm() de JavaScript");
         }
+
+        // Accion-2: /proyectos con paginación, Editar, Eliminar (JettraConfirmDialog), Imprimir y Exportar XLS
+        HttpResponse<String> pryPage1 = getWithCookie("/proyectos?size=5&page=1", cookieOp1);
+        assertEquals(200, pryPage1.statusCode());
+        assertTrue(pryPage1.body().contains("proyectos-datatable-pagination"), "/proyectos debe tener paginación");
+        assertTrue(pryPage1.body().contains("Página 1 de 2"), "/proyectos debe mostrar 2 páginas con 7 registros y tamaño 5");
+        assertTrue(pryPage1.body().contains("✏️ Editar") && pryPage1.body().contains("🗑️ Eliminar"));
+        assertTrue(pryPage1.body().contains("confirm-delete-proyecto"), "/proyectos debe usar JettraConfirmDialog");
+        assertTrue(pryPage1.body().contains("🖨️ Imprimir") && pryPage1.body().contains("📥 Exportar XLS"));
+        HttpResponse<String> pryPrint = getWithCookie("/proyectos/imprimir?clienteId=CLI-01", cookieOp1);
+        assertEquals(200, pryPrint.statusCode());
+        assertTrue(pryPrint.body().contains("Sub Estación Las Tablas") && !pryPrint.body().contains("Obra Paginada 2"));
+        HttpResponse<String> pryXls = getWithCookie("/proyectos/exportar-xls?clienteId=CLI-01", cookieOp1);
+        assertEquals(200, pryXls.statusCode());
+        assertTrue(pryXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
+        assertTrue(pryXls.body().contains("<Workbook") && pryXls.body().contains("Sub Estación Las Tablas"));
+        assertEquals(302, postFormWithCookie("/proyectos/editar", cookieOp1,
+                "proyectoId=PRY-01&clienteId=CLI-01&nombreProyecto=Sub+Estacion+Editada&representanteNombre=Ing+Test&representanteIdentificacion=7-1-1").statusCode());
+        assertTrue(getWithCookie("/proyectos?size=5&page=1", cookieOp1).body().contains("Sub Estacion Editada"));
+        assertEquals(302, postFormWithCookie("/proyectos/eliminar", cookieOp1, "proyectoId=PRY-07").statusCode());
+        assertFalse(getWithCookie("/proyectos?size=10&page=1", cookieOp1).body().contains("Obra Paginada 7"));
+
+        // Accion-3: /tecnicos con paginación, Editar, Eliminar (JettraConfirmDialog), Imprimir y Exportar XLS
+        HttpResponse<String> tecPage1 = getWithCookie("/tecnicos?size=5&page=1", cookieOp1);
+        assertEquals(200, tecPage1.statusCode());
+        assertTrue(tecPage1.body().contains("tecnicos-datatable-pagination"), "/tecnicos debe tener paginación");
+        assertTrue(tecPage1.body().contains("Página 1 de 2"));
+        assertTrue(tecPage1.body().contains("✏️ Editar") && tecPage1.body().contains("🗑️ Eliminar"));
+        assertTrue(tecPage1.body().contains("confirm-delete-tecnico"), "/tecnicos debe usar JettraConfirmDialog");
+        assertTrue(tecPage1.body().contains("🖨️ Imprimir") && tecPage1.body().contains("📥 Exportar XLS"));
+        HttpResponse<String> tecPrint = getWithCookie("/tecnicos/imprimir?q=Roger", cookieOp1);
+        assertEquals(200, tecPrint.statusCode());
+        assertTrue(tecPrint.body().contains("Roger Rodríguez") && !tecPrint.body().contains("Técnico Paginado 2"));
+        HttpResponse<String> tecXls = getWithCookie("/tecnicos/exportar-xls?q=Roger", cookieOp1);
+        assertEquals(200, tecXls.statusCode());
+        assertTrue(tecXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
+        assertTrue(tecXls.body().contains("<Workbook") && tecXls.body().contains("Roger Rodríguez"));
+        assertEquals(302, postFormWithCookie("/tecnicos/editar", cookieOp1,
+                "tecnicoId=TEC-01&cedula=7-701-1122&nombreCompleto=Roger+Editado&cargo=Jefe+Lab&esConductor=true").statusCode());
+        assertTrue(getWithCookie("/tecnicos?size=5&page=1", cookieOp1).body().contains("Roger Editado"));
+        assertEquals(302, postFormWithCookie("/tecnicos/eliminar", cookieOp1, "tecnicoId=TEC-07").statusCode());
+        assertFalse(getWithCookie("/tecnicos?size=10&page=1", cookieOp1).body().contains("Técnico Paginado 7"));
+
+        // Accion-4: /normas con paginación, Editar, Eliminar (JettraConfirmDialog), Imprimir y Exportar XLS
+        HttpResponse<String> nrmPage1 = getWithCookie("/normas?size=5&page=1", cookieOp1);
+        assertEquals(200, nrmPage1.statusCode());
+        assertTrue(nrmPage1.body().contains("normas-datatable-pagination"), "/normas debe tener paginación");
+        assertTrue(nrmPage1.body().contains("Página 1 de 2"));
+        assertTrue(nrmPage1.body().contains("✏️ Editar") && nrmPage1.body().contains("🗑️ Eliminar"));
+        assertTrue(nrmPage1.body().contains("confirm-delete-norma"), "/normas debe usar JettraConfirmDialog");
+        assertTrue(nrmPage1.body().contains("🖨️ Imprimir") && nrmPage1.body().contains("📥 Exportar XLS"));
+        HttpResponse<String> nrmPrint = getWithCookie("/normas/imprimir?categoria=PERCOLACION", cookieOp1);
+        assertEquals(200, nrmPrint.statusCode());
+        assertTrue(nrmPrint.body().contains("Ensayo Norma 2") && !nrmPrint.body().contains("ASTM C39"));
+        HttpResponse<String> nrmXls = getWithCookie("/normas/exportar-xls?categoria=PERCOLACION", cookieOp1);
+        assertEquals(200, nrmXls.statusCode());
+        assertTrue(nrmXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
+        assertTrue(nrmXls.body().contains("<Workbook") && nrmXls.body().contains("Ensayo Norma 2"));
+        assertEquals(302, postFormWithCookie("/normas/editar", cookieOp1,
+                "normaId=NRM-01&categoria=CONCRETO&codigoNorma=ASTM+C39&descripcion=Cilindros+Editados&precioUnitario=15.00").statusCode());
+        assertTrue(getWithCookie("/normas?size=5&page=1", cookieOp1).body().contains("Cilindros Editados"));
+        assertEquals(302, postFormWithCookie("/normas/eliminar", cookieOp1, "normaId=NRM-07").statusCode());
+        assertFalse(getWithCookie("/normas?size=10&page=1", cookieOp1).body().contains("Ensayo Norma 7"));
 
         HttpResponse<String> cotPage = getWithCookie("/centro-ei/cotizaciones", cookieOp1);
         assertEquals(200, cotPage.statusCode());

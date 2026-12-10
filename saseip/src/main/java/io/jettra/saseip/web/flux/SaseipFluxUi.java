@@ -12,6 +12,7 @@ import io.jettra.flux.widgets.Div;
 import io.jettra.flux.widgets.Form;
 import io.jettra.flux.widgets.Header;
 import io.jettra.flux.widgets.InputHidden;
+import io.jettra.flux.widgets.JettraConfirmDialog;
 import io.jettra.flux.widgets.JettraFluxSelect;
 import io.jettra.flux.widgets.Label;
 import io.jettra.flux.widgets.Link;
@@ -146,15 +147,117 @@ public final class SaseipFluxUi {
     }
 
     public static Widget checkboxOption(String name, String value, String labelText) {
-        TextInput cb = TextInput.builder()
+        return checkboxOption(name, value, labelText, false);
+    }
+
+    public static Widget checkboxOption(String name, String value, String labelText, boolean checked) {
+        TextInput.Builder cbBuilder = TextInput.builder()
                 .name(name)
                 .inputType("checkbox")
                 .value(value)
-                .modifier(new Modifier().style("width: 15px; height: 15px; margin: 0; accent-color: var(--primary); cursor: pointer;"))
-                .build();
+                .modifier(new Modifier().style("width: 15px; height: 15px; margin: 0; accent-color: var(--primary); cursor: pointer;"));
+        if (checked) {
+            cbBuilder.attribute("checked", "checked");
+        }
+        TextInput cb = cbBuilder.build();
         Label lbl = Label.of(cb, Span.of(labelText));
         lbl.modifier(new Modifier().style("display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--text-main);"));
         return lbl;
+    }
+
+    /**
+     * Diálogo modal de confirmación de eliminación construido 100% con el componente JettraFlux {@link JettraConfirmDialog}
+     * (sin usar {@code window.confirm()} de JavaScript).
+     */
+    public static Widget confirmDeleteDialog(String dialogId,
+                                             String title,
+                                             String warningMessage,
+                                             String targetLabel,
+                                             String formAction,
+                                             String targetParamName) {
+        return JettraConfirmDialog.builder(dialogId)
+                .title(title)
+                .headerBadgeText("Confirmación Requerida")
+                .warningMessage(warningMessage)
+                .targetItemLabel(targetLabel)
+                .confirmText("Sí, Eliminar")
+                .cancelText("Cancelar")
+                .confirmButtonColor("#dc2626")
+                .formAction(formAction)
+                .actionName("delete")
+                .targetParamName(targetParamName);
+    }
+
+    /**
+     * Botón JettraFlux que abre el {@link JettraConfirmDialog} correspondiente sin usar {@code window.confirm()}.
+     */
+    public static Button confirmDeleteButton(String dialogId, String targetId, String targetDisplay) {
+        String safeId = escapeJsSingleQuote(targetId != null ? targetId : "");
+        String safeLabel = escapeJsSingleQuote(targetDisplay != null ? targetDisplay : "");
+        String onclick = "JettraConfirmDialog.open('" + escapeJsSingleQuote(dialogId) + "','" + safeId + "','" + safeLabel + "')";
+        return actionButton("🗑️ Eliminar", onclick, "app-btn-danger app-btn-sm");
+    }
+
+    private static String escapeJsSingleQuote(String value) {
+        return value.replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\"", "&quot;")
+                .replace("\r", " ")
+                .replace("\n", " ");
+    }
+
+    /**
+     * Genera un archivo Excel compatible (.xls en formato SpreadsheetML UTF-8) con el listado completo o filtrado.
+     */
+    public static byte[] exportToXlsBytes(String sheetName,
+                                          String title,
+                                          String filterSummary,
+                                          List<String> headers,
+                                          List<List<String>> rows) {
+        String safeSheet = (sheetName == null || sheetName.isBlank()) ? "Listado" : sheetName.replaceAll("[\\\\/?*\\[\\]:]", "_");
+        if (safeSheet.length() > 31) safeSheet = safeSheet.substring(0, 31);
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        sb.append("<?mso-application progid=\"Excel.Sheet\"?>\n");
+        sb.append("<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\"\n");
+        sb.append(" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">\n");
+        sb.append(" <Styles>\n");
+        sb.append("  <Style ss:ID=\"Title\"><Font ss:Bold=\"1\" ss:Size=\"13\" ss:Color=\"#0F172A\"/></Style>\n");
+        sb.append("  <Style ss:ID=\"Sub\"><Font ss:Italic=\"1\" ss:Size=\"10\" ss:Color=\"#475569\"/></Style>\n");
+        sb.append("  <Style ss:ID=\"Header\"><Font ss:Bold=\"1\" ss:Color=\"#FFFFFF\"/><Interior ss:Color=\"#1E3A8A\" ss:Pattern=\"Solid\"/></Style>\n");
+        sb.append(" </Styles>\n");
+        sb.append(" <Worksheet ss:Name=\"").append(xmlEsc(safeSheet)).append("\">\n");
+        sb.append("  <Table>\n");
+        sb.append("   <Row><Cell ss:StyleID=\"Title\"><Data ss:Type=\"String\">").append(xmlEsc(title)).append("</Data></Cell></Row>\n");
+        if (filterSummary != null && !filterSummary.isBlank()) {
+            sb.append("   <Row><Cell ss:StyleID=\"Sub\"><Data ss:Type=\"String\">").append(xmlEsc(filterSummary)).append("</Data></Cell></Row>\n");
+        }
+        sb.append("   <Row></Row>\n");
+        sb.append("   <Row>");
+        for (String h : headers) {
+            sb.append("<Cell ss:StyleID=\"Header\"><Data ss:Type=\"String\">").append(xmlEsc(h)).append("</Data></Cell>");
+        }
+        sb.append("</Row>\n");
+        for (List<String> row : rows) {
+            sb.append("   <Row>");
+            for (String cell : row) {
+                sb.append("<Cell><Data ss:Type=\"String\">").append(xmlEsc(cell != null ? cell : "")).append("</Data></Cell>");
+            }
+            sb.append("</Row>\n");
+        }
+        sb.append("  </Table>\n");
+        sb.append(" </Worksheet>\n");
+        sb.append("</Workbook>\n");
+        return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String xmlEsc(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;");
     }
 
     public static Button submitButton(String label, String cssClass) {

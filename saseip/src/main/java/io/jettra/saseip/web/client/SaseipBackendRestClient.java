@@ -54,6 +54,15 @@ public interface SaseipBackendRestClient extends AutoCloseable {
     @Path("/proyectos")
     Map<String, Object> createProyecto(@HeaderParam("Authorization") String auth, Map<String, Object> proyecto);
 
+    @PUT
+    @Path("/proyectos/{id}")
+    Map<String, Object> updateProyecto(@HeaderParam("Authorization") String auth,
+                                       @PathParam("id") String id, Map<String, Object> proyecto);
+
+    @DELETE
+    @Path("/proyectos/{id}")
+    Map<String, Object> deleteProyecto(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
     @GET
     @Path("/tecnicos")
     List<Map<String, Object>> listTecnicos();
@@ -62,6 +71,15 @@ public interface SaseipBackendRestClient extends AutoCloseable {
     @Path("/tecnicos")
     Map<String, Object> createTecnico(@HeaderParam("Authorization") String auth, Map<String, Object> tecnico);
 
+    @PUT
+    @Path("/tecnicos/{id}")
+    Map<String, Object> updateTecnico(@HeaderParam("Authorization") String auth,
+                                      @PathParam("id") String id, Map<String, Object> tecnico);
+
+    @DELETE
+    @Path("/tecnicos/{id}")
+    Map<String, Object> deleteTecnico(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
     @GET
     @Path("/normas")
     List<Map<String, Object>> listNormas(@QueryParam("categoria") String categoria);
@@ -69,6 +87,15 @@ public interface SaseipBackendRestClient extends AutoCloseable {
     @POST
     @Path("/normas")
     Map<String, Object> createNorma(@HeaderParam("Authorization") String auth, Map<String, Object> norma);
+
+    @PUT
+    @Path("/normas/{id}")
+    Map<String, Object> updateNorma(@HeaderParam("Authorization") String auth,
+                                    @PathParam("id") String id, Map<String, Object> norma);
+
+    @DELETE
+    @Path("/normas/{id}")
+    Map<String, Object> deleteNorma(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
 
     @GET
     @Path("/cotizaciones")

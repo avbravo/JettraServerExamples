@@ -206,6 +206,31 @@ public class App {
             redirectResult(res, "/clientes", result, "Cliente eliminado correctamente.");
         }));
 
+        server.get("/clientes/imprimir", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), q);
+            List<String> headers = List.of("Cédula / RUC", "DV", "Tipo", "Nombre / Razón Social", "Correo", "Teléfono", "Dirección");
+            List<List<String>> rows = toClienteExportRows(clientes);
+            String filterSummary = (q != null && !q.isBlank()) ? "Búsqueda: " + q : "Listado completo de clientes";
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "DIRECTORIO DE CLIENTES — DG-LSEMA-013",
+                    "Catálogo Maestro de Clientes LSEMA",
+                    filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Clientes"));
+        }));
+
+        server.get("/clientes/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), q);
+            List<String> headers = List.of("Cédula / RUC", "DV", "Tipo", "Nombre / Razón Social", "Correo", "Teléfono", "Dirección");
+            List<List<String>> rows = toClienteExportRows(clientes);
+            String filterSummary = (q != null && !q.isBlank()) ? "Filtro aplicado — Búsqueda: " + q : "Listado completo de clientes";
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Clientes", "Directorio de Clientes DG-LSEMA-013 — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Clientes.xls\"")
+                    .body(xls);
+        }));
+
         server.post("/clientes/corregir-id", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "clienteId", "");
@@ -216,73 +241,192 @@ public class App {
             redirectResult(res, "/clientes", result, "Cédula/RUC histórico corregido exitosamente.");
         }));
 
-        // ---- Proyectos ----
+        // ---- Proyectos (con paginación, CRUD, Imprimir y Exportar XLS) ----
         server.get("/proyectos", (req, res) -> withSession(req, res, session -> {
             String clienteId = req.getQueryParam("clienteId");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
             List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), null);
             List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId);
+            Map<String, Object> editingProyecto = findById(proyectos, editId);
+            if (editingProyecto == null && editId != null && !editId.isBlank() && clienteId != null && !clienteId.isBlank()) {
+                editingProyecto = findById(apiClient.listProyectos(session.jwtToken(), null), editId);
+            }
             renderPage(res, "Proyectos y Representantes en Obra", "proyectos", session, req,
-                    ClientesProyectosFluxView.buildProyectos(clientes, proyectos, clienteId));
+                    ClientesProyectosFluxView.buildProyectos(clientes, proyectos, clienteId, editingProyecto, page, size));
         }));
 
         server.post("/proyectos", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("clienteId", first(form, "clienteId", ""));
-            payload.put("nombreProyecto", first(form, "nombreProyecto", ""));
-            payload.put("direccionUbicacion", first(form, "direccionUbicacion", ""));
-            payload.put("telefono", first(form, "telefono", ""));
-            payload.put("fax", first(form, "fax", ""));
-            payload.put("representante", Map.of(
-                    "identificacion", first(form, "representanteIdentificacion", "N/A"),
-                    "digitoVerificador", first(form, "representanteDv", "0"),
-                    "nombreCompleto", first(form, "representanteNombre", ""),
-                    "telefono", first(form, "representanteTelefono", "")
-            ));
-            Map<String, Object> result = apiClient.createProyecto(session.jwtToken(), payload);
+            Map<String, Object> result = apiClient.createProyecto(session.jwtToken(), buildProyectoPayload(form));
             redirectResult(res, "/proyectos", result, "Proyecto registrado con número secuencial automático.");
         }));
 
-        // ---- Técnicos & Normas ----
+        server.post("/proyectos/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "proyectoId", "");
+            Map<String, Object> result = apiClient.updateProyecto(session.jwtToken(), id, buildProyectoPayload(form));
+            redirectResult(res, "/proyectos", result, "Proyecto actualizado correctamente.");
+        }));
+
+        server.post("/proyectos/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "proyectoId", "");
+            Map<String, Object> result = apiClient.deleteProyecto(session.jwtToken(), id);
+            redirectResult(res, "/proyectos", result, "Proyecto eliminado correctamente.");
+        }));
+
+        server.get("/proyectos/imprimir", (req, res) -> withSession(req, res, session -> {
+            String clienteId = req.getQueryParam("clienteId");
+            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId);
+            List<String> headers = List.of("Código", "No.", "Proyecto", "Ubicación", "Teléfono", "Residente de Obra", "ID Residente");
+            List<List<String>> rows = toProyectoExportRows(proyectos);
+            String filterSummary = (clienteId != null && !clienteId.isBlank())
+                    ? "Cliente ID: " + clienteId : "Todos los clientes (listado completo)";
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "HISTORIAL DE PROYECTOS POR CLIENTE",
+                    "Catálogo Maestro de Proyectos de Obra",
+                    filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Proyectos"));
+        }));
+
+        server.get("/proyectos/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String clienteId = req.getQueryParam("clienteId");
+            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId);
+            List<String> headers = List.of("Código", "No.", "Proyecto", "Ubicación", "Teléfono", "Residente de Obra", "ID Residente");
+            List<List<String>> rows = toProyectoExportRows(proyectos);
+            String filterSummary = (clienteId != null && !clienteId.isBlank())
+                    ? "Filtro aplicado — Cliente ID: " + clienteId : "Listado completo de proyectos";
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Proyectos", "Historial de Proyectos por Cliente — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Proyectos.xls\"")
+                    .body(xls);
+        }));
+
+        // ---- Técnicos (con paginación, CRUD, Imprimir y Exportar XLS) ----
         server.get("/tecnicos", (req, res) -> withSession(req, res, session -> {
-            List<Map<String, Object>> tecnicos = apiClient.listTecnicos(session.jwtToken());
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> allTecnicos = apiClient.listTecnicos(session.jwtToken());
+            List<Map<String, Object>> filtered = filterTecnicos(allTecnicos, q);
+            Map<String, Object> editingTecnico = findById(allTecnicos, editId);
             renderPage(res, "Personal Técnico y Logística", "tecnicos", session, req,
-                    TecnicosNormasFluxView.buildTecnicos(tecnicos));
+                    TecnicosNormasFluxView.buildTecnicos(filtered, editingTecnico, q, page, size));
         }));
 
         server.post("/tecnicos", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("id", "TEC-" + System.currentTimeMillis());
-            payload.put("sucursalId", "UTP-AZUERO");
-            payload.put("cedula", first(form, "cedula", ""));
-            payload.put("nombreCompleto", first(form, "nombreCompleto", ""));
-            payload.put("cargo", first(form, "cargo", ""));
-            payload.put("esConductor", "true".equalsIgnoreCase(first(form, "esConductor", "false")));
-            payload.put("esAyudante", "true".equalsIgnoreCase(first(form, "esAyudante", "false")));
-            payload.put("activo", true);
+            Map<String, Object> payload = buildTecnicoPayload(form, "TEC-" + System.currentTimeMillis());
             Map<String, Object> result = apiClient.createTecnico(session.jwtToken(), payload);
             redirectResult(res, "/tecnicos", result, "Técnico guardado correctamente.");
         }));
 
+        server.post("/tecnicos/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "tecnicoId", "");
+            Map<String, Object> payload = buildTecnicoPayload(form, id);
+            Map<String, Object> result = apiClient.updateTecnico(session.jwtToken(), id, payload);
+            redirectResult(res, "/tecnicos", result, "Técnico actualizado correctamente.");
+        }));
+
+        server.post("/tecnicos/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "tecnicoId", "");
+            Map<String, Object> result = apiClient.deleteTecnico(session.jwtToken(), id);
+            redirectResult(res, "/tecnicos", result, "Técnico eliminado correctamente.");
+        }));
+
+        server.get("/tecnicos/imprimir", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> filtered = filterTecnicos(apiClient.listTecnicos(session.jwtToken()), q);
+            List<String> headers = List.of("Cédula", "Nombre Completo", "Cargo Operativo", "Rol Logístico");
+            List<List<String>> rows = toTecnicoExportRows(filtered);
+            String filterSummary = (q != null && !q.isBlank()) ? "Búsqueda: " + q : "Listado completo de técnicos";
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "PERSONAL TÉCNICO Y LOGÍSTICA ACTIVO",
+                    "Catálogo de Técnicos LSEMA",
+                    filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Técnicos"));
+        }));
+
+        server.get("/tecnicos/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> filtered = filterTecnicos(apiClient.listTecnicos(session.jwtToken()), q);
+            List<String> headers = List.of("Cédula", "Nombre Completo", "Cargo Operativo", "Rol Logístico");
+            List<List<String>> rows = toTecnicoExportRows(filtered);
+            String filterSummary = (q != null && !q.isBlank()) ? "Filtro aplicado — Búsqueda: " + q : "Listado completo de técnicos";
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Tecnicos", "Personal Técnico y Logística — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Tecnicos.xls\"")
+                    .body(xls);
+        }));
+
+        // ---- Normas ASTM / AASHTO (con paginación, CRUD, Imprimir y Exportar XLS) ----
         server.get("/normas", (req, res) -> withSession(req, res, session -> {
-            List<Map<String, Object>> normas = apiClient.listNormas(session.jwtToken(), null);
+            String categoria = req.getQueryParam("categoria");
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> normas = apiClient.listNormas(session.jwtToken(), categoria);
+            List<Map<String, Object>> filtered = filterNormas(normas, q);
+            Map<String, Object> editingNorma = findById(normas, editId);
+            if (editingNorma == null && editId != null && !editId.isBlank() && categoria != null && !categoria.isBlank()) {
+                editingNorma = findById(apiClient.listNormas(session.jwtToken(), null), editId);
+            }
             List<Map<String, Object>> clausulas = apiClient.listClausulas(session.jwtToken());
             renderPage(res, "Normas ASTM / AASHTO y Tarifas", "normas", session, req,
-                    TecnicosNormasFluxView.buildNormas(normas, clausulas, session));
+                    TecnicosNormasFluxView.buildNormas(filtered, clausulas, session, editingNorma, categoria, q, page, size));
         }));
 
         server.post("/normas", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> payload = Map.of(
-                    "categoria", first(form, "categoria", "OTROS"),
-                    "codigoNorma", first(form, "codigoNorma", ""),
-                    "descripcion", first(form, "descripcion", ""),
-                    "precioUnitario", parseDoubleOr(first(form, "precioUnitario", "0"), 0.0),
-                    "activo", true
-            );
-            Map<String, Object> result = apiClient.createNorma(session.jwtToken(), payload);
+            Map<String, Object> result = apiClient.createNorma(session.jwtToken(), buildNormaPayload(form));
             redirectResult(res, "/normas", result, "Norma y tarifa guardadas en el catálogo.");
+        }));
+
+        server.post("/normas/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "normaId", "");
+            Map<String, Object> result = apiClient.updateNorma(session.jwtToken(), id, buildNormaPayload(form));
+            redirectResult(res, "/normas", result, "Norma y tarifa actualizadas correctamente.");
+        }));
+
+        server.post("/normas/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "normaId", "");
+            Map<String, Object> result = apiClient.deleteNorma(session.jwtToken(), id);
+            redirectResult(res, "/normas", result, "Norma eliminada del catálogo.");
+        }));
+
+        server.get("/normas/imprimir", (req, res) -> withSession(req, res, session -> {
+            String categoria = req.getQueryParam("categoria");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> filtered = filterNormas(apiClient.listNormas(session.jwtToken(), categoria), q);
+            List<String> headers = List.of("Norma", "Categoría", "Descripción del Ensayo", "Tarifa (B/.)");
+            List<List<String>> rows = toNormaExportRows(filtered);
+            String filterSummary = buildNormasFilterSummary(categoria, q);
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "CATÁLOGO VIGENTE DE NORMAS ASTM / AASHTO",
+                    "Tarifario Oficial de Ensayos LSEMA",
+                    filterSummary, headers, rows, session.username());
+            res.html(fluxRenderer.render(doc, "SASEIP — Catálogo de Normas"));
+        }));
+
+        server.get("/normas/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String categoria = req.getQueryParam("categoria");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> filtered = filterNormas(apiClient.listNormas(session.jwtToken(), categoria), q);
+            List<String> headers = List.of("Norma", "Categoría", "Descripción del Ensayo", "Tarifa (B/.)");
+            List<List<String>> rows = toNormaExportRows(filtered);
+            String filterSummary = buildNormasFilterSummary(categoria, q);
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Normas_ASTM", "Catálogo Vigente de Normas ASTM / AASHTO — SASEIP", filterSummary, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Normas.xls\"")
+                    .body(xls);
         }));
 
         // ---- Centro E. I.: Cotizaciones (RC-LSEMA-001 / DG-LSEMA-003) ----
@@ -498,6 +642,164 @@ public class App {
         payload.put("correoElectronico", first(form, "correoElectronico", ""));
         payload.put("observacion", first(form, "observacion", ""));
         return payload;
+    }
+
+    private static Map<String, Object> buildProyectoPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("clienteId", first(form, "clienteId", ""));
+        payload.put("nombreProyecto", first(form, "nombreProyecto", ""));
+        payload.put("direccionUbicacion", first(form, "direccionUbicacion", ""));
+        payload.put("telefono", first(form, "telefono", ""));
+        payload.put("fax", first(form, "fax", ""));
+        payload.put("representante", Map.of(
+                "identificacion", first(form, "representanteIdentificacion", "N/A"),
+                "digitoVerificador", first(form, "representanteDv", "0"),
+                "nombreCompleto", first(form, "representanteNombre", ""),
+                "telefono", first(form, "representanteTelefono", "")
+        ));
+        return payload;
+    }
+
+    private static Map<String, Object> buildTecnicoPayload(Map<String, List<String>> form, String id) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("id", id);
+        payload.put("sucursalId", "UTP-AZUERO");
+        payload.put("cedula", first(form, "cedula", ""));
+        payload.put("nombreCompleto", first(form, "nombreCompleto", ""));
+        payload.put("cargo", first(form, "cargo", ""));
+        payload.put("esConductor", "true".equalsIgnoreCase(first(form, "esConductor", "false")));
+        payload.put("esAyudante", "true".equalsIgnoreCase(first(form, "esAyudante", "false")));
+        payload.put("activo", true);
+        return payload;
+    }
+
+    private static Map<String, Object> buildNormaPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("categoria", first(form, "categoria", "OTROS"));
+        payload.put("codigoNorma", first(form, "codigoNorma", ""));
+        payload.put("descripcion", first(form, "descripcion", ""));
+        payload.put("precioUnitario", parseDoubleOr(first(form, "precioUnitario", "0"), 0.0));
+        payload.put("activo", true);
+        return payload;
+    }
+
+    private static Map<String, Object> findById(List<Map<String, Object>> list, String id) {
+        if (list == null || id == null || id.isBlank()) return null;
+        for (Map<String, Object> item : list) {
+            if (id.equals(String.valueOf(item.get("id")))) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    private static List<Map<String, Object>> filterTecnicos(List<Map<String, Object>> all, String q) {
+        if (all == null) return List.of();
+        if (q == null || q.isBlank()) return all;
+        String needle = q.trim().toLowerCase(Locale.ROOT);
+        List<Map<String, Object>> res = new ArrayList<>();
+        for (Map<String, Object> t : all) {
+            String hay = (String.valueOf(t.getOrDefault("cedula", "")) + " "
+                    + String.valueOf(t.getOrDefault("nombreCompleto", "")) + " "
+                    + String.valueOf(t.getOrDefault("cargo", ""))).toLowerCase(Locale.ROOT);
+            if (hay.contains(needle)) {
+                res.add(t);
+            }
+        }
+        return res;
+    }
+
+    private static List<Map<String, Object>> filterNormas(List<Map<String, Object>> all, String q) {
+        if (all == null) return List.of();
+        if (q == null || q.isBlank()) return all;
+        String needle = q.trim().toLowerCase(Locale.ROOT);
+        List<Map<String, Object>> res = new ArrayList<>();
+        for (Map<String, Object> n : all) {
+            String hay = (String.valueOf(n.getOrDefault("codigoNorma", "")) + " "
+                    + String.valueOf(n.getOrDefault("descripcion", "")) + " "
+                    + String.valueOf(n.getOrDefault("categoria", "")) + " "
+                    + String.valueOf(n.getOrDefault("categoriaDescripcion", ""))).toLowerCase(Locale.ROOT);
+            if (hay.contains(needle)) {
+                res.add(n);
+            }
+        }
+        return res;
+    }
+
+    private static List<List<String>> toClienteExportRows(List<Map<String, Object>> clientes) {
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> c : clientes) {
+            String apellido = String.valueOf(c.getOrDefault("apellido", ""));
+            String nombre = String.valueOf(c.getOrDefault("nombreORazonSocial", ""))
+                    + (apellido.isBlank() ? "" : " " + apellido);
+            rows.add(List.of(
+                    String.valueOf(c.getOrDefault("identificacion", "")),
+                    String.valueOf(c.getOrDefault("digitoVerificador", "0")),
+                    String.valueOf(c.getOrDefault("tipoCliente", "")),
+                    nombre,
+                    String.valueOf(c.getOrDefault("correoElectronico", "")),
+                    String.valueOf(c.getOrDefault("telefono", "")),
+                    String.valueOf(c.getOrDefault("direccionCompleta", ""))
+            ));
+        }
+        return rows;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<List<String>> toProyectoExportRows(List<Map<String, Object>> proyectos) {
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> p : proyectos) {
+            Map<String, Object> rep = p.get("representante") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            rows.add(List.of(
+                    String.valueOf(p.getOrDefault("codigoProyecto", "")),
+                    String.valueOf(p.getOrDefault("numeroSecuencial", "")),
+                    String.valueOf(p.getOrDefault("nombreProyecto", "")),
+                    String.valueOf(p.getOrDefault("direccionUbicacion", "")),
+                    String.valueOf(p.getOrDefault("telefono", "")),
+                    String.valueOf(rep.getOrDefault("nombreCompleto", "—")),
+                    String.valueOf(rep.getOrDefault("identificacion", "—"))
+            ));
+        }
+        return rows;
+    }
+
+    private static List<List<String>> toTecnicoExportRows(List<Map<String, Object>> tecnicos) {
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> t : tecnicos) {
+            boolean cond = Boolean.TRUE.equals(t.get("esConductor"));
+            boolean ayu = Boolean.TRUE.equals(t.get("esAyudante"));
+            List<String> roles = new ArrayList<>();
+            if (cond) roles.add("Conductor");
+            if (ayu) roles.add("Ayudante");
+            if (roles.isEmpty()) roles.add("Especialista Lab.");
+            rows.add(List.of(
+                    String.valueOf(t.getOrDefault("cedula", "")),
+                    String.valueOf(t.getOrDefault("nombreCompleto", "")),
+                    String.valueOf(t.getOrDefault("cargo", "")),
+                    String.join(", ", roles)
+            ));
+        }
+        return rows;
+    }
+
+    private static List<List<String>> toNormaExportRows(List<Map<String, Object>> normas) {
+        List<List<String>> rows = new ArrayList<>();
+        for (Map<String, Object> n : normas) {
+            rows.add(List.of(
+                    String.valueOf(n.getOrDefault("codigoNorma", "")),
+                    String.valueOf(n.getOrDefault("categoriaDescripcion", n.getOrDefault("categoria", ""))),
+                    String.valueOf(n.getOrDefault("descripcion", "")),
+                    SaseipLayoutView.money(n.get("precioUnitario"))
+            ));
+        }
+        return rows;
+    }
+
+    private static String buildNormasFilterSummary(String categoria, String q) {
+        List<String> parts = new ArrayList<>();
+        if (categoria != null && !categoria.isBlank()) parts.add("Categoría: " + categoria);
+        if (q != null && !q.isBlank()) parts.add("Búsqueda: " + q);
+        return parts.isEmpty() ? "Catálogo completo de normas" : String.join(" | ", parts);
     }
 
     private static void redirectResult(HttpResponse res, String base, Map<String, Object> result, String okMsg) {
