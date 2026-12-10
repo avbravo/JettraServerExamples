@@ -1,5 +1,6 @@
 package io.jettra.saseip.web;
 
+import io.jettra.saseip.web.flux.dashboard.DashboardFluxView;
 import io.jettra.flux.core.Widget;
 import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Text;
@@ -147,7 +148,7 @@ public class App {
             List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
             List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
             Widget content = CotizacionOrdenFluxView.buildOrdenes(cots, tecs, ordenes, "", session);
-            renderPage(res, "Taller de Producción y Maestranza", "produccion", session, req, content);
+            renderPage(res, "Taller de Producción ", "produccion", session, req, content);
         }));
 
         server.get("/agrimensura", (req, res) -> withSession(req, res, session -> {

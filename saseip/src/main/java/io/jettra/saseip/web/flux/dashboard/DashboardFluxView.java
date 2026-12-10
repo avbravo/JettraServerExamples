@@ -1,4 +1,4 @@
-package io.jettra.saseip.web.flux;
+package io.jettra.saseip.web.flux.dashboard;
 
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
@@ -11,6 +11,7 @@ import io.jettra.flux.widgets.Link;
 import io.jettra.flux.widgets.Paragraph;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
+import io.jettra.saseip.web.flux.SaseipFluxUi;
 import io.jettra.saseip.web.i18n.SaseipMessages;
 import io.jettra.saseip.web.security.UserSession;
 

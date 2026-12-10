@@ -204,6 +204,8 @@ public final class ClientesProyectosFluxView {
             String editUrl = "/clientes?editId=" + URLEncoder.encode(id, StandardCharsets.UTF_8)
                     + "&page=" + safePage + "&size=" + safeSize + encodedQ;
             Widget editBtn = SaseipFluxUi.linkButton(editUrl, SaseipMessages.get("common.btn.edit"), "app-btn-primary app-btn-sm", false);
+            
+            
             Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-cliente", id, nombre + " (" + ident + ")");
 
             Widget crudActionsCell = Row.of(editBtn, delBtn)
