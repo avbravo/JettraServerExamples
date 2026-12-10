@@ -245,3 +245,10 @@ En `GeografiaFluxView` y `App` se añadieron filtros y diálogos jerárquicos co
   - `/provincias`: preselecciona **Panamá** si no se especifica `paisId` y recarga automáticamente al cambiar el SelectOne de País (`onchange="this.form.submit()"`), permitiendo elegir cualquier otro país o "Todos los países".
   - `/distritos`: preselecciona **Panamá** y su primera provincia por defecto, mostrando sus distritos y actualizando automáticamente al cambiar País, Provincia o Distrito.
   - `/corregimientos`: preselecciona **Panamá**, su primera provincia y su primer distrito por defecto, mostrando sus corregimientos y actualizando automáticamente en cascada al cambiar cualquier SelectOne.
+
+---
+
+## 15. RF-10: Empresa y Sucursal para Clientes de Tipo Entidad Jurídica
+
+- **Record `Cliente` (`io.jettra.saseip.web.model.Cliente`):** Modela `empresaId` y `sucursalId` en el envío/carga del formulario de `/clientes`.
+- **Diálogo Registro de Cliente (`ClientesProyectosFluxView.buildClientes`):** Al seleccionar el radio button **Entidad Jurídica** (`cli-tipo-juridico`), se despliega dinámicamente la fila `#cli-juridico-org-row` con el `JettraFluxSelect` de **Empresa** (`cli-empresa-select`) y el `JettraFluxSelect` en cascada de **Sucursal** (`cli-sucursal-select`), ocultándose automáticamente al seleccionar **Persona Natural** (`cli-tipo-natural`).

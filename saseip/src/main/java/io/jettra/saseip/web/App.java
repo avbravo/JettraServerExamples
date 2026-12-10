@@ -7,6 +7,7 @@ import io.jettra.flux.widgets.Text;
 import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.client.SaseipApiClient;
 import io.jettra.saseip.web.flux.*;
+import io.jettra.saseip.web.model.Cliente;
 import io.jettra.saseip.web.security.SessionManager;
 import io.jettra.saseip.web.security.UserSession;
 import io.jettra.server.core.JettraServer;
@@ -669,6 +670,8 @@ public class App {
             int page = parseIntOr(req.getQueryParam("page"), 1);
             int size = parseIntOr(req.getQueryParam("size"), 10);
             List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), q);
+            List<Map<String, Object>> empresas = apiClient.listEmpresas(session.jwtToken(), null);
+            List<Map<String, Object>> sucursales = apiClient.listSucursales(session.jwtToken(), null, null);
             Map<String, Object> editingCliente = null;
             if (editId != null && !editId.isBlank()) {
                 for (Map<String, Object> c : clientes) {
@@ -685,7 +688,7 @@ public class App {
                 }
             }
             renderPage(res, "Clientes", "clientes", session, req,
-                    ClientesProyectosFluxView.buildClientes(clientes, editingCliente, q, page, size));
+                    ClientesProyectosFluxView.buildClientes(clientes, empresas, sucursales, editingCliente, q, page, size));
         }));
 
         server.post("/clientes", (req, res) -> withSession(req, res, session -> {
@@ -1393,19 +1396,23 @@ public class App {
     }
 
     private static Map<String, Object> buildClientePayload(Map<String, List<String>> form) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("tipoCliente", first(form, "tipoCliente", "NATURAL"));
-        payload.put("identificacion", first(form, "identificacion", ""));
-        payload.put("digitoVerificador", first(form, "digitoVerificador", "0"));
-        payload.put("nombreORazonSocial", first(form, "nombreORazonSocial", ""));
-        payload.put("apellido", first(form, "apellido", ""));
-        payload.put("sedeInstitucional", first(form, "sedeInstitucional", "Centro Regional de Azuero"));
-        payload.put("direccionCompleta", first(form, "direccionCompleta", ""));
-        payload.put("telefono", first(form, "telefono", ""));
-        payload.put("fax", first(form, "fax", ""));
-        payload.put("correoElectronico", first(form, "correoElectronico", ""));
-        payload.put("observacion", first(form, "observacion", ""));
-        return payload;
+        Cliente cliente = new Cliente(
+                first(form, "clienteId", ""),
+                first(form, "empresaId", ""),
+                first(form, "sucursalId", ""),
+                first(form, "tipoCliente", "NATURAL"),
+                first(form, "identificacion", ""),
+                first(form, "digitoVerificador", "0"),
+                first(form, "nombreORazonSocial", ""),
+                first(form, "apellido", ""),
+                first(form, "sedeInstitucional", "Centro Regional de Azuero"),
+                first(form, "direccionCompleta", ""),
+                first(form, "telefono", ""),
+                first(form, "fax", ""),
+                first(form, "correoElectronico", ""),
+                first(form, "observacion", "")
+        );
+        return cliente.toPayload();
     }
 
     private static Map<String, Object> buildProyectoPayload(Map<String, List<String>> form) {

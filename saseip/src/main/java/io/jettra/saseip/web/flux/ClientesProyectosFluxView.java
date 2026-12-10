@@ -16,7 +16,9 @@ import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
+import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.model.Cliente;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -33,30 +35,64 @@ import java.util.Map;
  */
 public final class ClientesProyectosFluxView {
 
+    private static final JettraJson JSON = new JettraJson();
+
     private ClientesProyectosFluxView() {
     }
 
     public static Widget buildClientes(List<Map<String, Object>> clientes,
+                                       List<Map<String, Object>> empresas,
+                                       List<Map<String, Object>> sucursales,
                                        Map<String, Object> editingCliente,
                                        String searchQuery,
                                        int page,
                                        int pageSize) {
-        boolean isEditing = editingCliente != null && !str(editingCliente.get("id")).isBlank();
-        String editId = isEditing ? str(editingCliente.get("id")) : "";
-        String editTipo = isEditing ? str(editingCliente.get("tipoCliente")) : "NATURAL";
-        boolean isJuridico = "JURIDICO".equalsIgnoreCase(editTipo);
-        String editIdent = isEditing ? str(editingCliente.get("identificacion")) : "";
-        String editDv = isEditing && !str(editingCliente.get("digitoVerificador")).isBlank()
-                ? str(editingCliente.get("digitoVerificador")) : "0";
-        String editNombre = isEditing ? str(editingCliente.get("nombreORazonSocial")) : "";
-        String editApellido = isEditing ? str(editingCliente.get("apellido")) : "";
-        String editCorreo = isEditing ? str(editingCliente.get("correoElectronico")) : "";
-        String editSede = isEditing && !str(editingCliente.get("sedeInstitucional")).isBlank()
-                ? str(editingCliente.get("sedeInstitucional")) : "Centro Regional de Azuero";
-        String editDir = isEditing ? str(editingCliente.get("direccionCompleta")) : "";
-        String editTel = isEditing ? str(editingCliente.get("telefono")) : "";
-        String editFax = isEditing ? str(editingCliente.get("fax")) : "";
-        String editObs = isEditing ? str(editingCliente.get("observacion")) : "";
+        List<Map<String, Object>> safeEmpresas = empresas != null ? empresas : List.of();
+        List<Map<String, Object>> safeSucursales = sucursales != null ? sucursales : List.of();
+        Cliente editModel = Cliente.fromMap(editingCliente);
+        boolean isEditing = editingCliente != null && !editModel.id().isBlank();
+        String editId = isEditing ? editModel.id() : "";
+        boolean isJuridico = isEditing && editModel.isJuridico();
+        String editEmpresaId = isEditing ? editModel.empresaId() : "";
+        String editSucursalId = isEditing ? editModel.sucursalId() : "";
+        String editIdent = isEditing ? editModel.identificacion() : "";
+        String editDv = isEditing ? editModel.digitoVerificador() : "0";
+        String editNombre = isEditing ? editModel.nombreORazonSocial() : "";
+        String editApellido = isEditing ? editModel.apellido() : "";
+        String editCorreo = isEditing ? editModel.correoElectronico() : "";
+        String editSede = isEditing ? editModel.sedeInstitucional() : "Centro Regional de Azuero";
+        String editDir = isEditing ? editModel.direccionCompleta() : "";
+        String editTel = isEditing ? editModel.telefono() : "";
+        String editFax = isEditing ? editModel.fax() : "";
+        String editObs = isEditing ? editModel.observacion() : "";
+
+        Map<String, String> empresaLabelById = new LinkedHashMap<>();
+        JettraFluxSelect empresaSelect = SaseipFluxUi.select("cli-empresa-select", "empresaId")
+                .onChange("saseipCliOnEmpresaChange()");
+        empresaSelect.addOption("", SaseipMessages.get("clientes.field.empresa.select"), editEmpresaId.isBlank());
+        for (Map<String, Object> e : safeEmpresas) {
+            String eid = str(e.get("id"));
+            String siglas = str(e.get("siglas"));
+            String nom = str(e.get("nombre"));
+            String label = siglas.isBlank() ? nom : (siglas + " — " + nom);
+            empresaLabelById.put(eid, label);
+            empresaSelect.addOption(eid, label, eid.equals(editEmpresaId));
+        }
+
+        Map<String, String> sucursalLabelById = new LinkedHashMap<>();
+        JettraFluxSelect sucursalSelect = SaseipFluxUi.select("cli-sucursal-select", "sucursalId");
+        sucursalSelect.addOption("", SaseipMessages.get("clientes.field.sucursal.select"), editSucursalId.isBlank());
+        for (Map<String, Object> s : safeSucursales) {
+            String sid = str(s.get("id"));
+            String eid = str(s.get("empresaId"));
+            String cod = str(s.get("codigoCentro"));
+            String sedeNom = str(s.get("nombreSede"));
+            String label = cod.isBlank() ? sedeNom : (cod + " — " + sedeNom);
+            sucursalLabelById.put(sid, label);
+            if (editEmpresaId.isBlank() || editEmpresaId.equals(eid)) {
+                sucursalSelect.addOption(sid, label, sid.equals(editSucursalId));
+            }
+        }
 
         // ---- Diálogo Modal JettraFlux: Registro / Edición de Cliente (RF-07 Acción-1) ----
         String modalId = "cliente-form-modal";
@@ -84,6 +120,7 @@ public final class ClientesProyectosFluxView {
                 .name("tipoCliente")
                 .value("NATURAL")
                 .checked(!isJuridico)
+                .onChange("saseipToggleClienteJuridicoFields()")
                 .label(SaseipMessages.get("clientes.radio.natural"));
 
         RadioButton radioJuridico = RadioButton.create()
@@ -91,10 +128,21 @@ public final class ClientesProyectosFluxView {
                 .name("tipoCliente")
                 .value("JURIDICO")
                 .checked(isJuridico)
+                .onChange("saseipToggleClienteJuridicoFields()")
                 .label(SaseipMessages.get("clientes.radio.juridico"));
 
         Div radioBar = Div.of(Span.of(SaseipMessages.get("clientes.radio.label")), radioNatural, radioJuridico);
         radioBar.modifier(new Modifier().cssClass("radio-bar"));
+
+        // RF-10 Accion-1: Selects de Empresa y Sucursal visibles cuando se selecciona Entidad Jurídica
+        Div rowJuridicoOrg = Div.of(
+                SaseipFluxUi.field(SaseipMessages.get("clientes.field.empresa"), empresaSelect),
+                SaseipFluxUi.field(SaseipMessages.get("clientes.field.sucursal"), sucursalSelect)
+        );
+        rowJuridicoOrg.id("cli-juridico-org-row");
+        rowJuridicoOrg.modifier(new Modifier()
+                .cssClass("saseip-grid-2")
+                .style(isJuridico ? "display: grid;" : "display: none;"));
 
         TextInput identInput = SaseipFluxUi.textInputWithId("cli-ident", "identificacion", "77012345", editIdent, true);
         Button btnFormat = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.format"), "formatCedulaInput('cli-ident')", "app-btn-secondary app-btn-sm");
@@ -141,6 +189,7 @@ public final class ClientesProyectosFluxView {
                 hiddenClienteId,
                 editingAlert,
                 SaseipFluxUi.formGroup(radioBar),
+                rowJuridicoOrg,
                 rowIdent,
                 rowNombres,
                 rowCorreoSede,
@@ -213,6 +262,8 @@ public final class ClientesProyectosFluxView {
         for (Map<String, Object> c : clientes) {
             String id = str(c.get("id"));
             String tipo = str(c.get("tipoCliente"));
+            String empId = str(c.get("empresaId"));
+            String sucId = str(c.get("sucursalId"));
             String ident = str(c.get("identificacion"));
             String dv = str(c.get("digitoVerificador"));
             String nombreBase = str(c.get("nombreORazonSocial"));
@@ -235,12 +286,27 @@ public final class ClientesProyectosFluxView {
                     SaseipFluxUi.muted(dir)
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
+            Widget nameCell;
+            if ("JURIDICO".equalsIgnoreCase(tipo) && (!empId.isBlank() || sucursalLabelById.containsKey(sucId))) {
+                String empTxt = empresaLabelById.getOrDefault(empId, empId);
+                String sucTxt = sucursalLabelById.getOrDefault(sucId, sucId);
+                String orgSub = (!empTxt.isBlank() && !sucTxt.isBlank())
+                        ? (empTxt + " • " + sucTxt)
+                        : (!empTxt.isBlank() ? empTxt : sucTxt);
+                nameCell = Column.of(SaseipFluxUi.bold(nombre), SaseipFluxUi.muted(orgSub))
+                        .modifier(new Modifier().style("display: flex; flex-direction: column;"));
+            } else {
+                nameCell = SaseipFluxUi.bold(nombre);
+            }
+
             Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
             editBtn.modifier(new Modifier()
                     .attribute("type", "button")
                     .attribute("onclick", "saseipOpenClienteEditar(this)")
                     .attribute("data-id", SaseipLayoutView.esc(id))
                     .attribute("data-tipo", SaseipLayoutView.esc(tipo.isBlank() ? "NATURAL" : tipo))
+                    .attribute("data-empresa-id", SaseipLayoutView.esc(empId))
+                    .attribute("data-sucursal-id", SaseipLayoutView.esc(sucId))
                     .attribute("data-ident", SaseipLayoutView.esc(ident))
                     .attribute("data-dv", SaseipLayoutView.esc(dv.isBlank() ? "0" : dv))
                     .attribute("data-nombre", SaseipLayoutView.esc(nombreBase))
@@ -261,7 +327,7 @@ public final class ClientesProyectosFluxView {
             tableRows.add(List.of(
                     identCell,
                     SaseipFluxUi.pill(tipo, "pill-primary"),
-                    SaseipFluxUi.bold(nombre),
+                    nameCell,
                     Text.of(correo),
                     contactCell,
                     crudActionsCell
@@ -299,7 +365,7 @@ public final class ClientesProyectosFluxView {
                 "clienteId");
 
         RawScript modalScript = RawScript.of(buildClienteModalScript(
-                modalId, titleCreate, titleEdit, subCreate, subEdit,
+                safeSucursales, modalId, titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnRegister, btnSaveChanges, alertEditPrefix));
 
         return Div.of(directoryCard, clienteModal, deleteDialog, modalScript);
@@ -559,7 +625,8 @@ public final class ClientesProyectosFluxView {
         return Div.of(listCard, proyectoModal, deleteDialog, modalScript);
     }
 
-    private static String buildClienteModalScript(String modalId,
+    private static String buildClienteModalScript(List<Map<String, Object>> sucursales,
+                                                  String modalId,
                                                   String titleCreate,
                                                   String titleEdit,
                                                   String subCreate,
@@ -569,7 +636,54 @@ public final class ClientesProyectosFluxView {
                                                   String btnRegister,
                                                   String btnSaveChanges,
                                                   String alertEditPrefix) {
+        List<Map<String, Object>> sucNodes = new ArrayList<>();
+        for (Map<String, Object> s : sucursales) {
+            String sid = str(s.get("id"));
+            String eid = str(s.get("empresaId"));
+            String cod = str(s.get("codigoCentro"));
+            String nom = str(s.get("nombreSede"));
+            Map<String, Object> node = new LinkedHashMap<>();
+            node.put("id", sid);
+            node.put("empresaId", eid);
+            node.put("label", cod.isBlank() ? nom : (cod + " — " + nom));
+            sucNodes.add(node);
+        }
+        String sucsJson = JSON.toJson(sucNodes);
+        String selectSucPlaceholder = SaseipMessages.get("clientes.field.sucursal.select");
         return """
+            var __saseipCliSucursales = %s;
+            function saseipToggleClienteJuridicoFields() {
+              var rJur = document.getElementById('cli-tipo-juridico');
+              var row = document.getElementById('cli-juridico-org-row');
+              if (!row) return;
+              var show = !!(rJur && rJur.checked);
+              row.style.display = show ? 'grid' : 'none';
+              if (show) {
+                var sucSel = document.getElementById('cli-sucursal-select');
+                var currentSuc = sucSel ? sucSel.value : '';
+                saseipCliOnEmpresaChange(currentSuc);
+              }
+            }
+            function saseipCliOnEmpresaChange(selectedSucursalId) {
+              var empSel = document.getElementById('cli-empresa-select');
+              var sucSel = document.getElementById('cli-sucursal-select');
+              if (!sucSel) return;
+              var eid = empSel ? empSel.value : '';
+              var list = eid ? __saseipCliSucursales.filter(function(s){ return s.empresaId === eid; }) : __saseipCliSucursales;
+              sucSel.innerHTML = '';
+              var o0 = document.createElement('option');
+              o0.value = '';
+              o0.textContent = '%s';
+              sucSel.appendChild(o0);
+              list.forEach(function(s) {
+                var o = document.createElement('option');
+                o.value = s.id;
+                o.textContent = s.label;
+                if (selectedSucursalId && s.id === selectedSucursalId) o.selected = true;
+                sucSel.appendChild(o);
+              });
+              if (selectedSucursalId) sucSel.value = selectedSucursalId;
+            }
             function saseipOpenClienteNuevo() {
               var form = document.getElementById('cliente-modal-form');
               if (form) form.action = '/clientes';
@@ -592,6 +706,10 @@ public final class ClientesProyectosFluxView {
               var rJur = document.getElementById('cli-tipo-juridico');
               if (rNat) rNat.checked = true;
               if (rJur) rJur.checked = false;
+              var empSel = document.getElementById('cli-empresa-select');
+              if (empSel) empSel.value = '';
+              saseipCliOnEmpresaChange('');
+              saseipToggleClienteJuridicoFields();
               ['cli-ident', 'cli-nombre', 'cli-apellido', 'cli-correo', 'cli-direccion', 'cli-telefono', 'cli-fax', 'cli-observacion'].forEach(function(fid) {
                 var el = document.getElementById(fid);
                 if (el) el.value = '';
@@ -630,6 +748,10 @@ public final class ClientesProyectosFluxView {
               var rJur = document.getElementById('cli-tipo-juridico');
               if (rNat) rNat.checked = !isJur;
               if (rJur) rJur.checked = isJur;
+              var empSel = document.getElementById('cli-empresa-select');
+              if (empSel) empSel.value = isJur ? (d.empresaId || '') : '';
+              saseipCliOnEmpresaChange(isJur ? (d.sucursalId || '') : '');
+              saseipToggleClienteJuridicoFields();
               var map = {
                 'cli-ident': d.ident || '',
                 'cli-dv': d.dv || '0',
@@ -649,6 +771,7 @@ public final class ClientesProyectosFluxView {
               if (window.JettraFluxModal) JettraFluxModal.open('%s');
             }
             """.formatted(
+                sucsJson, escapeJs(selectSucPlaceholder),
                 escapeJs(titleCreate), escapeJs(subCreate), escapeJs(badgeCreate), escapeJs(btnRegister), escapeJs(modalId),
                 escapeJs(alertEditPrefix), escapeJs(titleEdit), escapeJs(subEdit), escapeJs(badgeEdit), escapeJs(btnSaveChanges), escapeJs(modalId)
         );

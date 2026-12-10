@@ -1,5 +1,5 @@
 [
-  {"_id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","direccion":"La villa","_updatedAt":"2026-12-10T18:13:31.323739065Z","id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","telefono":"ehd","nombreSede":"su1","codigoCentro":"edad","provincia":"Los Santos"},
-  {"_id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","direccion":"ssd","_updatedAt":"2026-12-10T17:23:14.051159803Z","id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","_version":2,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"323","telefono":"a","nombreSede":"AR","codigoCentro":"d3"},
-  {"_id":"6b1ae00f4ab9aedc2661ea8dd8a5f530","direccion":"AS","_updatedAt":"2026-12-10T17:23:27.148149457Z","id":"6b1ae00f4ab9aedc2661ea8dd8a5f530","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","telefono":"","nombreSede":"DADADA","codigoCentro":"3AS","provincia":"ASAS"}
+  {"provincia":"Los Santos","direccion":"La villa","_updatedAt":"2026-12-10T18:13:31.323739065Z","id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","telefono":"ehd","nombreSede":"su1","codigoCentro":"edad","_id":"6b1aebcb4ab9aedc2661ea8dd8a5f531"},
+  {"codigoCentro":"d3","direccion":"ssd","_updatedAt":"2026-12-10T17:23:14.051159803Z","id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","_version":2,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"323","telefono":"a","nombreSede":"AR","_id":"6b1adfd34ab9aedc2661ea8dd8a5f52e"},
+  {"provincia":"ASAS","direccion":"AS","_updatedAt":"2026-12-10T17:23:27.148149457Z","id":"6b1ae00f4ab9aedc2661ea8dd8a5f530","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","telefono":"","nombreSede":"DADADA","codigoCentro":"3AS","_id":"6b1ae00f4ab9aedc2661ea8dd8a5f530"}
 ]

@@ -314,7 +314,8 @@ public class SaseipWebTest {
 
         java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockClientes = new java.util.concurrent.ConcurrentHashMap<>();
         mockClientes.put("CLI-01", new java.util.LinkedHashMap<>(Map.of(
-                "id", "CLI-01", "tipoCliente", "JURIDICO", "identificacion", "155650059-2-2017",
+                "id", "CLI-01", "empresaId", "EMP-01", "sucursalId", "SUC-01",
+                "tipoCliente", "JURIDICO", "identificacion", "155650059-2-2017",
                 "digitoVerificador", "25", "nombreORazonSocial", "Instel Ing S.A.",
                 "correoElectronico", "proyectos@insteling.pa", "telefono", "994-1001", "direccionCompleta", "Las Tablas")));
         for (int i = 2; i <= 12; i++) {
@@ -566,6 +567,14 @@ public class SaseipWebTest {
                 "RF-07 Accion-1: /clientes debe abrir Registro de Cliente en JettraFluxModal desde Nuevo y Editar");
         assertFalse(cliPage1.body().contains("class=\"espresso-div saseip-split\""),
                 "RF-07 Accion-1: /clientes no debe mostrar el formulario incrustado lateralmente");
+        // RF-10 Accion-0 y Accion-1: Selects de Empresa y Sucursal para Entidad Jurídica en Registro de Cliente
+        assertTrue(cliPage1.body().contains("id=\"cli-juridico-org-row\"")
+                        && cliPage1.body().contains("id=\"cli-empresa-select\"")
+                        && cliPage1.body().contains("id=\"cli-sucursal-select\"")
+                        && cliPage1.body().contains("onchange=\"saseipToggleClienteJuridicoFields()\"")
+                        && cliPage1.body().contains("onchange=\"saseipCliOnEmpresaChange()\""),
+                "RF-10: /clientes debe incluir selects en cascada de Empresa y Sucursal activados al elegir Entidad Jurídica");
+        assertTrue(cliPage1.body().contains("data-empresa-id=\"EMP-01\"") && cliPage1.body().contains("data-sucursal-id=\"SUC-01\""));
         assertFalse(cliPage1.body().contains(">Corregir<"), "Accion-0: /clientes no debe mostrar el botón Corregir");
         assertFalse(cliPage1.body().contains("Corregir ID Histórico"), "Accion-0: /clientes no debe mostrar columna Corregir ID Histórico");
         assertFalse(cliPage1.body().contains("return confirm("), "Accion-1: no debe usar window.confirm() de JavaScript");
@@ -604,9 +613,13 @@ public class SaseipWebTest {
         assertTrue(editView.body().contains("Editar Cliente"), "Debe activar el modo de edición de cliente");
         assertTrue(editView.body().contains("/clientes/editar"), "El formulario en modo edición debe apuntar a /clientes/editar");
         assertTrue(editView.body().contains("Instel Ing S.A."), "Debe precargar los datos del cliente a editar");
+        assertTrue(editView.body().contains("id=\"cli-juridico-org-row\"") && editView.body().contains("display: grid;")
+                        && editView.body().contains("value=\"EMP-01\" selected")
+                        && editView.body().contains("value=\"SUC-01\" selected"),
+                "RF-10: Al editar una Entidad Jurídica debe mostrar y precargar Empresa y Sucursal");
 
         HttpResponse<String> editPost = postFormWithCookie("/clientes/editar", cookieOp1,
-                "clienteId=CLI-01&tipoCliente=JURIDICO&identificacion=155650059-2-2017&digitoVerificador=25"
+                "clienteId=CLI-01&tipoCliente=JURIDICO&empresaId=EMP-01&sucursalId=SUC-01&identificacion=155650059-2-2017&digitoVerificador=25"
                         + "&nombreORazonSocial=Instel+Actualizado+S.A.&correoElectronico=nuevo@insteling.pa");
         assertEquals(302, editPost.statusCode());
         HttpResponse<String> afterEdit = getWithCookie("/clientes?size=5&page=1", cookieOp1);

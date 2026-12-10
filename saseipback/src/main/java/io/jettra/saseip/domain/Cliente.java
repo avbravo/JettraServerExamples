@@ -5,6 +5,7 @@ import java.util.Objects;
 
 public record Cliente(
         String id,
+        String empresaId,
         String sucursalId,
         TipoCliente tipoCliente,
         String identificacion,
@@ -25,6 +26,12 @@ public record Cliente(
         Objects.requireNonNull(identificacion, "La identificación fiscal/cédula es obligatoria");
         Objects.requireNonNull(nombreORazonSocial, "El nombre o razón social es obligatorio");
         Objects.requireNonNull(correoElectronico, "El correo electrónico es mandatorio para cotizaciones");
+        if (empresaId == null) {
+            empresaId = "";
+        }
+        if (sucursalId == null) {
+            sucursalId = "";
+        }
         if (digitoVerificador == null || digitoVerificador.isBlank()) {
             digitoVerificador = "0";
         }

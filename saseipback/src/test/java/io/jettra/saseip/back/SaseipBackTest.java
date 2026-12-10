@@ -487,7 +487,8 @@ public class SaseipBackTest {
                                 """))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
-        assertEquals(201, createRes.statusCode());
+        assertEquals(201, createRes.statusCode(),
+                "Respuesta inesperada: " + createRes.body() + " | empresas=" + app.getRepository().findAllEmpresas());
         Map<?, ?> created = JSON.fromJson(createRes.body(), Map.class);
         String cliId = String.valueOf(created.get("id"));
         assertEquals(1L, ((Number) created.get("_version")).longValue(), "Al crear cliente debe iniciar en versión 1");
@@ -640,6 +641,76 @@ public class SaseipBackTest {
         assertTrue(swg.body().contains("/api/v1/provincias"));
         assertTrue(swg.body().contains("/api/v1/distritos"));
         assertTrue(swg.body().contains("/api/v1/corregimientos"));
+    }
+
+    @Test
+    @DisplayName("SASEIP-7 (RF-10): Record Cliente almacena y actualiza Empresa y Sucursal en Entidad Jurídica")
+    public void testClienteEmpresaYSucursalRf10() throws Exception {
+        // 1. Crear Empresa y Sucursal dedicadas para la prueba
+        HttpResponse<String> empRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"nombre\":\"Consorcio RF10 S.A.\",\"siglas\":\"CRF10\",\"ruc\":\"155900111\",\"dv\":\"33\",\"direccionSedeCentral\":\"Las Tablas\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, empRes.statusCode());
+        String empId = String.valueOf(JSON.fromJson(empRes.body(), Map.class).get("id"));
+
+        HttpResponse<String> sucRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/sucursales"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"empresaId\":\"" + empId + "\",\"nombreSede\":\"Sede Chitré RF10\",\"codigoCentro\":\"RF10-01\",\"provincia\":\"Herrera\",\"direccion\":\"Chitré\",\"telefono\":\"996-0000\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, sucRes.statusCode());
+        String sucId = String.valueOf(JSON.fromJson(sucRes.body(), Map.class).get("id"));
+
+        // 2. Crear Cliente JURIDICO vinculado a la Empresa y Sucursal
+        HttpResponse<String> createRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "tipoCliente":"JURIDICO",
+                                  "empresaId":"%s",
+                                  "sucursalId":"%s",
+                                  "identificacion":"155900111-2-2026",
+                                  "digitoVerificador":"33",
+                                  "nombreORazonSocial":"Consorcio Vial Azuero S.A.",
+                                  "correoElectronico":"obras@consorcioazuero.pa"
+                                }
+                                """.formatted(empId, sucId)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createRes.statusCode(), "Respuesta inesperada: " + createRes.body());
+        Map<?, ?> created = JSON.fromJson(createRes.body(), Map.class);
+        String cliId = String.valueOf(created.get("id"));
+        assertEquals(empId, created.get("empresaId"));
+        assertEquals(sucId, created.get("sucursalId"));
+
+        // 3. Verificar persistencia al consultar por ID
+        HttpResponse<String> getRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes/" + cliId))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, getRes.statusCode());
+        Map<?, ?> fetched = JSON.fromJson(getRes.body(), Map.class);
+        assertEquals(empId, fetched.get("empresaId"));
+        assertEquals(sucId, fetched.get("sucursalId"));
+
+        // 4. Limpiar datos creados por la prueba
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes/" + cliId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/sucursales/" + sucId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas/" + empId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
     }
 
     private static int findFreePort() {

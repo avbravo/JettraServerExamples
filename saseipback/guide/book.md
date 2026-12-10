@@ -241,3 +241,10 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
   - `CorregimientoResource`: `GET/POST /api/v1/corregimientos` (`?distritoId=&q=`), `GET/PUT/DELETE /api/v1/corregimientos/{id}`
 - **Integridad referencial (`SaseipService`):** Valida la existencia de la entidad padre antes de guardar y bloquea la eliminación de un País, Provincia o Distrito mientras posea registros hijos asociados.
 - **Datos semilla (`DataInitializer.seedGeografia`):** Precarga Panamá, provincias (Los Santos, Herrera, Panamá), distritos (Las Tablas, Los Santos, Chitré, Panamá) y corregimientos base.
+
+---
+
+## 12. RF-10: Asociación de Empresa y Sucursal en `Cliente`
+
+- **`Cliente` (`io.jettra.saseip.domain.Cliente`):** Se incorporó el campo `empresaId` junto con `sucursalId` para vincular clientes de tipo `JURIDICO` con su empresa e institución y sucursal operativa.
+- **`DomainMapper`, `SaseipJettraRepository` y `SaseipService`:** Serializan, persisten y validan `empresaId` y `sucursalId` contra `BUCKET_EMPRESAS` y `BUCKET_SUCURSALES` cuando el cliente es `JURIDICO`, limpiando `empresaId` si el cliente es `NATURAL`.

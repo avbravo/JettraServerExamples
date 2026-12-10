@@ -49,8 +49,19 @@ public class SaseipService {
                     || String.valueOf(enriched.get("sucursalId")).isBlank()) {
                 enriched.put("sucursalId", existente.sucursalId());
             }
+            if (!enriched.containsKey("empresaId")) {
+                enriched.put("empresaId", existente.empresaId());
+            }
         }
         Cliente c = DomainMapper.toCliente(enriched, id);
+        if (c.tipoCliente() == TipoCliente.JURIDICO && !c.empresaId().isBlank() && repo.findEmpresaById(c.empresaId()) == null) {
+            throw new IllegalArgumentException("La empresa seleccionada no existe: " + c.empresaId());
+        }
+        if (c.tipoCliente() == TipoCliente.JURIDICO && !c.sucursalId().isBlank()
+                && !DomainMapper.DEFAULT_SUCURSAL.equals(c.sucursalId())
+                && repo.findSucursalById(c.sucursalId()) == null) {
+            throw new IllegalArgumentException("La sucursal seleccionada no existe: " + c.sucursalId());
+        }
         if (c.identificacion().isBlank()) {
             throw new IllegalArgumentException("La Cédula o RUC es obligatoria.");
         }
@@ -89,7 +100,7 @@ public class SaseipService {
         String formateada = DomainMapper.formatearIdentificacion(nuevaIdentificacion, actual.tipoCliente());
         String dv = (nuevoDv == null || nuevoDv.isBlank()) ? actual.digitoVerificador() : nuevoDv.trim();
         Cliente corregido = new Cliente(
-                actual.id(), actual.sucursalId(), actual.tipoCliente(), formateada, dv,
+                actual.id(), actual.empresaId(), actual.sucursalId(), actual.tipoCliente(), formateada, dv,
                 actual.nombreORazonSocial(), actual.apellido(), actual.sedeInstitucional(),
                 actual.direccionCompleta(), actual.telefono(), actual.fax(),
                 actual.correoElectronico(), actual.observacion(), actual.fechaRegistro());

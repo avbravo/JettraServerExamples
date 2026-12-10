@@ -123,9 +123,38 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         return e;
     }
 
-    public EmpresaInstitucion findEmpresaById(String id) {
+    private Map<String, Object> findDocByIdOrLogicalId(String bucket, String id) {
         if (id == null || id.isBlank()) return null;
-        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_EMPRESAS, id.trim());
+        String clean = id.trim();
+        Map<String, Object> direct = client.findBucketRecordById(database, bucket, clean);
+        if (direct != null) return direct;
+        for (Map<String, Object> doc : client.findAllBucketRecords(database, bucket)) {
+            if (doc == null) continue;
+            Object logicalId = doc.get("id");
+            Object internalId = doc.get("_id");
+            if ((logicalId != null && clean.equalsIgnoreCase(String.valueOf(logicalId).trim()))
+                    || (internalId != null && clean.equalsIgnoreCase(String.valueOf(internalId).trim()))) {
+                return doc;
+            }
+        }
+        return null;
+    }
+
+    private boolean deleteDocByIdOrLogicalId(String bucket, String id) {
+        if (id == null || id.isBlank()) return false;
+        String clean = id.trim();
+        if (client.deleteBucketRecord(database, ENGINE, bucket, clean)) {
+            return true;
+        }
+        Map<String, Object> doc = findDocByIdOrLogicalId(bucket, clean);
+        if (doc != null && doc.get("_id") != null) {
+            return client.deleteBucketRecord(database, ENGINE, bucket, String.valueOf(doc.get("_id")));
+        }
+        return false;
+    }
+
+    public EmpresaInstitucion findEmpresaById(String id) {
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_EMPRESAS, id);
         return doc != null ? DomainMapper.toEmpresa(doc) : null;
     }
 
@@ -138,8 +167,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     }
 
     public boolean deleteEmpresa(String id) {
-        if (id == null || id.isBlank()) return false;
-        return client.deleteBucketRecord(database, ENGINE, BUCKET_EMPRESAS, id.trim());
+        return deleteDocByIdOrLogicalId(BUCKET_EMPRESAS, id);
     }
 
     public Sucursal saveSucursal(Sucursal s) {
@@ -148,8 +176,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     }
 
     public Sucursal findSucursalById(String id) {
-        if (id == null || id.isBlank()) return null;
-        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_SUCURSALES, id.trim());
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_SUCURSALES, id);
         return doc != null ? DomainMapper.toSucursal(doc) : null;
     }
 
@@ -170,8 +197,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     }
 
     public boolean deleteSucursal(String id) {
-        if (id == null || id.isBlank()) return false;
-        return client.deleteBucketRecord(database, ENGINE, BUCKET_SUCURSALES, id.trim());
+        return deleteDocByIdOrLogicalId(BUCKET_SUCURSALES, id);
     }
 
     // ================= PAIS, PROVINCIA, DISTRITO, CORREGIMIENTO =================
@@ -184,8 +210,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     @Override
     public Pais findPaisById(String id) {
-        if (id == null || id.isBlank()) return null;
-        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_PAISES, id.trim());
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_PAISES, id);
         return doc != null ? DomainMapper.toPais(doc) : null;
     }
 
@@ -200,8 +225,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     @Override
     public boolean deletePais(String id) {
-        if (id == null || id.isBlank()) return false;
-        return client.deleteBucketRecord(database, ENGINE, BUCKET_PAISES, id.trim());
+        return deleteDocByIdOrLogicalId(BUCKET_PAISES, id);
     }
 
     @Override
@@ -212,8 +236,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     @Override
     public Provincia findProvinciaById(String id) {
-        if (id == null || id.isBlank()) return null;
-        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_PROVINCIAS, id.trim());
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_PROVINCIAS, id);
         return doc != null ? DomainMapper.toProvincia(doc) : null;
     }
 
@@ -237,8 +260,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     @Override
     public boolean deleteProvincia(String id) {
-        if (id == null || id.isBlank()) return false;
-        return client.deleteBucketRecord(database, ENGINE, BUCKET_PROVINCIAS, id.trim());
+        return deleteDocByIdOrLogicalId(BUCKET_PROVINCIAS, id);
     }
 
     @Override
@@ -249,8 +271,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     @Override
     public Distrito findDistritoById(String id) {
-        if (id == null || id.isBlank()) return null;
-        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_DISTRITOS, id.trim());
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_DISTRITOS, id);
         return doc != null ? DomainMapper.toDistrito(doc) : null;
     }
 
@@ -274,8 +295,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     @Override
     public boolean deleteDistrito(String id) {
-        if (id == null || id.isBlank()) return false;
-        return client.deleteBucketRecord(database, ENGINE, BUCKET_DISTRITOS, id.trim());
+        return deleteDocByIdOrLogicalId(BUCKET_DISTRITOS, id);
     }
 
     @Override
@@ -286,8 +306,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     @Override
     public Corregimiento findCorregimientoById(String id) {
-        if (id == null || id.isBlank()) return null;
-        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_CORREGIMIENTOS, id.trim());
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_CORREGIMIENTOS, id);
         return doc != null ? DomainMapper.toCorregimiento(doc) : null;
     }
 
@@ -311,8 +330,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     @Override
     public boolean deleteCorregimiento(String id) {
-        if (id == null || id.isBlank()) return false;
-        return client.deleteBucketRecord(database, ENGINE, BUCKET_CORREGIMIENTOS, id.trim());
+        return deleteDocByIdOrLogicalId(BUCKET_CORREGIMIENTOS, id);
     }
 
     // ================= TECNICOS (TecnicoRepository @RestRepository) =================
@@ -434,7 +452,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     public Cliente saveCliente(Cliente c) {
         String id = (c.id() != null && !c.id().isBlank()) ? c.id().trim() : nextId(BUCKET_CLIENTES);
         Cliente saved = new Cliente(
-                id, c.sucursalId(), c.tipoCliente(), c.identificacion(), c.digitoVerificador(),
+                id, c.empresaId(), c.sucursalId(), c.tipoCliente(), c.identificacion(), c.digitoVerificador(),
                 c.nombreORazonSocial(), c.apellido(), c.sedeInstitucional(), c.direccionCompleta(),
                 c.telefono(), c.fax(), c.correoElectronico(), c.observacion(), c.fechaRegistro());
         client.upsertBucketRecord(database, ENGINE, BUCKET_CLIENTES, id, DomainMapper.toMap(saved));

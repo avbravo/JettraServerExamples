@@ -238,6 +238,7 @@ public final class DomainMapper {
     public static Map<String, Object> toMap(Cliente c) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", c.id());
+        m.put("empresaId", c.empresaId() != null ? c.empresaId() : "");
         m.put("sucursalId", c.sucursalId());
         m.put("tipoCliente", c.tipoCliente().name());
         m.put("identificacion", c.identificacion());
@@ -258,8 +259,10 @@ public final class DomainMapper {
         TipoCliente tipo = parseEnum(TipoCliente.class, str(m, "tipoCliente"), TipoCliente.NATURAL);
         String rawId = strOr(m, "identificacion", "");
         String formattedId = formatearIdentificacion(rawId, tipo);
+        String empresaId = tipo == TipoCliente.JURIDICO ? strOr(m, "empresaId", "").trim() : "";
         return new Cliente(
                 strOr(m, "id", fallbackId),
+                empresaId,
                 strOr(m, "sucursalId", DEFAULT_SUCURSAL),
                 tipo,
                 formattedId,
