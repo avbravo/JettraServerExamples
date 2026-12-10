@@ -60,10 +60,8 @@ public final class ClientesProyectosFluxView {
         String editNombre = isEditing ? editModel.nombreORazonSocial() : "";
         String editApellido = isEditing ? editModel.apellido() : "";
         String editCorreo = isEditing ? editModel.correoElectronico() : "";
-        String editSede = isEditing ? editModel.sedeInstitucional() : "Centro Regional de Azuero";
         String editDir = isEditing ? editModel.direccionCompleta() : "";
         String editTel = isEditing ? editModel.telefono() : "";
-        String editFax = isEditing ? editModel.fax() : "";
         String editObs = isEditing ? editModel.observacion() : "";
 
         Map<String, String> empresaLabelById = new LinkedHashMap<>();
@@ -164,22 +162,14 @@ public final class ClientesProyectosFluxView {
         );
         rowNombres.modifier(new Modifier().cssClass("saseip-grid-2"));
 
-        Div rowCorreoSede = Div.of(
+        Div rowCorreoTel = Div.of(
                 SaseipFluxUi.field(SaseipMessages.get("clientes.field.email"),
                         SaseipFluxUi.emailInputWithId("cli-correo", "correoElectronico",
                                 SaseipMessages.get("clientes.field.email.placeholder"), editCorreo, true)),
-                SaseipFluxUi.field(SaseipMessages.get("clientes.field.sede"),
-                        SaseipFluxUi.textInputWithId("cli-sede", "sedeInstitucional", "", editSede, false))
-        );
-        rowCorreoSede.modifier(new Modifier().cssClass("saseip-grid-2"));
-
-        Div rowTelFax = Div.of(
                 SaseipFluxUi.field(SaseipMessages.get("clientes.field.phone"),
-                        SaseipFluxUi.textInputWithId("cli-telefono", "telefono", "6600-0000", editTel, false)),
-                SaseipFluxUi.field(SaseipMessages.get("clientes.field.fax"),
-                        SaseipFluxUi.textInputWithId("cli-fax", "fax", "", editFax, false))
+                        SaseipFluxUi.textInputWithId("cli-telefono", "telefono", "6600-0000", editTel, false))
         );
-        rowTelFax.modifier(new Modifier().cssClass("saseip-grid-2"));
+        rowCorreoTel.modifier(new Modifier().cssClass("saseip-grid-2"));
 
         Row modalActions = SaseipFluxUi.modalActions(
                 modalId, "cliente-modal-submit", "cliente-modal-cancel",
@@ -192,11 +182,10 @@ public final class ClientesProyectosFluxView {
                 rowJuridicoOrg,
                 rowIdent,
                 rowNombres,
-                rowCorreoSede,
+                rowCorreoTel,
                 SaseipFluxUi.field(SaseipMessages.get("clientes.field.address"),
                         SaseipFluxUi.textInputWithId("cli-direccion", "direccionCompleta",
                                 SaseipMessages.get("clientes.field.address.placeholder"), editDir, false)),
-                rowTelFax,
                 SaseipFluxUi.field(SaseipMessages.get("clientes.field.obs"),
                         SaseipFluxUi.textAreaWithId("cli-observacion", "observacion", 2, "").value(editObs)),
                 modalActions
@@ -270,9 +259,7 @@ public final class ClientesProyectosFluxView {
             String apellido = str(c.get("apellido"));
             String nombre = nombreBase + (apellido.isBlank() ? "" : " " + apellido);
             String correo = str(c.get("correoElectronico"));
-            String sede = str(c.get("sedeInstitucional"));
             String tel = str(c.get("telefono"));
-            String fax = str(c.get("fax"));
             String dir = str(c.get("direccionCompleta"));
             String obs = str(c.get("observacion"));
 
@@ -312,10 +299,8 @@ public final class ClientesProyectosFluxView {
                     .attribute("data-nombre", SaseipLayoutView.esc(nombreBase))
                     .attribute("data-apellido", SaseipLayoutView.esc(apellido))
                     .attribute("data-correo", SaseipLayoutView.esc(correo))
-                    .attribute("data-sede", SaseipLayoutView.esc(sede.isBlank() ? "Centro Regional de Azuero" : sede))
                     .attribute("data-direccion", SaseipLayoutView.esc(dir))
                     .attribute("data-telefono", SaseipLayoutView.esc(tel))
-                    .attribute("data-fax", SaseipLayoutView.esc(fax))
                     .attribute("data-observacion", SaseipLayoutView.esc(obs))
                     .cssClass("app-btn-primary app-btn-sm"));
 
@@ -710,14 +695,12 @@ public final class ClientesProyectosFluxView {
               if (empSel) empSel.value = '';
               saseipCliOnEmpresaChange('');
               saseipToggleClienteJuridicoFields();
-              ['cli-ident', 'cli-nombre', 'cli-apellido', 'cli-correo', 'cli-direccion', 'cli-telefono', 'cli-fax', 'cli-observacion'].forEach(function(fid) {
+              ['cli-ident', 'cli-nombre', 'cli-apellido', 'cli-correo', 'cli-direccion', 'cli-telefono', 'cli-observacion'].forEach(function(fid) {
                 var el = document.getElementById(fid);
                 if (el) el.value = '';
               });
               var dv = document.getElementById('cli-dv');
               if (dv) dv.value = '0';
-              var sede = document.getElementById('cli-sede');
-              if (sede) sede.value = 'Centro Regional de Azuero';
               if (window.JettraFluxModal) JettraFluxModal.open('%s');
             }
 
@@ -758,10 +741,8 @@ public final class ClientesProyectosFluxView {
                 'cli-nombre': d.nombre || '',
                 'cli-apellido': d.apellido || '',
                 'cli-correo': d.correo || '',
-                'cli-sede': d.sede || 'Centro Regional de Azuero',
                 'cli-direccion': d.direccion || '',
                 'cli-telefono': d.telefono || '',
-                'cli-fax': d.fax || '',
                 'cli-observacion': d.observacion || ''
               };
               Object.keys(map).forEach(function(fid) {

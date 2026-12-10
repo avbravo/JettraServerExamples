@@ -575,6 +575,10 @@ public class SaseipWebTest {
                         && cliPage1.body().contains("onchange=\"saseipCliOnEmpresaChange()\""),
                 "RF-10: /clientes debe incluir selects en cascada de Empresa y Sucursal activados al elegir Entidad Jurídica");
         assertTrue(cliPage1.body().contains("data-empresa-id=\"EMP-01\"") && cliPage1.body().contains("data-sucursal-id=\"SUC-01\""));
+        // RF-11: Verificar eliminación de Sede UTP / Regional y Fax en /clientes y record Cliente
+        assertFalse(cliPage1.body().contains("Sede UTP / Regional"), "RF-11: /clientes no debe mostrar Sede UTP / Regional");
+        assertFalse(cliPage1.body().contains("name=\"sedeInstitucional\""), "RF-11: /clientes no debe incluir input sedeInstitucional");
+        assertFalse(cliPage1.body().contains("name=\"fax\""), "RF-11: /clientes no debe incluir input fax");
         assertFalse(cliPage1.body().contains(">Corregir<"), "Accion-0: /clientes no debe mostrar el botón Corregir");
         assertFalse(cliPage1.body().contains("Corregir ID Histórico"), "Accion-0: /clientes no debe mostrar columna Corregir ID Histórico");
         assertFalse(cliPage1.body().contains("return confirm("), "Accion-1: no debe usar window.confirm() de JavaScript");

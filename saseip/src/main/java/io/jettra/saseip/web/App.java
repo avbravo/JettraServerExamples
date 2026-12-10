@@ -1405,10 +1405,8 @@ public class App {
                 first(form, "digitoVerificador", "0"),
                 first(form, "nombreORazonSocial", ""),
                 first(form, "apellido", ""),
-                first(form, "sedeInstitucional", "Centro Regional de Azuero"),
                 first(form, "direccionCompleta", ""),
                 first(form, "telefono", ""),
-                first(form, "fax", ""),
                 first(form, "correoElectronico", ""),
                 first(form, "observacion", "")
         );

@@ -248,3 +248,4 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
 
 - **`Cliente` (`io.jettra.saseip.domain.Cliente`):** Se incorporó el campo `empresaId` junto con `sucursalId` para vincular clientes de tipo `JURIDICO` con su empresa e institución y sucursal operativa.
 - **`DomainMapper`, `SaseipJettraRepository` y `SaseipService`:** Serializan, persisten y validan `empresaId` y `sucursalId` contra `BUCKET_EMPRESAS` y `BUCKET_SUCURSALES` cuando el cliente es `JURIDICO`, limpiando `empresaId` si el cliente es `NATURAL`.
+- **Depuración RF-11:** Se eliminaron los campos obsoletos `sedeInstitucional` y `fax` del record `Cliente`, de `DomainMapper` y de los datos semilla.

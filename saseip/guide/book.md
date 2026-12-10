@@ -252,3 +252,4 @@ En `GeografiaFluxView` y `App` se añadieron filtros y diálogos jerárquicos co
 
 - **Record `Cliente` (`io.jettra.saseip.web.model.Cliente`):** Modela `empresaId` y `sucursalId` en el envío/carga del formulario de `/clientes`.
 - **Diálogo Registro de Cliente (`ClientesProyectosFluxView.buildClientes`):** Al seleccionar el radio button **Entidad Jurídica** (`cli-tipo-juridico`), se despliega dinámicamente la fila `#cli-juridico-org-row` con el `JettraFluxSelect` de **Empresa** (`cli-empresa-select`) y el `JettraFluxSelect` en cascada de **Sucursal** (`cli-sucursal-select`), ocultándose automáticamente al seleccionar **Persona Natural** (`cli-tipo-natural`).
+- **Depuración RF-11:** Se eliminaron los campos `sedeInstitucional` y `fax` del record `Cliente` (`saseip` y `saseipback`) y los controles **Sede UTP / Regional** y **Fax** del diálogo Registro de Cliente en `/clientes`.

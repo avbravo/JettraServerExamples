@@ -101,8 +101,8 @@ public class SaseipService {
         String dv = (nuevoDv == null || nuevoDv.isBlank()) ? actual.digitoVerificador() : nuevoDv.trim();
         Cliente corregido = new Cliente(
                 actual.id(), actual.empresaId(), actual.sucursalId(), actual.tipoCliente(), formateada, dv,
-                actual.nombreORazonSocial(), actual.apellido(), actual.sedeInstitucional(),
-                actual.direccionCompleta(), actual.telefono(), actual.fax(),
+                actual.nombreORazonSocial(), actual.apellido(),
+                actual.direccionCompleta(), actual.telefono(),
                 actual.correoElectronico(), actual.observacion(), actual.fechaRegistro());
         return repo.saveCliente(corregido);
     }

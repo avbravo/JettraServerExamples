@@ -12,10 +12,8 @@ public record Cliente(
         String digitoVerificador,
         String nombreORazonSocial,
         String apellido,
-        String sedeInstitucional,
         String direccionCompleta,
         String telefono,
-        String fax,
         String correoElectronico,
         String observacion,
         Instant fechaRegistro

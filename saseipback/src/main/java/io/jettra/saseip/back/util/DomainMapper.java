@@ -245,10 +245,8 @@ public final class DomainMapper {
         m.put("digitoVerificador", c.digitoVerificador());
         m.put("nombreORazonSocial", c.nombreORazonSocial());
         m.put("apellido", c.apellido());
-        m.put("sedeInstitucional", c.sedeInstitucional());
         m.put("direccionCompleta", c.direccionCompleta());
         m.put("telefono", c.telefono());
-        m.put("fax", c.fax());
         m.put("correoElectronico", c.correoElectronico());
         m.put("observacion", c.observacion());
         m.put("fechaRegistro", c.fechaRegistro() != null ? c.fechaRegistro().toString() : Instant.now().toString());
@@ -269,10 +267,8 @@ public final class DomainMapper {
                 strOr(m, "digitoVerificador", "0"),
                 strOr(m, "nombreORazonSocial", ""),
                 strOr(m, "apellido", ""),
-                strOr(m, "sedeInstitucional", "Centro Regional de Azuero"),
                 strOr(m, "direccionCompleta", ""),
                 strOr(m, "telefono", ""),
-                strOr(m, "fax", ""),
                 strOr(m, "correoElectronico", ""),
                 strOr(m, "observacion", ""),
                 parseInstant(str(m, "fechaRegistro"))

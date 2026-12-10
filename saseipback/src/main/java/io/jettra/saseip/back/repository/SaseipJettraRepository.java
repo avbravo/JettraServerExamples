@@ -453,8 +453,8 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         String id = (c.id() != null && !c.id().isBlank()) ? c.id().trim() : nextId(BUCKET_CLIENTES);
         Cliente saved = new Cliente(
                 id, c.empresaId(), c.sucursalId(), c.tipoCliente(), c.identificacion(), c.digitoVerificador(),
-                c.nombreORazonSocial(), c.apellido(), c.sedeInstitucional(), c.direccionCompleta(),
-                c.telefono(), c.fax(), c.correoElectronico(), c.observacion(), c.fechaRegistro());
+                c.nombreORazonSocial(), c.apellido(), c.direccionCompleta(),
+                c.telefono(), c.correoElectronico(), c.observacion(), c.fechaRegistro());
         client.upsertBucketRecord(database, ENGINE, BUCKET_CLIENTES, id, DomainMapper.toMap(saved));
         return saved;
     }

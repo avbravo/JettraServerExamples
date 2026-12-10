@@ -703,6 +703,9 @@ public class SaseipBackTest {
         Map<?, ?> fetched = JSON.fromJson(getRes.body(), Map.class);
         assertEquals(empId, fetched.get("empresaId"));
         assertEquals(sucId, fetched.get("sucursalId"));
+        // RF-11: Verificar que el record Cliente ya no incluye sedeInstitucional ni fax
+        assertFalse(fetched.containsKey("sedeInstitucional"), "RF-11: Cliente no debe incluir sedeInstitucional");
+        assertFalse(fetched.containsKey("fax"), "RF-11: Cliente no debe incluir fax");
 
         // 4. Limpiar datos creados por la prueba
         assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes/" + cliId))

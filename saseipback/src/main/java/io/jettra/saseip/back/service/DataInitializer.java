@@ -174,13 +174,13 @@ public class DataInitializer {
         Cliente c1 = repo.saveCliente(new Cliente(
                 "CLI-01", "UTP-PA", DomainMapper.DEFAULT_SUCURSAL, TipoCliente.JURIDICO,
                 "155650059-2-2017", "25", "Instel Ing S.A.", "",
-                "Centro Regional de Azuero", "Prov. Los Santos, Las Tablas Cabecera",
-                "926-4502", "", "proyectos@insteling.pa", "Cliente corporativo de obras eléctricas", Instant.now()));
+                "Prov. Los Santos, Las Tablas Cabecera",
+                "926-4502", "proyectos@insteling.pa", "Cliente corporativo de obras eléctricas", Instant.now()));
         Cliente c2 = repo.saveCliente(new Cliente(
                 "CLI-02", "UTP-PA", DomainMapper.DEFAULT_SUCURSAL, TipoCliente.JURIDICO,
                 "1264843-1-596415", "80", "Grupo Industrial Canal", "",
-                "Centro Regional de Azuero", "Urbanización Industrial San Lorenzo, Las Cumbres",
-                "846-2010", "", "calidad@grupocanal.pa", "Ensayos de resistencia de concreto", Instant.now()));
+                "Urbanización Industrial San Lorenzo, Las Cumbres",
+                "846-2010", "calidad@grupocanal.pa", "Ensayos de resistencia de concreto", Instant.now()));
 
         Proyecto p1 = repo.saveProyecto(new Proyecto(
                 "PRY-01", c1.id(), DomainMapper.DEFAULT_SUCURSAL, 1, "PRY-0001",
