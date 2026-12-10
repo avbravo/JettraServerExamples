@@ -11,6 +11,7 @@ import io.jettra.flux.widgets.Link;
 import io.jettra.flux.widgets.Paragraph;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
+import io.jettra.saseip.web.i18n.SaseipMessages;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.util.Map;
@@ -34,61 +35,61 @@ public final class DashboardFluxView {
         String facturas = String.valueOf(sysInfo.getOrDefault("facturasCount", 0));
 
         Widget kpiGrid = Div.of(
-                kpiCard("Clientes DG-013", clientes, "Personas naturales y jurídicas", "var(--primary)"),
-                kpiCard("Proyectos Activos", proyectos, "Obras con residente técnico", "var(--success)"),
-                kpiCard("Cotizaciones RC-001", cotizaciones, "Grilla dinámica N renglones", "var(--warning)"),
-                kpiCard("Órdenes / Facturas", ordenes + " / " + facturas, "RA-LSEMA-018 y liquidaciones", "#38bdf8")
+                kpiCard(SaseipMessages.get("dashboard.kpi.clientes.title"), clientes, SaseipMessages.get("dashboard.kpi.clientes.sub"), "var(--primary)"),
+                kpiCard(SaseipMessages.get("dashboard.kpi.proyectos.title"), proyectos, SaseipMessages.get("dashboard.kpi.proyectos.sub"), "var(--success)"),
+                kpiCard(SaseipMessages.get("dashboard.kpi.cotizaciones.title"), cotizaciones, SaseipMessages.get("dashboard.kpi.cotizaciones.sub"), "var(--warning)"),
+                kpiCard(SaseipMessages.get("dashboard.kpi.ordenes.title"), ordenes + " / " + facturas, SaseipMessages.get("dashboard.kpi.ordenes.sub"), "#38bdf8")
         ).modifier(new Modifier().cssClass("kpi-grid"));
 
         Widget cardsGrid = Div.of(
                 navModuleCard(
                         "/centro-ei/cotizaciones",
                         "🧪",
-                        "Centro Experimental de Ingeniería",
-                        "Cotizaciones dinámicas (RC-LSEMA-001 / DG-LSEMA-003), Órdenes de Trabajo (RA-LSEMA-018) y Facturación Externa."),
+                        SaseipMessages.get("dashboard.card.centro.title"),
+                        SaseipMessages.get("dashboard.card.centro.desc")),
                 navModuleCard(
                         "/produccion",
                         "🏭",
-                        "Taller de Producción & Maestranza",
-                        "Órdenes de producción, asignación de técnicos (" + tecnicos + " registrados) y catálogo ASTM (" + normas + " tarifas activas)."),
+                        SaseipMessages.get("dashboard.card.produccion.title"),
+                        SaseipMessages.format("dashboard.card.produccion.desc", tecnicos, normas)),
                 navModuleCard(
                         "/informes",
                         "📊",
-                        "Informes RA-LSEMA-0002 & Excel",
-                        "Matriz anual 12 meses x 8 categorías y planillas Excel (.xlsx) firmadas dinámicamente por " + session.username() + ".")
+                        SaseipMessages.get("dashboard.card.informes.title"),
+                        SaseipMessages.format("dashboard.card.informes.desc", session.username()))
         ).modifier(new Modifier().cssClass("saseip-grid-3").style("margin-bottom: 1.25rem;"));
 
         boolean jwtValid = jwtMe != null && !jwtMe.containsKey("error") && jwtMe.get("username") != null;
         Widget jwtMessage;
         if (jwtValid) {
-            Link detailLink = Link.of("/jwt-status", "Ver detalle JWT →");
+            Link detailLink = Link.of("/jwt-status", SaseipMessages.get("dashboard.jwt.ok.detail_link"));
             detailLink.modifier(new Modifier().style("color: var(--primary); font-weight: 700; text-decoration: none;"));
             jwtMessage = Div.of(
                     Span.of("🔐 "),
-                    SaseipFluxUi.bold("Comunicación JWT Verificada con saseipback: "),
-                    Span.of("Token Bearer válido para "),
+                    SaseipFluxUi.bold(SaseipMessages.get("dashboard.jwt.ok.title")),
+                    Span.of(SaseipMessages.get("dashboard.jwt.ok.valid_for")),
                     SaseipFluxUi.bold(String.valueOf(jwtMe.get("username"))),
-                    Span.of(" en "),
+                    Span.of(SaseipMessages.get("dashboard.jwt.ok.in")),
                     SaseipFluxUi.monoBold(backendUrl),
-                    Span.of(" • Sesiones concurrentes activas: "),
+                    Span.of(SaseipMessages.get("dashboard.jwt.ok.sessions")),
                     SaseipFluxUi.bold(String.valueOf(activeSessions)),
                     Span.of(" • "),
                     detailLink
             );
         } else {
-            Link diagLink = Link.of("/jwt-status", "Diagnosticar JWT →");
+            Link diagLink = Link.of("/jwt-status", SaseipMessages.get("dashboard.jwt.warn.diag_link"));
             diagLink.modifier(new Modifier().style("color: var(--warning); font-weight: 700; text-decoration: none;"));
             jwtMessage = Div.of(
                     Span.of("⚠️ "),
-                    SaseipFluxUi.bold("Aviso de Conexión JWT: "),
-                    Span.of("Verifique conectividad con "),
+                    SaseipFluxUi.bold(SaseipMessages.get("dashboard.jwt.warn.title")),
+                    Span.of(SaseipMessages.get("dashboard.jwt.warn.check")),
                     SaseipFluxUi.monoBold(backendUrl),
                     Span.of(" • "),
                     diagLink
             );
         }
 
-        Widget sipafNote = SaseipFluxUi.muted("Módulos Acuerdo y Caja delegados a SIPAF");
+        Widget sipafNote = SaseipFluxUi.muted(SaseipMessages.get("dashboard.sipaf.note"));
 
         Widget auditBanner = Alert.of(jwtMessage, sipafNote)
                 .severity("info")

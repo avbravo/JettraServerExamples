@@ -18,6 +18,7 @@ import io.jettra.flux.widgets.RawHtml;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
+import io.jettra.saseip.web.i18n.SaseipMessages;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,14 +43,13 @@ public class LoginFluxView extends FluxView {
         Widget styles = RawHtml.of(getDarkLoginStyles());
 
         // Encabezado institucional UTP Azuero (tema oscuro púrpura-índigo)
-        Div utpLabel = Div.of(Text.of("Universidad Tecnológica de Panamá"));
+        Div utpLabel = Div.of(Text.of(SaseipMessages.get("login.utp.label")));
         utpLabel.modifier(new Modifier().cssClass("login-utp-label"));
 
-        Header title = Header.of(1,
-                "Centro Regional de Azuero – Sistema Automatizado de los Servicios Especializados de Ingeniería y Producción (SASEIP)");
+        Header title = Header.of(1, SaseipMessages.get("login.title"));
         title.modifier(new Modifier().cssClass("login-title"));
 
-        Badge personalBadge = Badge.of("Personal Autorizado — LSEMA");
+        Badge personalBadge = Badge.of(SaseipMessages.get("login.badge"));
         personalBadge.modifier(new Modifier().cssClass("login-badge"));
 
         Div cardHeader = Div.of(utpLabel, title, personalBadge);
@@ -64,13 +64,13 @@ public class LoginFluxView extends FluxView {
         }
 
         JettraFluxSelect sucursalSelect = JettraFluxSelect.of("login-sucursal", "sucursal")
-                .addOption("Centro Regional de Azuero - UTP", "Centro Regional de Azuero - UTP (LSEMA)", true)
+                .addOption("Centro Regional de Azuero - UTP", SaseipMessages.get("login.branch.option"), true)
                 .modifier(new Modifier().cssClass("login-input"));
 
         TextInput usernameInput = TextInput.builder()
                 .id("login-username")
                 .name("username")
-                .placeholder("ej. lsema.recepcion o saseip.admin")
+                .placeholder(SaseipMessages.get("login.field.username.placeholder"))
                 .required(true)
                 .modifier(new Modifier().cssClass("login-input"))
                 .build();
@@ -79,15 +79,15 @@ public class LoginFluxView extends FluxView {
         passwordInput.id("login-password");
         passwordInput.modifier(new Modifier().attribute("required", "required").cssClass("login-input"));
 
-        Button submitBtn = Button.of("🔐 Entrar al Sistema");
+        Button submitBtn = Button.of(SaseipMessages.get("login.btn.enter"));
         submitBtn.modifier(new Modifier()
                 .attribute("type", "submit")
                 .cssClass("login-submit-btn"));
 
         Form loginForm = Form.of(
-                loginField("Sucursal / Sede Operativa", sucursalSelect),
-                loginField("Identificador (login)", usernameInput),
-                loginField("Contraseña", passwordInput),
+                loginField(SaseipMessages.get("login.field.branch"), sucursalSelect),
+                loginField(SaseipMessages.get("login.field.username"), usernameInput),
+                loginField(SaseipMessages.get("login.field.password"), passwordInput),
                 submitBtn
         ).action("/login").method("POST");
         loginForm.modifier(new Modifier().cssClass("login-form"));
@@ -95,13 +95,13 @@ public class LoginFluxView extends FluxView {
 
         // Panel oscuro de operadores concurrentes habilitados
         Div infoBox = Div.of(
-                Div.of(Text.of("Operadores Concurrentes Habilitados (Sin firmas en código duro):"))
+                Div.of(Text.of(SaseipMessages.get("login.info.title")))
                         .modifier(new Modifier().cssClass("login-info-title")),
                 credentialLine("saseip.admin", "pass123", "(ADMINISTRADOR)"),
                 credentialLine("ing.lab", "lab2025", "(JEFE_LABORATORIO)"),
                 credentialLine("lsema.recepcion", "lsema2025", "(SECRETARIA_RECEPCION)"),
                 credentialLine("operador2", "op2025", "(Operador Concurrente #2)"),
-                Div.of(Text.of("Backend SASEIPBACK: " + backendUrl))
+                Div.of(Text.of(SaseipMessages.format("login.info.backend", backendUrl)))
                         .modifier(new Modifier().cssClass("login-backend-url"))
         );
         infoBox.modifier(new Modifier().cssClass("login-info-box"));

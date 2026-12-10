@@ -22,6 +22,7 @@ import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextArea;
 import io.jettra.flux.widgets.TextInput;
+import io.jettra.saseip.web.i18n.SaseipMessages;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -177,11 +178,11 @@ public final class SaseipFluxUi {
                                              String targetParamName) {
         return JettraConfirmDialog.builder(dialogId)
                 .title(title)
-                .headerBadgeText("Confirmación Requerida")
+                .headerBadgeText(SaseipMessages.get("common.confirm.badge"))
                 .warningMessage(warningMessage)
                 .targetItemLabel(targetLabel)
-                .confirmText("Sí, Eliminar")
-                .cancelText("Cancelar")
+                .confirmText(SaseipMessages.get("common.confirm.yes_delete"))
+                .cancelText(SaseipMessages.get("common.confirm.cancel"))
                 .confirmButtonColor("#dc2626")
                 .formAction(formAction)
                 .actionName("delete")
@@ -195,7 +196,7 @@ public final class SaseipFluxUi {
         String safeId = escapeJsSingleQuote(targetId != null ? targetId : "");
         String safeLabel = escapeJsSingleQuote(targetDisplay != null ? targetDisplay : "");
         String onclick = "JettraConfirmDialog.open('" + escapeJsSingleQuote(dialogId) + "','" + safeId + "','" + safeLabel + "')";
-        return actionButton("🗑️ Eliminar", onclick, "app-btn-danger app-btn-sm");
+        return actionButton(SaseipMessages.get("common.btn.delete"), onclick, "app-btn-danger app-btn-sm");
     }
 
     private static String escapeJsSingleQuote(String value) {
@@ -359,16 +360,16 @@ public final class SaseipFluxUi {
                 tableId,
                 headers,
                 pageRows,
-                "No se encontraron " + itemLabel + " que coincidan con el criterio de búsqueda.");
+                SaseipMessages.format("common.pagination.empty", itemLabel));
 
         int displayFrom = totalItems == 0 ? 0 : fromIdx + 1;
         int displayTo = toIdx;
 
         // Información izquierda: rango e insignia de página
-        Span rangeText = Span.of("Mostrando " + displayFrom + "–" + displayTo + " de " + totalItems + " " + itemLabel);
+        Span rangeText = Span.of(SaseipMessages.format("common.pagination.showing", displayFrom, displayTo, totalItems, itemLabel));
         rangeText.modifier(new Modifier().cssClass("muted-xs").style("font-weight: 600;"));
 
-        Badge pageBadge = Badge.of("Página " + currentPage + " de " + totalPages, "info");
+        Badge pageBadge = Badge.of(SaseipMessages.format("common.pagination.page_of", currentPage, totalPages), "info");
         pageBadge.modifier(new Modifier().cssClass("pill pill-primary"));
 
         Row infoGroup = Row.of(rangeText, pageBadge);
@@ -384,7 +385,7 @@ public final class SaseipFluxUi {
             }
         }
         sizeFormChildren.add(InputHidden.of("page", "1"));
-        Label sizeLbl = Label.of("Filas:");
+        Label sizeLbl = Label.of(SaseipMessages.get("common.pagination.rows"));
         sizeLbl.modifier(new Modifier().cssClass("muted-xs").style("margin: 0; font-weight: 700;"));
         sizeFormChildren.add(sizeLbl);
 
@@ -400,8 +401,8 @@ public final class SaseipFluxUi {
 
         // Controles de navegación (Primera, Anterior, números, Siguiente, Última)
         List<Widget> navButtons = new ArrayList<>();
-        navButtons.add(pageNavControl("⏮ Primera", 1, currentPage > 1, false, baseUrl, pageSize, preservedParams));
-        navButtons.add(pageNavControl("◀ Anterior", currentPage - 1, currentPage > 1, false, baseUrl, pageSize, preservedParams));
+        navButtons.add(pageNavControl(SaseipMessages.get("common.pagination.first"), 1, currentPage > 1, false, baseUrl, pageSize, preservedParams));
+        navButtons.add(pageNavControl(SaseipMessages.get("common.pagination.prev"), currentPage - 1, currentPage > 1, false, baseUrl, pageSize, preservedParams));
 
         int startPage = Math.max(1, currentPage - 2);
         int endPage = Math.min(totalPages, startPage + 4);
@@ -410,8 +411,8 @@ public final class SaseipFluxUi {
             navButtons.add(pageNavControl(String.valueOf(p), p, p != currentPage, p == currentPage, baseUrl, pageSize, preservedParams));
         }
 
-        navButtons.add(pageNavControl("Siguiente ▶", currentPage + 1, currentPage < totalPages, false, baseUrl, pageSize, preservedParams));
-        navButtons.add(pageNavControl("Última ⏭", totalPages, currentPage < totalPages, false, baseUrl, pageSize, preservedParams));
+        navButtons.add(pageNavControl(SaseipMessages.get("common.pagination.next"), currentPage + 1, currentPage < totalPages, false, baseUrl, pageSize, preservedParams));
+        navButtons.add(pageNavControl(SaseipMessages.get("common.pagination.last"), totalPages, currentPage < totalPages, false, baseUrl, pageSize, preservedParams));
 
         Row navRow = Row.of(navButtons.toArray(new Widget[0]));
         navRow.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;"));

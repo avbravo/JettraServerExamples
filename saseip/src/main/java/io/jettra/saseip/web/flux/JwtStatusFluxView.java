@@ -8,6 +8,7 @@ import io.jettra.flux.widgets.Div;
 import io.jettra.flux.widgets.Header;
 import io.jettra.flux.widgets.Paragraph;
 import io.jettra.flux.widgets.Text;
+import io.jettra.saseip.web.i18n.SaseipMessages;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.util.List;
@@ -36,43 +37,43 @@ public final class JwtStatusFluxView {
         String operatorName = String.valueOf(jwtOk ? jwtMe.get("username") : session.username());
 
         Widget kpiGrid = Div.of(
-                kpiCard("Estado Backend saseipback",
-                        backendUp ? "● EN LÍNEA" : "● SIN CONEXIÓN",
+                kpiCard(SaseipMessages.get("jwt.kpi.backend.title"),
+                        backendUp ? SaseipMessages.get("jwt.kpi.backend.up") : SaseipMessages.get("jwt.kpi.backend.down"),
                         backendUrl,
                         backendUp ? "var(--success)" : "var(--danger)",
                         true),
-                kpiCard("Validación Bearer JWT (/api/auth/me)",
-                        jwtOk ? "✓ JWT VÁLIDO" : "✕ JWT INVÁLIDO",
-                        "Operador: " + operatorName,
+                kpiCard(SaseipMessages.get("jwt.kpi.validation.title"),
+                        jwtOk ? SaseipMessages.get("jwt.kpi.validation.ok") : SaseipMessages.get("jwt.kpi.validation.fail"),
+                        SaseipMessages.format("jwt.kpi.validation.operator", operatorName),
                         jwtOk ? "var(--success)" : "var(--danger)",
                         false),
-                kpiCard("Base de Datos JettraStore",
+                kpiCard(SaseipMessages.get("jwt.kpi.db.title"),
                         dbName,
-                        "Hora servidor: " + serverTime,
+                        SaseipMessages.format("jwt.kpi.db.server_time", serverTime),
                         "var(--text-main)",
                         false)
         ).modifier(new Modifier().cssClass("kpi-grid"));
 
         List<List<Widget>> detailRows = List.of(
-                List.of(SaseipFluxUi.bold("Operador Autenticado"), SaseipFluxUi.monoBold(session.username())),
-                List.of(SaseipFluxUi.bold("Roles Emitidos por JettraSecurityDB"), Text.of(String.join(", ", session.roles()))),
-                List.of(SaseipFluxUi.bold("Sucursal / Sede"), Text.of(session.sucursal())),
-                List.of(SaseipFluxUi.bold("Inicio de Sesión"), SaseipFluxUi.monoBold(String.valueOf(session.loginAt()))),
-                List.of(SaseipFluxUi.bold("Token JWT (enmascarado)"), SaseipFluxUi.monoBold(maskedToken)),
-                List.of(SaseipFluxUi.bold("Endpoint Validación Backend"), SaseipFluxUi.monoBold("GET " + backendUrl + "/api/auth/me")),
-                List.of(SaseipFluxUi.bold("Swagger-UI Backend"),
-                        SaseipFluxUi.linkButton(backendUrl + "/swagger-ui", "📖 Abrir Swagger-UI de saseipback", "app-btn-primary app-btn-sm", true))
+                List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.operator")), SaseipFluxUi.monoBold(session.username())),
+                List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.roles")), Text.of(String.join(", ", session.roles()))),
+                List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.branch")), Text.of(session.sucursal())),
+                List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.login_at")), SaseipFluxUi.monoBold(String.valueOf(session.loginAt()))),
+                List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.token")), SaseipFluxUi.monoBold(maskedToken)),
+                List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.endpoint")), SaseipFluxUi.monoBold("GET " + backendUrl + "/api/auth/me")),
+                List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.swagger")),
+                        SaseipFluxUi.linkButton(backendUrl + "/swagger-ui", SaseipMessages.get("jwt.btn.open_swagger"), "app-btn-primary app-btn-sm", true))
         );
 
         Widget detailTable = SaseipFluxUi.datatable(
                 "jwt-status-table",
-                List.of("Parámetro de Seguridad", "Valor / Estado"),
+                List.of(SaseipMessages.get("jwt.table.col.param"), SaseipMessages.get("jwt.table.col.value")),
                 detailRows,
                 null);
 
         Widget detailCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle("Detalle del Contexto JWT de la Sesión Activa"),
-                SaseipFluxUi.sectionSub("Cada petición desde el frontend SASEIP hacia saseipback incluye automáticamente el encabezado Authorization: Bearer <token>."),
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("jwt.detail.title")),
+                SaseipFluxUi.sectionSub(SaseipMessages.get("jwt.detail.sub")),
                 detailTable
         );
 

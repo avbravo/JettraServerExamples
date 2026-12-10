@@ -12,6 +12,7 @@ import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
+import io.jettra.saseip.web.i18n.SaseipMessages;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.net.URLEncoder;
@@ -56,36 +57,36 @@ public final class TecnicosNormasFluxView {
         boolean editAyu = isEditing && Boolean.TRUE.equals(editingTecnico.get("esAyudante"));
 
         TextInput cedInput = SaseipFluxUi.textInputWithId("tec-ced", "cedula", "77012345", editCedula, true);
-        Button btnFormat = SaseipFluxUi.actionButton("Formatear", "formatCedulaInput('tec-ced')", "app-btn-secondary app-btn-sm");
+        Button btnFormat = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.format"), "formatCedulaInput('tec-ced')", "app-btn-secondary app-btn-sm");
         Div cedRow = Div.of(cedInput, btnFormat);
         cedRow.modifier(new Modifier().cssClass("input-row"));
 
         Div rolesBar = Div.of(
-                SaseipFluxUi.checkboxOption("esConductor", "true", "Rol Conductor", editCond),
-                SaseipFluxUi.checkboxOption("esAyudante", "true", "Rol Ayudante", editAyu)
+                SaseipFluxUi.checkboxOption("esConductor", "true", SaseipMessages.get("tecnicos.role.conductor"), editCond),
+                SaseipFluxUi.checkboxOption("esAyudante", "true", SaseipMessages.get("tecnicos.role.ayudante"), editAyu)
         );
         rolesBar.modifier(new Modifier().cssClass("radio-bar"));
 
         List<Widget> formChildren = new ArrayList<>();
         if (isEditing) {
             formChildren.add(InputHidden.of("tecnicoId", editId));
-            formChildren.add(SaseipFluxUi.infoAlert("✏️ Editando técnico: " + editNombre + " (" + editCedula + ")"));
+            formChildren.add(SaseipFluxUi.infoAlert(SaseipMessages.format("tecnicos.editing.alert", editNombre, editCedula)));
         }
-        formChildren.add(SaseipFluxUi.field("Cédula *", cedRow));
-        formChildren.add(SaseipFluxUi.field("Nombre Completo *",
-                SaseipFluxUi.textInput("nombreCompleto", "Nombre y Apellido consolidado", editNombre, true)));
-        formChildren.add(SaseipFluxUi.field("Cargo Operativo *",
-                SaseipFluxUi.textInput("cargo", "Ej. Analista de Suelos / Técnico Senior", editCargo, true)));
+        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("tecnicos.field.cedula"), cedRow));
+        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("tecnicos.field.nombre"),
+                SaseipFluxUi.textInput("nombreCompleto", SaseipMessages.get("tecnicos.field.nombre.placeholder"), editNombre, true)));
+        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("tecnicos.field.cargo"),
+                SaseipFluxUi.textInput("cargo", SaseipMessages.get("tecnicos.field.cargo.placeholder"), editCargo, true)));
         formChildren.add(SaseipFluxUi.formGroup(rolesBar));
         if (isEditing) {
             Row editActions = Row.of(
-                    SaseipFluxUi.submitButton("💾 Guardar Cambios", "app-btn-warning"),
-                    SaseipFluxUi.linkButton("/tecnicos", "Cancelar", "app-btn-secondary", false)
+                    SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.save_changes"), "app-btn-warning"),
+                    SaseipFluxUi.linkButton("/tecnicos", SaseipMessages.get("common.btn.cancel"), "app-btn-secondary", false)
             );
             editActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
             formChildren.add(editActions);
         } else {
-            formChildren.add(SaseipFluxUi.submitButton("💾 Guardar Técnico", "app-btn-primary btn-full"));
+            formChildren.add(SaseipFluxUi.submitButton(SaseipMessages.get("tecnicos.btn.save"), "app-btn-primary btn-full"));
         }
 
         Form form = Form.of(formChildren.toArray(new Widget[0]))
@@ -93,10 +94,10 @@ public final class TecnicosNormasFluxView {
                 .method("POST");
 
         Widget formCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle(isEditing ? "Editar Técnico" : "Registro Simplificado de Técnicos"),
+                SaseipFluxUi.sectionTitle(isEditing ? SaseipMessages.get("tecnicos.title.edit") : SaseipMessages.get("tecnicos.title.create")),
                 SaseipFluxUi.sectionSub(isEditing
-                        ? "Actualice los datos del técnico seleccionado y presione Guardar Cambios."
-                        : "Depurado según requerimiento LSEMA (eliminados Salario, Rata x Hora, Supervisar y Resumen)."),
+                        ? SaseipMessages.get("tecnicos.sub.edit")
+                        : SaseipMessages.get("tecnicos.sub.create")),
                 form
         );
 
@@ -109,7 +110,7 @@ public final class TecnicosNormasFluxView {
 
         TextInput searchInput = TextInput.builder()
                 .name("q")
-                .placeholder("Buscar Cédula, Nombre o Cargo...")
+                .placeholder(SaseipMessages.get("tecnicos.search.placeholder"))
                 .value(searchQuery != null ? searchQuery : "")
                 .modifier(new Modifier().cssClass("app-input").style("min-width: 0; flex: 1 1 160px;"))
                 .build();
@@ -117,13 +118,13 @@ public final class TecnicosNormasFluxView {
         Form searchForm = Form.of(
                 InputHidden.of("size", String.valueOf(safeSize)),
                 searchInput,
-                SaseipFluxUi.submitButton("🔍 Buscar", "app-btn-secondary")
+                SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.search"), "app-btn-secondary")
         ).action("/tecnicos").method("GET");
         searchForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
         Row exportActions = Row.of(
-                SaseipFluxUi.linkButton("/tecnicos/imprimir" + qParam, "🖨️ Imprimir", "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/tecnicos/exportar-xls" + qParam, "📥 Exportar XLS", "app-btn-success app-btn-sm", false)
+                SaseipFluxUi.linkButton("/tecnicos/imprimir" + qParam, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
+                SaseipFluxUi.linkButton("/tecnicos/exportar-xls" + qParam, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
         );
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
@@ -131,7 +132,7 @@ public final class TecnicosNormasFluxView {
         toolbar.modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"));
 
         Div listHeader = Div.of(
-                SaseipFluxUi.sectionTitleNoMargin("Personal Técnico y Logística Activo (@RestRepository)"),
+                SaseipFluxUi.sectionTitleNoMargin(SaseipMessages.get("tecnicos.list.title")),
                 toolbar
         );
         listHeader.modifier(new Modifier().cssClass("section-header-bar"));
@@ -144,16 +145,16 @@ public final class TecnicosNormasFluxView {
             boolean cond = Boolean.TRUE.equals(t.get("esConductor"));
             boolean ayu = Boolean.TRUE.equals(t.get("esAyudante"));
             List<Widget> roleBadges = new ArrayList<>();
-            if (cond) roleBadges.add(SaseipFluxUi.pill("🚗 Conductor", "pill-primary"));
-            if (ayu) roleBadges.add(SaseipFluxUi.pill("🧰 Ayudante", "pill-success"));
-            if (roleBadges.isEmpty()) roleBadges.add(SaseipFluxUi.mutedInline("Especialista Lab."));
+            if (cond) roleBadges.add(SaseipFluxUi.pill(SaseipMessages.get("tecnicos.badge.conductor"), "pill-primary"));
+            if (ayu) roleBadges.add(SaseipFluxUi.pill(SaseipMessages.get("tecnicos.badge.ayudante"), "pill-success"));
+            if (roleBadges.isEmpty()) roleBadges.add(SaseipFluxUi.mutedInline(SaseipMessages.get("tecnicos.badge.especialista")));
 
             Widget badgesRow = Row.of(roleBadges.toArray(new Widget[0]))
                     .modifier(new Modifier().style("display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center;"));
 
             String editUrl = "/tecnicos?editId=" + URLEncoder.encode(tid, StandardCharsets.UTF_8)
                     + "&page=" + safePage + "&size=" + safeSize + encodedQ;
-            Widget editBtn = SaseipFluxUi.linkButton(editUrl, "✏️ Editar", "app-btn-primary app-btn-sm", false);
+            Widget editBtn = SaseipFluxUi.linkButton(editUrl, SaseipMessages.get("common.btn.edit"), "app-btn-primary app-btn-sm", false);
             Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-tecnico", tid, nombre + " (" + ced + ")");
 
             Widget actionsCell = Row.of(editBtn, delBtn)
@@ -177,20 +178,25 @@ public final class TecnicosNormasFluxView {
                 listHeader,
                 SaseipFluxUi.paginatedDatatable(
                         "tecnicos-datatable",
-                        List.of("Cédula", "Nombre Completo", "Cargo Operativo", "Rol Logístico", "Acciones"),
+                        List.of(
+                                SaseipMessages.get("tecnicos.col.cedula"),
+                                SaseipMessages.get("tecnicos.col.nombre"),
+                                SaseipMessages.get("tecnicos.col.cargo"),
+                                SaseipMessages.get("tecnicos.col.rol"),
+                                SaseipMessages.get("tecnicos.col.acciones")),
                         rows,
                         page,
                         pageSize,
                         "/tecnicos",
                         preserved,
-                        "técnicos")
+                        SaseipMessages.get("tecnicos.item.label"))
         );
 
         Widget deleteDialog = SaseipFluxUi.confirmDeleteDialog(
                 "confirm-delete-tecnico",
-                "Confirmar Eliminación de Técnico",
-                "¿Está seguro de que desea eliminar este técnico del registro? Esta acción no se puede deshacer.",
-                "Técnico a eliminar:",
+                SaseipMessages.get("tecnicos.confirm.delete.title"),
+                SaseipMessages.get("tecnicos.confirm.delete.msg"),
+                SaseipMessages.get("tecnicos.confirm.delete.target"),
                 "/tecnicos/eliminar",
                 "tecnicoId");
 
@@ -223,9 +229,9 @@ public final class TecnicosNormasFluxView {
             }
 
             Div rowCodPrecio = Div.of(
-                    SaseipFluxUi.field("Código Norma ASTM/AASHTO *",
+                    SaseipFluxUi.field(SaseipMessages.get("normas.field.codigo"),
                             SaseipFluxUi.textInput("codigoNorma", "ASTM D1586", editCod, true)),
-                    SaseipFluxUi.field("Precio Unitario (B/.) *",
+                    SaseipFluxUi.field(SaseipMessages.get("normas.field.precio"),
                             SaseipFluxUi.numberInput(null, "precioUnitario", "50.00", editPrecio, "0", null, "0.01", true, "mono"))
             );
             rowCodPrecio.modifier(new Modifier().cssClass("saseip-grid-2"));
@@ -233,33 +239,32 @@ public final class TecnicosNormasFluxView {
             List<Widget> formChildren = new ArrayList<>();
             if (isEditing) {
                 formChildren.add(InputHidden.of("normaId", editId));
-                formChildren.add(SaseipFluxUi.infoAlert("✏️ Editando norma: " + editCod));
+                formChildren.add(SaseipFluxUi.infoAlert(SaseipMessages.format("normas.editing.alert", editCod)));
             }
-            formChildren.add(SaseipFluxUi.field("Categoría de Ensayo (8 Normadas)", catSelect));
+            formChildren.add(SaseipFluxUi.field(SaseipMessages.get("normas.field.categoria"), catSelect));
             formChildren.add(rowCodPrecio);
-            formChildren.add(SaseipFluxUi.field("Descripción del Ensayo *",
+            formChildren.add(SaseipFluxUi.field(SaseipMessages.get("normas.field.descripcion"),
                     SaseipFluxUi.textInput("descripcion", "", editDesc, true)));
             if (isEditing) {
                 Row editActions = Row.of(
-                        SaseipFluxUi.submitButton("💾 Guardar Cambios", "app-btn-warning"),
-                        SaseipFluxUi.linkButton("/normas", "Cancelar", "app-btn-secondary", false)
+                        SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.save_changes"), "app-btn-warning"),
+                        SaseipFluxUi.linkButton("/normas", SaseipMessages.get("common.btn.cancel"), "app-btn-secondary", false)
                 );
                 editActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
                 formChildren.add(editActions);
             } else {
-                formChildren.add(SaseipFluxUi.submitButton("💾 Guardar Norma / Tarifa", "app-btn-primary btn-full"));
+                formChildren.add(SaseipFluxUi.submitButton(SaseipMessages.get("normas.btn.save"), "app-btn-primary btn-full"));
             }
 
             formOrNotice = Form.of(formChildren.toArray(new Widget[0]))
                     .action(isEditing ? "/normas/editar" : "/normas")
                     .method("POST");
         } else {
-            formOrNotice = SaseipFluxUi.infoAlert(
-                    "🔒 El mantenimiento de Normas y Tarifas está restringido a ADMINISTRADOR o JEFE_LABORATORIO.");
+            formOrNotice = SaseipFluxUi.infoAlert(SaseipMessages.get("normas.restricted.notice"));
         }
 
         Widget maintCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle(isEditing ? "Editar Norma y Tarifa" : "Mantenimiento de Normas y Tarifas"),
+                SaseipFluxUi.sectionTitle(isEditing ? SaseipMessages.get("normas.title.edit") : SaseipMessages.get("normas.title.create")),
                 formOrNotice
         );
 
@@ -267,8 +272,8 @@ public final class TecnicosNormasFluxView {
         for (Map<String, Object> cl : clausulas) {
             boolean gen = Boolean.TRUE.equals(cl.get("esGeneral"));
             Widget badge = gen
-                    ? SaseipFluxUi.pill("General", "pill-success")
-                    : SaseipFluxUi.pill("Específica: " + str(cl.get("categoriaAsociada")), "pill-warning");
+                    ? SaseipFluxUi.pill(SaseipMessages.get("normas.clausulas.general"), "pill-success")
+                    : SaseipFluxUi.pill(SaseipMessages.format("normas.clausulas.especifica", str(cl.get("categoriaAsociada"))), "pill-warning");
 
             Div item = Div.of(
                     Span.of("#" + str(cl.get("orden")) + " ").modifier(new Modifier().style("color: var(--primary); font-weight: 800;")),
@@ -284,7 +289,7 @@ public final class TecnicosNormasFluxView {
         clausesBox.modifier(new Modifier().style("max-height: 290px; overflow-y: auto; display: flex; flex-direction: column;"));
 
         Widget clausesCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle("Cláusulas DG-LSEMA-003 Precargadas"),
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("normas.clausulas.title")),
                 clausesBox
         );
 
@@ -305,14 +310,14 @@ public final class TecnicosNormasFluxView {
         String extraParams = exportQueryPairs.isEmpty() ? "" : "&" + String.join("&", exportQueryPairs);
 
         JettraFluxSelect filterCatSelect = SaseipFluxUi.selectCompact("categoria", "min-width: 170px; width: auto;");
-        filterCatSelect.addOption("", "Todas las categorías", selectedCategoria == null || selectedCategoria.isBlank());
+        filterCatSelect.addOption("", SaseipMessages.get("normas.filter.all_cats"), selectedCategoria == null || selectedCategoria.isBlank());
         for (String[] c : CATEGORIAS) {
             filterCatSelect.addOption(c[0], c[1], c[0].equalsIgnoreCase(selectedCategoria));
         }
 
         TextInput filterSearchInput = TextInput.builder()
                 .name("q")
-                .placeholder("Buscar código o ensayo...")
+                .placeholder(SaseipMessages.get("normas.search.placeholder"))
                 .value(searchQuery != null ? searchQuery : "")
                 .modifier(new Modifier().cssClass("app-input").style("min-width: 130px; flex: 1 1 130px;"))
                 .build();
@@ -321,13 +326,13 @@ public final class TecnicosNormasFluxView {
                 InputHidden.of("size", String.valueOf(safeSize)),
                 filterCatSelect,
                 filterSearchInput,
-                SaseipFluxUi.submitButton("🔍 Filtrar", "app-btn-secondary")
+                SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.filter"), "app-btn-secondary")
         ).action("/normas").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
 
         Row exportActions = Row.of(
-                SaseipFluxUi.linkButton("/normas/imprimir" + exportQuery, "🖨️ Imprimir", "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/normas/exportar-xls" + exportQuery, "📥 Exportar XLS", "app-btn-success app-btn-sm", false)
+                SaseipFluxUi.linkButton("/normas/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
+                SaseipFluxUi.linkButton("/normas/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
         );
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
@@ -335,7 +340,7 @@ public final class TecnicosNormasFluxView {
         toolbar.modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"));
 
         Div catalogHeader = Div.of(
-                SaseipFluxUi.sectionTitleNoMargin("Catálogo Vigente de Normas ASTM / AASHTO"),
+                SaseipFluxUi.sectionTitleNoMargin(SaseipMessages.get("normas.catalog.title")),
                 toolbar
         );
         catalogHeader.modifier(new Modifier().style(
@@ -348,7 +353,7 @@ public final class TecnicosNormasFluxView {
             String desc = str(n.get("descripcion"));
             String editUrl = "/normas?editId=" + URLEncoder.encode(nid, StandardCharsets.UTF_8)
                     + "&page=" + safePage + "&size=" + safeSize + extraParams;
-            Widget editBtn = SaseipFluxUi.linkButton(editUrl, "✏️ Editar", "app-btn-primary app-btn-sm", false);
+            Widget editBtn = SaseipFluxUi.linkButton(editUrl, SaseipMessages.get("common.btn.edit"), "app-btn-primary app-btn-sm", false);
             Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-norma", nid, cod + " — " + desc);
             Widget actionsCell = Row.of(editBtn, delBtn)
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
@@ -375,20 +380,25 @@ public final class TecnicosNormasFluxView {
                 catalogHeader,
                 SaseipFluxUi.paginatedDatatable(
                         "normas-datatable",
-                        List.of("Norma", "Categoría", "Descripción del Ensayo", "Tarifa (B/.)", "Acciones"),
+                        List.of(
+                                SaseipMessages.get("normas.col.norma"),
+                                SaseipMessages.get("normas.col.categoria"),
+                                SaseipMessages.get("normas.col.descripcion"),
+                                SaseipMessages.get("normas.col.tarifa"),
+                                SaseipMessages.get("normas.col.acciones")),
                         normaRows,
                         page,
                         pageSize,
                         "/normas",
                         preserved,
-                        "normas")
+                        SaseipMessages.get("normas.item.label"))
         );
 
         Widget deleteDialog = SaseipFluxUi.confirmDeleteDialog(
                 "confirm-delete-norma",
-                "Confirmar Eliminación de Norma",
-                "¿Está seguro de que desea eliminar esta norma ASTM/AASHTO del catálogo vigente? Esta acción no se puede deshacer.",
-                "Norma a eliminar:",
+                SaseipMessages.get("normas.confirm.delete.title"),
+                SaseipMessages.get("normas.confirm.delete.msg"),
+                SaseipMessages.get("normas.confirm.delete.target"),
                 "/normas/eliminar",
                 "normaId");
 

@@ -15,6 +15,7 @@ import io.jettra.flux.widgets.RawScript;
 import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
+import io.jettra.saseip.web.i18n.SaseipMessages;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.time.ZoneOffset;
@@ -82,17 +83,17 @@ public class SaseipLayoutView extends FluxView {
                 .cssClass("hamburger-btn")
                 .attribute("type", "button")
                 .attribute("onclick", "toggleSidebar()")
-                .attribute("aria-label", "Alternar menú SASEIP")
-                .attribute("title", "Colapsar / Expandir menú SASEIP"));
+                .attribute("aria-label", SaseipMessages.get("layout.sidebar.toggle_aria"))
+                .attribute("title", SaseipMessages.get("layout.sidebar.toggle_title")));
 
         Div brandBadge = Div.of(Text.of("SL"));
         brandBadge.modifier(new Modifier().cssClass("flux-brand-badge hide-xs"));
 
         Div brandTitle = Div.of(
-                Text.of("SASEIP • LSEMA").modifier(new Modifier()
+                Text.of(SaseipMessages.get("layout.brand.name")).modifier(new Modifier()
                         .cssClass("flux-brand-name")
                         .style("font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; color: #ffffff; white-space: nowrap;")),
-                Badge.of("UTP Azuero • JettraFlux").modifier(new Modifier()
+                Badge.of(SaseipMessages.get("layout.brand.badge")).modifier(new Modifier()
                         .cssClass("hide-mobile")
                         .style("font-size: 0.72rem; font-weight: 700; background: rgba(168, 85, 247, 0.28); border: 1px solid rgba(192, 132, 252, 0.45); color: #f3e8ff; padding: 0.15rem 0.55rem; border-radius: 9999px;"))
         );
@@ -104,7 +105,7 @@ public class SaseipLayoutView extends FluxView {
         // Botón conmutador de tema Claro / Oscuro
         Span themeIcon = Span.of("🌙");
         themeIcon.id("themeIcon");
-        Span themeLabel = Span.of("Oscuro");
+        Span themeLabel = Span.of(SaseipMessages.get("layout.theme.dark"));
         themeLabel.id("themeLabel");
         themeLabel.modifier(new Modifier().cssClass("hide-mobile"));
 
@@ -114,7 +115,7 @@ public class SaseipLayoutView extends FluxView {
                 .cssClass("theme-toggle-btn")
                 .attribute("type", "button")
                 .attribute("onclick", "toggleTheme()")
-                .attribute("title", "Alternar Tema Claro / Oscuro"));
+                .attribute("title", SaseipMessages.get("layout.theme.toggle_title")));
 
         // Reloj del servidor (UTC-5 Panamá)
         String serverTime = ZonedDateTime.now(ZoneOffset.ofHours(-5))
@@ -126,7 +127,7 @@ public class SaseipLayoutView extends FluxView {
 
         // Indicador de sesión JWT activa con saseipback
         boolean hasJwt = session != null && session.jwtToken() != null && !session.jwtToken().isBlank();
-        Link jwtBadge = Link.of("/jwt-status", hasJwt ? "🔐 JWT Activo" : "⚠️ Sin JWT");
+        Link jwtBadge = Link.of("/jwt-status", hasJwt ? SaseipMessages.get("layout.jwt.active") : SaseipMessages.get("layout.jwt.missing"));
         jwtBadge.modifier(new Modifier()
                 .cssClass("hide-mobile")
                 .style("text-decoration: none; background: " + (hasJwt ? "rgba(16, 185, 129, 0.22)" : "rgba(239, 68, 68, 0.25)")
@@ -136,13 +137,13 @@ public class SaseipLayoutView extends FluxView {
         // Usuario autenticado y rol
         String userLabel = session != null
                 ? "👤 " + esc(session.username()) + " (" + esc(session.primaryRole()) + ")"
-                : "👤 Anónimo";
+                : "👤 " + SaseipMessages.get("layout.user.anon");
         Div userInfo = Div.of(Text.of(userLabel));
         userInfo.modifier(new Modifier()
                 .cssClass("hide-mobile")
                 .style("font-size: 0.82rem; color: #f1f5f9; font-weight: 600;"));
 
-        Link logoutLink = Link.of("/logout", "Cerrar Sesión");
+        Link logoutLink = Link.of("/logout", SaseipMessages.get("layout.btn.logout"));
         logoutLink.modifier(new Modifier()
                 .cssClass("app-btn-danger top-logout-btn")
                 .style("text-decoration: none; font-size: 0.78rem; padding: 0.35rem 0.72rem; color: #ffffff; border-radius: 6px; font-weight: 600; display: inline-flex; align-items: center; white-space: nowrap;"));
@@ -164,9 +165,9 @@ public class SaseipLayoutView extends FluxView {
     }
 
     private Widget buildSidebar() {
-        String sucursal = session != null ? esc(session.sucursal()) : "Centro Regional de Azuero - UTP";
+        String sucursal = session != null ? esc(session.sucursal()) : SaseipMessages.get("layout.sidebar.default_branch");
         Div banner = Div.of(
-                Div.of(Text.of("⚡ SASEIP / LSEMA")).modifier(new Modifier()
+                Div.of(Text.of(SaseipMessages.get("layout.sidebar.title"))).modifier(new Modifier()
                         .style("font-weight: 800; font-size: 0.88rem; color: var(--primary);")),
                 Div.of(Text.of(sucursal)).modifier(new Modifier()
                         .style("font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;"))
@@ -174,47 +175,47 @@ public class SaseipLayoutView extends FluxView {
         banner.modifier(new Modifier().cssClass("flux-sidebar-banner"));
 
         // Grupo 1: Operación General
-        Widget hGeneral = Div.of(Text.of("🏛️ Operación LSEMA")).modifier(new Modifier().cssClass("flux-menu-heading"));
+        Widget hGeneral = Div.of(Text.of(SaseipMessages.get("layout.menu.group.general"))).modifier(new Modifier().cssClass("flux-menu-heading"));
         Div navGeneral = Div.of(
-                navLink("/dashboard", "🏠 Inicio / Dashboard", isActive("dashboard")),
-                navLink("/empresas", "🏢 Empresas / Instituciones", isActive("empresas")),
-                navLink("/sucursales", "🏬 Sucursales por Empresa", isActive("sucursales")),
-                navLink("/produccion", "🏭 Producción (Taller)", isActive("produccion")),
-                navLink("/clientes", "👥 Clientes (DG-LSEMA-013)", isActive("clientes")),
-                navLink("/proyectos", "🏗️ Proyectos de Obra", isActive("proyectos")),
-                navLink("/tecnicos", "👷 Técnicos y Logística", isActive("tecnicos"))
+                navLink("/dashboard", SaseipMessages.get("layout.menu.dashboard"), isActive("dashboard")),
+                navLink("/empresas", SaseipMessages.get("layout.menu.empresas"), isActive("empresas")),
+                navLink("/sucursales", SaseipMessages.get("layout.menu.sucursales"), isActive("sucursales")),
+                navLink("/produccion", SaseipMessages.get("layout.menu.produccion"), isActive("produccion")),
+                navLink("/clientes", SaseipMessages.get("layout.menu.clientes"), isActive("clientes")),
+                navLink("/proyectos", SaseipMessages.get("layout.menu.proyectos"), isActive("proyectos")),
+                navLink("/tecnicos", SaseipMessages.get("layout.menu.tecnicos"), isActive("tecnicos"))
         );
         navGeneral.modifier(new Modifier().cssClass("flux-nav-group"));
 
         // Grupo 2: Centro Experimental de Ingeniería (LSEMA)
-        Widget hCentro = Div.of(Text.of("🧪 Centro E. I. (LSEMA)")).modifier(new Modifier().cssClass("flux-menu-heading"));
+        Widget hCentro = Div.of(Text.of(SaseipMessages.get("layout.menu.group.centro"))).modifier(new Modifier().cssClass("flux-menu-heading"));
         Div navCentro = Div.of(
-                navLink("/centro-ei/cotizaciones", "📋 Cotización (RC-LSEMA-001)", isActive("cotizaciones")),
-                navLink("/centro-ei/ordenes", "🛠️ Orden de Trabajo (RA-018)", isActive("ordenes")),
-                navLink("/normas", "📐 Normas ASTM y Tarifas", isActive("normas")),
-                navLink("/centro-ei/facturas", "🧾 Facturación & Reimpresión", isActive("facturas"))
+                navLink("/centro-ei/cotizaciones", SaseipMessages.get("layout.menu.cotizaciones"), isActive("cotizaciones")),
+                navLink("/centro-ei/ordenes", SaseipMessages.get("layout.menu.ordenes"), isActive("ordenes")),
+                navLink("/normas", SaseipMessages.get("layout.menu.normas"), isActive("normas")),
+                navLink("/centro-ei/facturas", SaseipMessages.get("layout.menu.facturas"), isActive("facturas"))
         );
         navCentro.modifier(new Modifier().cssClass("flux-nav-group"));
 
         // Grupo 3: Informes & Unidades
-        Widget hReportes = Div.of(Text.of("📊 Informes & Unidades")).modifier(new Modifier().cssClass("flux-menu-heading"));
+        Widget hReportes = Div.of(Text.of(SaseipMessages.get("layout.menu.group.reportes"))).modifier(new Modifier().cssClass("flux-menu-heading"));
         Div navReportes = Div.of(
-                navLink("/informes", "📈 Informes RA-0002 & Excel", isActive("informes")),
-                navLink("/agrimensura", "🧭 Agrimensura", isActive("agrimensura"))
+                navLink("/informes", SaseipMessages.get("layout.menu.informes"), isActive("informes")),
+                navLink("/agrimensura", SaseipMessages.get("layout.menu.agrimensura"), isActive("agrimensura"))
         );
         navReportes.modifier(new Modifier().cssClass("flux-nav-group"));
 
         // Grupo 4: Integración Backend JWT
-        Widget hBackend = Div.of(Text.of("🔐 Backend JWT (saseipback)")).modifier(new Modifier().cssClass("flux-menu-heading"));
+        Widget hBackend = Div.of(Text.of(SaseipMessages.get("layout.menu.group.backend"))).modifier(new Modifier().cssClass("flux-menu-heading"));
         Div navBackend = Div.of(
-                navLink("/jwt-status", "🔑 Estado Token JWT", isActive("jwt-status")),
-                externalNavLink(backendUrl + "/swagger-ui", "📖 Swagger-UI Backend")
+                navLink("/jwt-status", SaseipMessages.get("layout.menu.jwt_status"), isActive("jwt-status")),
+                externalNavLink(backendUrl + "/swagger-ui", SaseipMessages.get("layout.menu.swagger"))
         );
         navBackend.modifier(new Modifier().cssClass("flux-nav-group"));
 
         Div sipafNote = Div.of(
-                Div.of(Text.of("✕ Acuerdo (Descartado)")),
-                Div.of(Text.of("✕ Caja / E. Cuentas (SIPAF)"))
+                Div.of(Text.of(SaseipMessages.get("layout.sipaf.acuerdo"))),
+                Div.of(Text.of(SaseipMessages.get("layout.sipaf.caja")))
         );
         sipafNote.modifier(new Modifier().cssClass("flux-sipaf-note"));
 
@@ -225,7 +226,7 @@ public class SaseipLayoutView extends FluxView {
     }
 
     private Widget buildCenter() {
-        Badge pillBadge = Badge.of("⚡ JETTRAFLUX • SASEIP");
+        Badge pillBadge = Badge.of(SaseipMessages.get("layout.center.pill"));
         pillBadge.modifier(new Modifier().cssClass("flux-pill-badge"));
 
         Header titleHeader = Header.of(1, pageTitle);
@@ -234,23 +235,23 @@ public class SaseipLayoutView extends FluxView {
         Div titleRow = Div.of(pillBadge, titleHeader);
         titleRow.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;"));
 
-        String op = session != null ? esc(session.username()) : "Anónimo";
-        Paragraph subtitle = Paragraph.of("Operador en auditoría: " + op + " • Comunicación autenticada vía JWT Token con " + esc(backendUrl));
+        String op = session != null ? esc(session.username()) : SaseipMessages.get("layout.user.anon");
+        Paragraph subtitle = Paragraph.of(SaseipMessages.format("layout.center.audit_sub", op, esc(backendUrl)));
         subtitle.modifier(new Modifier().style("color: var(--text-muted); margin: 0.25rem 0 0 0; font-size: 0.83rem;"));
 
         Div toolbarLeft = Div.of(titleRow, subtitle);
 
         // Pestañas rápidas responsivas (mismo estilo FluxTemplateView)
         Div tabs = Div.of(
-                tabLink("/dashboard", "🏠 Dashboard", isActive("dashboard")),
-                tabLink("/empresas", "🏢 Empresas", isActive("empresas")),
-                tabLink("/sucursales", "🏬 Sucursales", isActive("sucursales")),
-                tabLink("/clientes", "👥 Clientes", isActive("clientes")),
-                tabLink("/proyectos", "🏗️ Proyectos", isActive("proyectos")),
-                tabLink("/centro-ei/cotizaciones", "📋 Cotizaciones", isActive("cotizaciones")),
-                tabLink("/centro-ei/ordenes", "🛠️ Órdenes", isActive("ordenes")),
-                tabLink("/centro-ei/facturas", "🧾 Facturas", isActive("facturas")),
-                tabLink("/informes", "📊 Informes", isActive("informes"))
+                tabLink("/dashboard", SaseipMessages.get("layout.tab.dashboard"), isActive("dashboard")),
+                tabLink("/empresas", SaseipMessages.get("layout.tab.empresas"), isActive("empresas")),
+                tabLink("/sucursales", SaseipMessages.get("layout.tab.sucursales"), isActive("sucursales")),
+                tabLink("/clientes", SaseipMessages.get("layout.tab.clientes"), isActive("clientes")),
+                tabLink("/proyectos", SaseipMessages.get("layout.tab.proyectos"), isActive("proyectos")),
+                tabLink("/centro-ei/cotizaciones", SaseipMessages.get("layout.tab.cotizaciones"), isActive("cotizaciones")),
+                tabLink("/centro-ei/ordenes", SaseipMessages.get("layout.tab.ordenes"), isActive("ordenes")),
+                tabLink("/centro-ei/facturas", SaseipMessages.get("layout.tab.facturas"), isActive("facturas")),
+                tabLink("/informes", SaseipMessages.get("layout.tab.informes"), isActive("informes"))
         );
         tabs.modifier(new Modifier().cssClass("flux-tabs"));
 

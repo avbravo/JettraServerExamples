@@ -9,6 +9,7 @@ import io.jettra.flux.widgets.JettraFluxSelect;
 import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
+import io.jettra.saseip.web.i18n.SaseipMessages;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.util.ArrayList;
@@ -29,7 +30,7 @@ public final class FacturasInformesFluxView {
                                                    String preselectOrdenId) {
         // ---- Tarjeta Izquierda: Liquidación y Facturación Externa ----
         JettraFluxSelect ordSelect = SaseipFluxUi.select("fac-orden", "ordenTrabajoId").required(true);
-        ordSelect.addOption("", "Seleccione Orden de Trabajo...", preselectOrdenId == null || preselectOrdenId.isBlank());
+        ordSelect.addOption("", SaseipMessages.get("facturas.select.orden"), preselectOrdenId == null || preselectOrdenId.isBlank());
         for (Map<String, Object> o : ordenes) {
             if ("ANULADO".equals(String.valueOf(o.get("estado")))) continue;
             String oid = str(o.get("id"));
@@ -39,25 +40,24 @@ public final class FacturasInformesFluxView {
         }
 
         Div cargosRow = Div.of(
-                SaseipFluxUi.field("Transporte (B/.)",
+                SaseipFluxUi.field(SaseipMessages.get("facturas.field.transporte"),
                         SaseipFluxUi.numberInput(null, "cargoTransporte", "0.00", "0.00", "0", null, "0.01", false, "mono")),
-                SaseipFluxUi.field("Honorarios Técnicos (B/.)",
+                SaseipFluxUi.field(SaseipMessages.get("facturas.field.honorarios"),
                         SaseipFluxUi.numberInput(null, "cargoHonorariosTecnicos", "0.00", "0.00", "0", null, "0.01", false, "mono")),
-                SaseipFluxUi.field("Descuento (B/.)",
+                SaseipFluxUi.field(SaseipMessages.get("facturas.field.descuento"),
                         SaseipFluxUi.numberInput(null, "descuento", "0.00", "0.00", "0", null, "0.01", false, "mono"))
         );
         cargosRow.modifier(new Modifier().cssClass("saseip-grid-3"));
 
         Form facForm = Form.of(
-                SaseipFluxUi.field("Orden de Trabajo a Facturar *", ordSelect),
+                SaseipFluxUi.field(SaseipMessages.get("facturas.field.orden"), ordSelect),
                 cargosRow,
-                SaseipFluxUi.submitButton("🧾 Emitir Comprobante de Factura", "app-btn-primary btn-full")
+                SaseipFluxUi.submitButton(SaseipMessages.get("facturas.btn.emitir"), "app-btn-primary btn-full")
         ).action("/centro-ei/facturas").method("POST");
 
         Widget facCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle("Liquidación y Facturación Externa"),
-                SaseipFluxUi.sectionSub(
-                        "Desglosa Servicios, Transporte, Honorarios Técnicos, Descuento y Gran Total. Las órdenes de Apoyo/Exoneración omiten facturación."),
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("facturas.title")),
+                SaseipFluxUi.sectionSub(SaseipMessages.get("facturas.sub")),
                 facForm
         );
 
@@ -68,16 +68,16 @@ public final class FacturasInformesFluxView {
                 .addOption("FACTURA", "Factura Externa");
 
         Form reimpForm = Form.of(
-                SaseipFluxUi.field("Tipo de Documento", tipoSelect),
-                SaseipFluxUi.field("Número Secuencial *",
+                SaseipFluxUi.field(SaseipMessages.get("facturas.reimp.field.tipo"), tipoSelect),
+                SaseipFluxUi.field(SaseipMessages.get("facturas.reimp.field.numero"),
                         SaseipFluxUi.numberInput(null, "numero", "Ej. 1971, 9981 o 11051", "", "1", null, "1", true, "mono")),
-                SaseipFluxUi.submitButton("🖨️ Abrir Vista Previa para Reimprimir", "app-btn-secondary btn-full")
+                SaseipFluxUi.submitButton(SaseipMessages.get("facturas.reimp.btn"), "app-btn-secondary btn-full")
         ).action("/centro-ei/reimprimir").method("GET");
         reimpForm.modifier(new Modifier().attribute("target", "_blank"));
 
         Widget reimpCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle("Reimpresión Universal de Documentos"),
-                SaseipFluxUi.sectionSub("Busque por número secuencial para reimprimir cualquier Cotización, Orden de Trabajo o Factura."),
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("facturas.reimp.title")),
+                SaseipFluxUi.sectionSub(SaseipMessages.get("facturas.reimp.sub")),
                 reimpForm
         );
 
@@ -97,17 +97,26 @@ public final class FacturasInformesFluxView {
                     SaseipFluxUi.monoColored("-" + SaseipLayoutView.money(f.get("descuento")), "var(--danger)"),
                     SaseipFluxUi.monoColored(SaseipLayoutView.money(f.get("totalAPagar")), "var(--success)"),
                     SaseipFluxUi.mutedInline(str(f.get("usuarioFacturadorId"))),
-                    SaseipFluxUi.linkButton("/centro-ei/facturas/" + fid + "/preview", "🖨️ Imprimir", "app-btn-secondary app-btn-sm", true)
+                    SaseipFluxUi.linkButton("/centro-ei/facturas/" + fid + "/preview", SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true)
             ));
         }
 
         Widget listCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle("Facturas Emitidas"),
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("facturas.list.title")),
                 SaseipFluxUi.datatable(
                         "facturas-datatable",
-                        List.of("No. Factura", "Fecha", "Servicios", "Transporte", "Técnico", "Descuento", "Gran Total", "Emitida por", "Acción"),
+                        List.of(
+                                SaseipMessages.get("facturas.col.numero"),
+                                SaseipMessages.get("facturas.col.fecha"),
+                                SaseipMessages.get("facturas.col.servicios"),
+                                SaseipMessages.get("facturas.col.transporte"),
+                                SaseipMessages.get("facturas.col.tecnico"),
+                                SaseipMessages.get("facturas.col.descuento"),
+                                SaseipMessages.get("facturas.col.total"),
+                                SaseipMessages.get("facturas.col.emitida"),
+                                SaseipMessages.get("facturas.col.accion")),
                         facRows,
-                        "No hay facturas emitidas.")
+                        SaseipMessages.get("facturas.empty"))
         );
 
         return Column.of(topSplit, listCard)
@@ -126,11 +135,10 @@ public final class FacturasInformesFluxView {
         // ---- Cabecera Matriz RA-LSEMA-0002 ----
         Div headerTop = Div.of(
                 Div.of(
-                        SaseipFluxUi.sectionTitle("Reporte Anual de Producción y Servicios — RA-LSEMA-0002"),
-                        SaseipFluxUi.sectionSubNoMargin(
-                                "Matriz 12 meses x 8 categorías normadas. Firma inyectada dinámicamente desde el JWT del operador autenticado.")
+                        SaseipFluxUi.sectionTitle(SaseipMessages.get("informes.title")),
+                        SaseipFluxUi.sectionSubNoMargin(SaseipMessages.get("informes.sub"))
                 ),
-                SaseipFluxUi.actionButton("🖨️ Imprimir RA-LSEMA-0002", "window.print()", "app-btn-secondary app-btn-sm")
+                SaseipFluxUi.actionButton(SaseipMessages.get("informes.btn.print"), "window.print()", "app-btn-secondary app-btn-sm")
         );
         headerTop.modifier(new Modifier().style(
                 "display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.85rem;"));
@@ -154,17 +162,17 @@ public final class FacturasInformesFluxView {
                 .addOption("APOYO", "Apoyo", "APOYO".equalsIgnoreCase(seg))
                 .addOption("ANULADAS", "Anuladas", "ANULADAS".equalsIgnoreCase(seg));
 
-        Div submitBox = Div.of(SaseipFluxUi.submitButton("🔍 Generar", "app-btn-primary btn-full"));
+        Div submitBox = Div.of(SaseipFluxUi.submitButton(SaseipMessages.get("informes.btn.generar"), "app-btn-primary btn-full"));
         submitBox.modifier(new Modifier().style("display: flex; align-items: flex-end; padding-bottom: 0.75rem;"));
 
         Form filterForm = Form.of(
-                SaseipFluxUi.field("Año Fiscal",
+                SaseipFluxUi.field(SaseipMessages.get("informes.field.anio"),
                         SaseipFluxUi.numberInput(null, "anio", String.valueOf(anio), String.valueOf(anio), "2000", "2100", "1", false, "")),
-                SaseipFluxUi.field("Mes (Excel)",
+                SaseipFluxUi.field(SaseipMessages.get("informes.field.mes"),
                         SaseipFluxUi.numberInput(null, "mes", "0 = Todo el año", String.valueOf(mes), "0", "12", "1", false, "")),
-                SaseipFluxUi.field("Unidad", deptoSel),
-                SaseipFluxUi.field("Métrica", metricaSel),
-                SaseipFluxUi.field("Segmentación", segSel),
+                SaseipFluxUi.field(SaseipMessages.get("informes.field.unidad"), deptoSel),
+                SaseipFluxUi.field(SaseipMessages.get("informes.field.metrica"), metricaSel),
+                SaseipFluxUi.field(SaseipMessages.get("informes.field.seg"), segSel),
                 submitBox
         ).action("/informes").method("GET");
         filterForm.modifier(new Modifier()
@@ -197,10 +205,10 @@ public final class FacturasInformesFluxView {
                 List.of("Mes", "Soporte Suelo", "Compresión", "Suelo/Sub-base", "Percolación",
                         "Concreto", "Materiales", "Agrimensura", "Otros", "Total Mes"),
                 matrixRows,
-                "Sin registros en la matriz anual para el filtro seleccionado.");
+                SaseipMessages.get("informes.matrix.empty"));
 
         Div totalSummaryBar = Div.of(
-                SaseipFluxUi.bold("TOTAL ANUAL CONSOLIDADO (" + anio + "):"),
+                SaseipFluxUi.bold(SaseipMessages.format("informes.total.label", String.valueOf(anio))),
                 SaseipFluxUi.monoColored(totalAnual, "var(--primary)")
         );
         totalSummaryBar.modifier(new Modifier().style(
@@ -209,7 +217,7 @@ public final class FacturasInformesFluxView {
 
         Div signatureLine = Div.of(
                 SaseipFluxUi.bold(firmadoPor),
-                Span.of(" — Operador Autenticado (UTP Azuero - LSEMA)")
+                Span.of(SaseipMessages.get("informes.signature.suffix"))
         );
         signatureLine.modifier(new Modifier().style(
                 "display: inline-block; border-top: 1px solid var(--text-muted); padding: 0.25rem 2rem 0 2rem;"));
@@ -231,17 +239,16 @@ public final class FacturasInformesFluxView {
         // ---- Tarjeta Reporte Operativo Mensual y Exportación Excel (.xlsx) ----
         Div excelHeader = Div.of(
                 Div.of(
-                        SaseipFluxUi.sectionTitle("Reporte Operativo Mensual y Exportación Microsoft Excel (.xlsx)"),
-                        SaseipFluxUi.sectionSubNoMargin(
-                                "Columnas normalizadas: Secuencial, Fecha, Cliente, Detalle, Importe B/., Responsable y Operador Emisor.")
+                        SaseipFluxUi.sectionTitle(SaseipMessages.get("informes.excel.title")),
+                        SaseipFluxUi.sectionSubNoMargin(SaseipMessages.get("informes.excel.sub"))
                 ),
                 Row.of(
                         SaseipFluxUi.linkButton(
                                 "/informes/exportar-xlsx?anio=" + anio + "&mes=" + mes + "&tipo=COTIZACION",
-                                "📥 Excel Cotizaciones (.xlsx)", "app-btn-success app-btn-sm", false),
+                                SaseipMessages.get("informes.excel.btn.cot"), "app-btn-success app-btn-sm", false),
                         SaseipFluxUi.linkButton(
                                 "/informes/exportar-xlsx?anio=" + anio + "&mes=" + mes + "&tipo=ORDEN",
-                                "📥 Excel Órdenes (.xlsx)", "app-btn-primary app-btn-sm", false)
+                                SaseipMessages.get("informes.excel.btn.ord"), "app-btn-primary app-btn-sm", false)
                 ).modifier(new Modifier().cssClass("input-row"))
         );
         excelHeader.modifier(new Modifier().style(
@@ -269,7 +276,7 @@ public final class FacturasInformesFluxView {
                         "reporte-mensual-datatable",
                         List.of("No.", "Fecha", "Cliente", "Detalle", "Importe B/.", "Responsable", "Operador Emisor"),
                         excelRows,
-                        "No hay movimientos registrados para el periodo seleccionado.")
+                        SaseipMessages.get("informes.excel.empty"))
         );
 
         return Column.of(matrixCard, excelCard)

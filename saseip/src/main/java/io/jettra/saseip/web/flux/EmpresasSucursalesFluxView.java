@@ -11,6 +11,7 @@ import io.jettra.flux.widgets.JettraFluxSelect;
 import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
+import io.jettra.saseip.web.i18n.SaseipMessages;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -45,17 +46,17 @@ public final class EmpresasSucursalesFluxView {
 
         // ---- Tarjeta Izquierda: Registro / Edición de Empresa ----
         Div rowNombreSiglas = Div.of(
-                SaseipFluxUi.field("Nombre de la Empresa / Institución *",
-                        SaseipFluxUi.textInput("nombre", "Ej. Universidad Tecnológica de Panamá", editNombre, true)),
-                SaseipFluxUi.field("Siglas",
-                        SaseipFluxUi.textInput("siglas", "Ej. UTP", editSiglas, false))
+                SaseipFluxUi.field(SaseipMessages.get("empresas.field.nombre"),
+                        SaseipFluxUi.textInput("nombre", SaseipMessages.get("empresas.field.nombre.placeholder"), editNombre, true)),
+                SaseipFluxUi.field(SaseipMessages.get("empresas.field.siglas"),
+                        SaseipFluxUi.textInput("siglas", SaseipMessages.get("empresas.field.siglas.placeholder"), editSiglas, false))
         );
         rowNombreSiglas.modifier(new Modifier().cssClass("saseip-grid-2"));
 
         Div rowRucDv = Div.of(
-                SaseipFluxUi.field("RUC",
-                        SaseipFluxUi.textInput("ruc", "Ej. 8-NT-1-12515", editRuc, false)),
-                SaseipFluxUi.field("Dígito Verificador (DV)",
+                SaseipFluxUi.field(SaseipMessages.get("empresas.field.ruc"),
+                        SaseipFluxUi.textInput("ruc", SaseipMessages.get("empresas.field.ruc.placeholder"), editRuc, false)),
+                SaseipFluxUi.field(SaseipMessages.get("empresas.field.dv"),
                         SaseipFluxUi.textInput("dv", "0", editDv, false))
         );
         rowRucDv.modifier(new Modifier().cssClass("saseip-grid-2"));
@@ -63,23 +64,23 @@ public final class EmpresasSucursalesFluxView {
         List<Widget> formChildren = new ArrayList<>();
         if (isEditing) {
             formChildren.add(InputHidden.of("empresaId", editId));
-            formChildren.add(SaseipFluxUi.infoAlert("✏️ Editando empresa: " + editNombre
-                    + (editSiglas.isBlank() ? "" : " (" + editSiglas + ")")));
+            formChildren.add(SaseipFluxUi.infoAlert(SaseipMessages.format("empresas.editing.alert",
+                    editNombre + (editSiglas.isBlank() ? "" : " (" + editSiglas + ")"))));
         }
         formChildren.add(rowNombreSiglas);
         formChildren.add(rowRucDv);
-        formChildren.add(SaseipFluxUi.field("Dirección Sede Central",
-                SaseipFluxUi.textInput("direccionSedeCentral", "Provincia, Distrito, Dirección física...", editDir, false)));
+        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("empresas.field.direccion"),
+                SaseipFluxUi.textInput("direccionSedeCentral", SaseipMessages.get("empresas.field.direccion.placeholder"), editDir, false)));
 
         if (isEditing) {
             Row editActions = Row.of(
-                    SaseipFluxUi.submitButton("💾 Guardar Cambios", "app-btn-warning"),
-                    SaseipFluxUi.linkButton("/empresas", "Cancelar", "app-btn-secondary", false)
+                    SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.save_changes"), "app-btn-warning"),
+                    SaseipFluxUi.linkButton("/empresas", SaseipMessages.get("common.btn.cancel"), "app-btn-secondary", false)
             );
             editActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
             formChildren.add(editActions);
         } else {
-            formChildren.add(SaseipFluxUi.submitButton("💾 Registrar Empresa", "app-btn-primary btn-full"));
+            formChildren.add(SaseipFluxUi.submitButton(SaseipMessages.get("empresas.btn.register"), "app-btn-primary btn-full"));
         }
 
         Form createOrEditForm = Form.of(formChildren.toArray(new Widget[0]))
@@ -88,11 +89,11 @@ public final class EmpresasSucursalesFluxView {
 
         Widget registerCard = SaseipFluxUi.card(
                 SaseipFluxUi.sectionTitle(isEditing
-                        ? "Editar Empresa / Institución"
-                        : "Registro de Empresa / Institución"),
+                        ? SaseipMessages.get("empresas.title.edit")
+                        : SaseipMessages.get("empresas.title.create")),
                 SaseipFluxUi.sectionSub(isEditing
-                        ? "Actualice los datos de la empresa seleccionada y presione Guardar Cambios."
-                        : "Administre las empresas e instituciones padre a las cuales se asocian las sucursales."),
+                        ? SaseipMessages.get("empresas.sub.edit")
+                        : SaseipMessages.get("empresas.sub.create")),
                 createOrEditForm
         );
 
@@ -106,7 +107,7 @@ public final class EmpresasSucursalesFluxView {
 
         TextInput searchInput = TextInput.builder()
                 .name("q")
-                .placeholder("Buscar Nombre, Siglas o RUC...")
+                .placeholder(SaseipMessages.get("empresas.search.placeholder"))
                 .value(searchQuery != null ? searchQuery : "")
                 .modifier(new Modifier().cssClass("app-input").style("min-width: 0; flex: 1 1 160px;"))
                 .build();
@@ -114,13 +115,13 @@ public final class EmpresasSucursalesFluxView {
         Form searchForm = Form.of(
                 InputHidden.of("size", String.valueOf(safeSize)),
                 searchInput,
-                SaseipFluxUi.submitButton("🔍 Buscar", "app-btn-secondary")
+                SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.search"), "app-btn-secondary")
         ).action("/empresas").method("GET");
         searchForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
         Row exportActions = Row.of(
-                SaseipFluxUi.linkButton("/empresas/imprimir" + qQuery, "🖨️ Imprimir", "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/empresas/exportar-xls" + qQuery, "📥 Exportar XLS", "app-btn-success app-btn-sm", false)
+                SaseipFluxUi.linkButton("/empresas/imprimir" + qQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
+                SaseipFluxUi.linkButton("/empresas/exportar-xls" + qQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
         );
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
@@ -128,7 +129,7 @@ public final class EmpresasSucursalesFluxView {
         toolbar.modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"));
 
         Div dirHeader = Div.of(
-                SaseipFluxUi.sectionTitleNoMargin("Directorio de Empresas / Instituciones"),
+                SaseipFluxUi.sectionTitleNoMargin(SaseipMessages.get("empresas.dir.title")),
                 toolbar
         );
         dirHeader.modifier(new Modifier().cssClass("section-header-bar"));
@@ -151,8 +152,8 @@ public final class EmpresasSucursalesFluxView {
                     + "&page=" + safePage + "&size=" + safeSize + encodedQ;
             String sucursalesUrl = "/sucursales?empresaId=" + URLEncoder.encode(id, StandardCharsets.UTF_8);
 
-            Widget editBtn = SaseipFluxUi.linkButton(editUrl, "✏️ Editar", "app-btn-primary app-btn-sm", false);
-            Widget sucBtn = SaseipFluxUi.linkButton(sucursalesUrl, "🏬 Sucursales", "app-btn-secondary app-btn-sm", false);
+            Widget editBtn = SaseipFluxUi.linkButton(editUrl, SaseipMessages.get("common.btn.edit"), "app-btn-primary app-btn-sm", false);
+            Widget sucBtn = SaseipFluxUi.linkButton(sucursalesUrl, SaseipMessages.get("empresas.btn.sucursales"), "app-btn-secondary app-btn-sm", false);
             Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-empresa", id,
                     nombre + (siglas.isBlank() ? "" : " (" + siglas + ")"));
 
@@ -175,20 +176,25 @@ public final class EmpresasSucursalesFluxView {
 
         Widget paginatedTable = SaseipFluxUi.paginatedDatatable(
                 "empresas-datatable",
-                List.of("RUC / DV", "Siglas", "Nombre / Institución", "Sede Central", "Acciones"),
+                List.of(
+                        SaseipMessages.get("empresas.col.ruc"),
+                        SaseipMessages.get("empresas.col.siglas"),
+                        SaseipMessages.get("empresas.col.nombre"),
+                        SaseipMessages.get("empresas.col.sede"),
+                        SaseipMessages.get("empresas.col.acciones")),
                 tableRows,
                 page,
                 pageSize,
                 "/empresas",
                 preserved,
-                "empresas");
+                SaseipMessages.get("empresas.item.label"));
 
         Widget directoryCard = SaseipFluxUi.card(dirHeader, paginatedTable);
         Widget deleteDialog = SaseipFluxUi.confirmDeleteDialog(
                 "confirm-delete-empresa",
-                "Confirmar Eliminación de Empresa",
-                "¿Está seguro de que desea eliminar esta empresa? Solo puede eliminarse si no tiene sucursales asociadas.",
-                "Empresa a eliminar:",
+                SaseipMessages.get("empresas.confirm.delete.title"),
+                SaseipMessages.get("empresas.confirm.delete.msg"),
+                SaseipMessages.get("empresas.confirm.delete.target"),
                 "/empresas/eliminar",
                 "empresaId");
 
@@ -218,7 +224,7 @@ public final class EmpresasSucursalesFluxView {
         Map<String, String> empresaLabelById = new LinkedHashMap<>();
         JettraFluxSelect createEmpresaSelect = SaseipFluxUi.select("suc-empresa-create", "empresaId").required(true);
         JettraFluxSelect filterEmpresaSelect = SaseipFluxUi.selectCompact("empresaId", "min-width: 185px; width: auto;");
-        filterEmpresaSelect.addOption("", "Todas las empresas", selectedEmpresaId == null || selectedEmpresaId.isBlank());
+        filterEmpresaSelect.addOption("", SaseipMessages.get("sucursales.filter.all"), selectedEmpresaId == null || selectedEmpresaId.isBlank());
 
         for (Map<String, Object> e : empresas) {
             String eid = str(e.get("id"));
@@ -232,36 +238,36 @@ public final class EmpresasSucursalesFluxView {
 
         // ---- Tarjeta Izquierda: Registro / Edición de Sucursal ----
         Div rowCodigoProv = Div.of(
-                SaseipFluxUi.field("Código de Centro / Sede",
-                        SaseipFluxUi.textInput("codigoCentro", "Ej. CRA-01", editCodigoCentro, false)),
-                SaseipFluxUi.field("Provincia",
-                        SaseipFluxUi.textInput("provincia", "Ej. Los Santos", editProvincia, false))
+                SaseipFluxUi.field(SaseipMessages.get("sucursales.field.codigo"),
+                        SaseipFluxUi.textInput("codigoCentro", SaseipMessages.get("sucursales.field.codigo.placeholder"), editCodigoCentro, false)),
+                SaseipFluxUi.field(SaseipMessages.get("sucursales.field.provincia"),
+                        SaseipFluxUi.textInput("provincia", SaseipMessages.get("sucursales.field.provincia.placeholder"), editProvincia, false))
         );
         rowCodigoProv.modifier(new Modifier().cssClass("saseip-grid-2"));
 
         List<Widget> formChildren = new ArrayList<>();
         if (isEditing) {
             formChildren.add(InputHidden.of("sucursalId", editId));
-            formChildren.add(SaseipFluxUi.infoAlert("✏️ Editando sucursal: " + editNombreSede));
+            formChildren.add(SaseipFluxUi.infoAlert(SaseipMessages.format("sucursales.editing.alert", editNombreSede)));
         }
-        formChildren.add(SaseipFluxUi.field("Empresa Asociada *", createEmpresaSelect));
-        formChildren.add(SaseipFluxUi.field("Nombre de la Sucursal / Sede *",
-                SaseipFluxUi.textInput("nombreSede", "Ej. Centro Regional de Azuero", editNombreSede, true)));
+        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("sucursales.field.empresa"), createEmpresaSelect));
+        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("sucursales.field.nombre"),
+                SaseipFluxUi.textInput("nombreSede", SaseipMessages.get("sucursales.field.nombre.placeholder"), editNombreSede, true)));
         formChildren.add(rowCodigoProv);
-        formChildren.add(SaseipFluxUi.field("Dirección Física",
-                SaseipFluxUi.textInput("direccion", "Vía principal, edificio...", editDireccion, false)));
-        formChildren.add(SaseipFluxUi.field("Teléfono",
-                SaseipFluxUi.textInput("telefono", "Ej. 926-0561", editTelefono, false)));
+        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("sucursales.field.direccion"),
+                SaseipFluxUi.textInput("direccion", SaseipMessages.get("sucursales.field.direccion.placeholder"), editDireccion, false)));
+        formChildren.add(SaseipFluxUi.field(SaseipMessages.get("sucursales.field.telefono"),
+                SaseipFluxUi.textInput("telefono", SaseipMessages.get("sucursales.field.telefono.placeholder"), editTelefono, false)));
 
         if (isEditing) {
             Row editActions = Row.of(
-                    SaseipFluxUi.submitButton("💾 Guardar Cambios", "app-btn-warning"),
-                    SaseipFluxUi.linkButton("/sucursales", "Cancelar", "app-btn-secondary", false)
+                    SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.save_changes"), "app-btn-warning"),
+                    SaseipFluxUi.linkButton("/sucursales", SaseipMessages.get("common.btn.cancel"), "app-btn-secondary", false)
             );
             editActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
             formChildren.add(editActions);
         } else {
-            formChildren.add(SaseipFluxUi.submitButton("💾 Registrar Sucursal", "app-btn-primary btn-full"));
+            formChildren.add(SaseipFluxUi.submitButton(SaseipMessages.get("sucursales.btn.register"), "app-btn-primary btn-full"));
         }
 
         Form createOrEditForm = Form.of(formChildren.toArray(new Widget[0]))
@@ -270,11 +276,11 @@ public final class EmpresasSucursalesFluxView {
 
         Widget registerCard = SaseipFluxUi.card(
                 SaseipFluxUi.sectionTitle(isEditing
-                        ? "Editar Sucursal"
-                        : "Registro de Sucursal por Empresa"),
+                        ? SaseipMessages.get("sucursales.title.edit")
+                        : SaseipMessages.get("sucursales.title.create")),
                 SaseipFluxUi.sectionSub(isEditing
-                        ? "Actualice los datos de la sucursal y su empresa asociada."
-                        : "Cada sucursal o sede regional debe estar asociada a una empresa registrada."),
+                        ? SaseipMessages.get("sucursales.sub.edit")
+                        : SaseipMessages.get("sucursales.sub.create")),
                 createOrEditForm
         );
 
@@ -294,7 +300,7 @@ public final class EmpresasSucursalesFluxView {
 
         TextInput searchInput = TextInput.builder()
                 .name("q")
-                .placeholder("Buscar Sede, Código o Provincia...")
+                .placeholder(SaseipMessages.get("sucursales.search.placeholder"))
                 .value(searchQuery != null ? searchQuery : "")
                 .modifier(new Modifier().cssClass("app-input").style("min-width: 130px; flex: 1 1 130px;"))
                 .build();
@@ -303,13 +309,13 @@ public final class EmpresasSucursalesFluxView {
                 InputHidden.of("size", String.valueOf(safeSize)),
                 filterEmpresaSelect,
                 searchInput,
-                SaseipFluxUi.submitButton("🔍 Filtrar", "app-btn-secondary")
+                SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.filter"), "app-btn-secondary")
         ).action("/sucursales").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
 
         Row exportActions = Row.of(
-                SaseipFluxUi.linkButton("/sucursales/imprimir" + exportQuery, "🖨️ Imprimir", "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/sucursales/exportar-xls" + exportQuery, "📥 Exportar XLS", "app-btn-success app-btn-sm", false)
+                SaseipFluxUi.linkButton("/sucursales/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
+                SaseipFluxUi.linkButton("/sucursales/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
         );
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
@@ -317,7 +323,7 @@ public final class EmpresasSucursalesFluxView {
         toolbar.modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"));
 
         Div dirHeader = Div.of(
-                SaseipFluxUi.sectionTitleNoMargin("Directorio de Sucursales por Empresa"),
+                SaseipFluxUi.sectionTitleNoMargin(SaseipMessages.get("sucursales.dir.title")),
                 toolbar
         );
         dirHeader.modifier(new Modifier().style(
@@ -341,7 +347,7 @@ public final class EmpresasSucursalesFluxView {
 
             String editUrl = "/sucursales?editId=" + URLEncoder.encode(sid, StandardCharsets.UTF_8)
                     + "&page=" + safePage + "&size=" + safeSize + extraParams;
-            Widget editBtn = SaseipFluxUi.linkButton(editUrl, "✏️ Editar", "app-btn-primary app-btn-sm", false);
+            Widget editBtn = SaseipFluxUi.linkButton(editUrl, SaseipMessages.get("common.btn.edit"), "app-btn-primary app-btn-sm", false);
             Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-sucursal", sid,
                     nombreSede + (codigo.isBlank() ? "" : " (" + codigo + ")"));
 
@@ -367,20 +373,25 @@ public final class EmpresasSucursalesFluxView {
 
         Widget paginatedTable = SaseipFluxUi.paginatedDatatable(
                 "sucursales-datatable",
-                List.of("Código", "Empresa Asociada", "Sucursal / Sede", "Ubicación / Teléfono", "Acciones"),
+                List.of(
+                        SaseipMessages.get("sucursales.col.codigo"),
+                        SaseipMessages.get("sucursales.col.empresa"),
+                        SaseipMessages.get("sucursales.col.sede"),
+                        SaseipMessages.get("sucursales.col.ubicacion"),
+                        SaseipMessages.get("sucursales.col.acciones")),
                 tableRows,
                 page,
                 pageSize,
                 "/sucursales",
                 preserved,
-                "sucursales");
+                SaseipMessages.get("sucursales.item.label"));
 
         Widget directoryCard = SaseipFluxUi.card(dirHeader, paginatedTable);
         Widget deleteDialog = SaseipFluxUi.confirmDeleteDialog(
                 "confirm-delete-sucursal",
-                "Confirmar Eliminación de Sucursal",
-                "¿Está seguro de que desea eliminar esta sucursal? Esta acción no se puede deshacer.",
-                "Sucursal a eliminar:",
+                SaseipMessages.get("sucursales.confirm.delete.title"),
+                SaseipMessages.get("sucursales.confirm.delete.msg"),
+                SaseipMessages.get("sucursales.confirm.delete.target"),
                 "/sucursales/eliminar",
                 "sucursalId");
 

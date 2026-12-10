@@ -1,5 +1,6 @@
 package io.jettra.saseip.web;
 
+import io.jettra.saseip.web.i18n.SaseipMessages;
 import io.jettra.server.core.JettraServer;
 import io.jettra.server.core.config.ServerConfig;
 import io.jettra.test.annotation.AfterAll;
@@ -565,6 +566,21 @@ public class SaseipWebTest {
         assertEquals(200, infOp2.statusCode());
         assertTrue(infOp2.body().contains("RA-LSEMA-0002"));
         assertTrue(infOp2.body().contains("operador2"), "La firma del informe debe pertenecer al operador2 autenticado");
+
+        // RF-03: Verificar carga de message.properties y renderizado de etiquetas externalizadas
+        for (String key : List.of(
+                "login.title", "dashboard.kpi.clientes.title", "jwt.detail.title",
+                "clientes.dir.title", "proyectos.list.title", "empresas.dir.title",
+                "sucursales.dir.title", "tecnicos.list.title", "normas.catalog.title",
+                "cotizaciones.title", "ordenes.title", "facturas.title", "informes.title")) {
+            assertTrue(SaseipMessages.containsKey(key), "message.properties debe contener la clave " + key);
+            assertFalse(SaseipMessages.get(key).equals(key), "La clave " + key + " debe resolver a un texto válido");
+        }
+        assertTrue(cliPage1.body().contains(SaseipMessages.get("clientes.dir.title")));
+        assertTrue(empPage1.body().contains(SaseipMessages.get("empresas.dir.title")));
+        assertTrue(sucPage1.body().contains(SaseipMessages.get("sucursales.dir.title")));
+        assertTrue(cotPage.body().contains(SaseipMessages.get("cotizaciones.title")));
+        assertTrue(infOp2.body().contains(SaseipMessages.get("informes.title")));
     }
 
     private static String loginAndGetCookie(String user, String pass) throws Exception {

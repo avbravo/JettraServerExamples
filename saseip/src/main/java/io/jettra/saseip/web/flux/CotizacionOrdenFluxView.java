@@ -15,6 +15,7 @@ import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
 import io.jettra.json.JettraJson;
+import io.jettra.saseip.web.i18n.SaseipMessages;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.util.ArrayList;
@@ -38,13 +39,12 @@ public final class CotizacionOrdenFluxView {
                                            List<Map<String, Object>> cotizaciones) {
         // ---- Cabecera de Tarjeta de Cotización ----
         Div headerLeft = Div.of(
-                SaseipFluxUi.sectionTitle("Nueva Cotización — RC-LSEMA-001 / DG-LSEMA-003"),
-                SaseipFluxUi.sectionSubNoMargin(
-                        "Grilla dinámica sin límite de 10 renglones, recálculo reactivo en Balboas (B/.) y cláusulas obligatorias (1-6, 9-10) + específicas (7/8).")
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("cotizaciones.title")),
+                SaseipFluxUi.sectionSubNoMargin(SaseipMessages.get("cotizaciones.sub"))
         );
         Div cardHeader = Div.of(
                 headerLeft,
-                SaseipFluxUi.pill("Lab. de Suelo y Ensayo de Materiales", "pill-primary")
+                SaseipFluxUi.pill(SaseipMessages.get("cotizaciones.pill.lab"), "pill-primary")
         );
         cardHeader.modifier(new Modifier().style(
                 "display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.85rem;"));
@@ -63,7 +63,7 @@ public final class CotizacionOrdenFluxView {
         JettraFluxSelect cliSelect = SaseipFluxUi.select("cot-cliente", "clienteId")
                 .required(true)
                 .onChange("filterProyectosByCliente()");
-        cliSelect.addOption("", "Seleccione Cliente...", true);
+        cliSelect.addOption("", SaseipMessages.get("cotizaciones.select.cliente"), true);
         for (Map<String, Object> c : clientes) {
             cliSelect.addOption(str(c.get("id")),
                     str(c.get("identificacion")) + " — " + str(c.get("nombreORazonSocial")));
@@ -71,29 +71,29 @@ public final class CotizacionOrdenFluxView {
 
         JettraFluxSelect prySelect = SaseipFluxUi.select("cot-proyecto", "proyectoId")
                 .required(true)
-                .addOption("", "Seleccione un cliente primero...", true);
+                .addOption("", SaseipMessages.get("cotizaciones.select.proyecto"), true);
 
         Div row1 = Div.of(
-                SaseipFluxUi.field("Categoría Principal de Ensayo *", catSelect),
-                SaseipFluxUi.field("Cliente *", cliSelect),
-                SaseipFluxUi.field("Proyecto (filtrado por cliente) *", prySelect)
+                SaseipFluxUi.field(SaseipMessages.get("cotizaciones.field.categoria"), catSelect),
+                SaseipFluxUi.field(SaseipMessages.get("cotizaciones.field.cliente"), cliSelect),
+                SaseipFluxUi.field(SaseipMessages.get("cotizaciones.field.proyecto"), prySelect)
         );
         row1.modifier(new Modifier().cssClass("saseip-grid-3"));
 
         Div row2 = Div.of(
-                SaseipFluxUi.field("Lugar de la Obra / Ensayo",
+                SaseipFluxUi.field(SaseipMessages.get("cotizaciones.field.lugar"),
                         SaseipFluxUi.textInput("lugarEnsayo", "", "Prov. Los Santos, Las Tablas", false)),
-                SaseipFluxUi.field("Entrega del Informe (días hábiles)",
+                SaseipFluxUi.field(SaseipMessages.get("cotizaciones.field.dias"),
                         SaseipFluxUi.numberInput(null, "diasHabilesEntrega", "15", "15", "1", null, "1", false, "")),
-                SaseipFluxUi.field("Observaciones Técnicas",
-                        SaseipFluxUi.textInput("observacion", "Condiciones particulares del ensayo...", "", false))
+                SaseipFluxUi.field(SaseipMessages.get("cotizaciones.field.obs"),
+                        SaseipFluxUi.textInput("observacion", SaseipMessages.get("cotizaciones.field.obs.placeholder"), "", false))
         );
         row2.modifier(new Modifier().cssClass("saseip-grid-3"));
 
         // ---- Grilla Dinámica de Ensayos (Datatable JettraFlux + DOM JS) ----
         Div itemsBar = Div.of(
-                SaseipFluxUi.bold("Detalle Dinámico de Ensayos (N renglones ilimitados)"),
-                SaseipFluxUi.actionButton("+ Añadir nueva línea de ensayo", "addCotizacionRow()", "app-btn-success app-btn-sm")
+                SaseipFluxUi.bold(SaseipMessages.get("cotizaciones.items.title")),
+                SaseipFluxUi.actionButton(SaseipMessages.get("cotizaciones.btn.add_row"), "addCotizacionRow()", "app-btn-success app-btn-sm")
         );
         itemsBar.modifier(new Modifier().style(
                 "background: var(--bg-body); padding: 0.6rem 0.85rem; display: flex; flex-wrap: wrap; "
@@ -101,11 +101,11 @@ public final class CotizacionOrdenFluxView {
 
         Datatable dynamicTable = Datatable.ofWidgets(
                 List.of(
-                        Text.of("Norma ASTM / Tarifa"),
-                        Text.of("Cantidad"),
-                        Text.of("Descripción del Ensayo"),
-                        Text.of("Precio Unit. (B/.)"),
-                        Text.of("Subtotal (B/.)"),
+                        Text.of(SaseipMessages.get("cotizaciones.items.col.norma")),
+                        Text.of(SaseipMessages.get("cotizaciones.items.col.cant")),
+                        Text.of(SaseipMessages.get("cotizaciones.items.col.desc")),
+                        Text.of(SaseipMessages.get("cotizaciones.items.col.precio")),
+                        Text.of(SaseipMessages.get("cotizaciones.items.col.subtotal")),
                         Text.of("")
                 ),
                 List.of()
@@ -121,7 +121,7 @@ public final class CotizacionOrdenFluxView {
         totalDisplay.modifier(new Modifier().cssClass("mono").style("font-size: 1.3rem; font-weight: 900; color: var(--success);"));
 
         Div totalBar = Div.of(
-                Span.of("COSTO TOTAL CONSOLIDADO:").modifier(new Modifier().cssClass("muted-xs").style("font-weight: 800;")),
+                Span.of(SaseipMessages.get("cotizaciones.total.label")).modifier(new Modifier().cssClass("muted-xs").style("font-weight: 800;")),
                 totalDisplay
         );
         totalBar.modifier(new Modifier().style(
@@ -135,14 +135,14 @@ public final class CotizacionOrdenFluxView {
         InputHidden itemsJsonHidden = InputHidden.of("itemsJson", "[]");
         itemsJsonHidden.id("cot-items-json");
 
-        Button btnSubmit = Button.of("💾 Emitir Cotización RC-LSEMA-001");
+        Button btnSubmit = Button.of(SaseipMessages.get("cotizaciones.btn.submit"));
         btnSubmit.modifier(new Modifier()
                 .attribute("type", "submit")
                 .attribute("onclick", "prepareCotizacionSubmit()")
                 .cssClass("app-btn-primary"));
 
         Div actionRow = Div.of(
-                SaseipFluxUi.actionButton("🧮 Calcular Totales", "recalcCotizacion()", "app-btn-secondary"),
+                SaseipFluxUi.actionButton(SaseipMessages.get("cotizaciones.btn.calc"), "recalcCotizacion()", "app-btn-secondary"),
                 btnSubmit
         );
         actionRow.modifier(new Modifier().style("display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.65rem;"));
@@ -170,8 +170,8 @@ public final class CotizacionOrdenFluxView {
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
             Widget actionsCell = Row.of(
-                    SaseipFluxUi.linkButton("/centro-ei/cotizaciones/" + cid + "/preview", "🖨️ PDF DG-003", "app-btn-secondary app-btn-sm", true),
-                    SaseipFluxUi.linkButton("/centro-ei/ordenes?fromCotizacion=" + cid, "➡️ Orden", "app-btn-success app-btn-sm", false)
+                    SaseipFluxUi.linkButton("/centro-ei/cotizaciones/" + cid + "/preview", SaseipMessages.get("cotizaciones.btn.pdf"), "app-btn-secondary app-btn-sm", true),
+                    SaseipFluxUi.linkButton("/centro-ei/ordenes?fromCotizacion=" + cid, SaseipMessages.get("cotizaciones.btn.orden"), "app-btn-success app-btn-sm", false)
             ).modifier(new Modifier().cssClass("input-row"));
 
             cotRows.add(List.of(
@@ -188,12 +188,20 @@ public final class CotizacionOrdenFluxView {
         }
 
         Widget listCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle("Cotizaciones Emitidas"),
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("cotizaciones.list.title")),
                 SaseipFluxUi.datatable(
                         "cotizaciones-datatable",
-                        List.of("No. Cotización", "Fecha", "Cliente / Proyecto", "Ítems", "Total B/.", "Estado", "Emisor", "Acciones"),
+                        List.of(
+                                SaseipMessages.get("cotizaciones.col.numero"),
+                                SaseipMessages.get("cotizaciones.col.fecha"),
+                                SaseipMessages.get("cotizaciones.col.cliente"),
+                                SaseipMessages.get("cotizaciones.col.items"),
+                                SaseipMessages.get("cotizaciones.col.total"),
+                                SaseipMessages.get("cotizaciones.col.estado"),
+                                SaseipMessages.get("cotizaciones.col.emisor"),
+                                SaseipMessages.get("cotizaciones.col.acciones")),
                         cotRows,
-                        "No hay cotizaciones emitidas todavía.")
+                        SaseipMessages.get("cotizaciones.empty"))
         );
 
         String normasJson = JSON.toJson(normas);
@@ -211,7 +219,7 @@ public final class CotizacionOrdenFluxView {
                                       String preselectCotId,
                                       UserSession session) {
         JettraFluxSelect cotSelect = SaseipFluxUi.select("ord-cot", "cotizacionId").required(true);
-        cotSelect.addOption("", "Seleccione Cotización aprobada...", preselectCotId == null || preselectCotId.isBlank());
+        cotSelect.addOption("", SaseipMessages.get("ordenes.select.cot"), preselectCotId == null || preselectCotId.isBlank());
         for (Map<String, Object> c : cotizaciones) {
             String cid = str(c.get("id"));
             cotSelect.addOption(cid,
@@ -225,7 +233,7 @@ public final class CotizacionOrdenFluxView {
                 .addOption("AGRIMENSURA", "Agrimensura");
 
         JettraFluxSelect condSelect = SaseipFluxUi.select("ord-cond", "conductorAyudanteId")
-                .addOption("", "Ninguno / No requiere traslado", true);
+                .addOption("", SaseipMessages.get("ordenes.select.cond"), true);
 
         List<Widget> tecCheckWidgets = new ArrayList<>();
         for (Map<String, Object> t : tecnicos) {
@@ -237,13 +245,13 @@ public final class CotizacionOrdenFluxView {
             }
         }
         if (tecCheckWidgets.isEmpty()) {
-            tecCheckWidgets.add(SaseipFluxUi.mutedInline("Sin técnicos registrados"));
+            tecCheckWidgets.add(SaseipFluxUi.mutedInline(SaseipMessages.get("ordenes.field.tecnicos.empty")));
         }
 
         Div rowTop = Div.of(
-                SaseipFluxUi.field("Cotización Aprobada *", cotSelect),
-                SaseipFluxUi.field("Unidad Ejecutora", deptoSelect),
-                SaseipFluxUi.field("Conductor / Ayudante Logístico", condSelect)
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.cot"), cotSelect),
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.unidad"), deptoSelect),
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.conductor"), condSelect)
         );
         rowTop.modifier(new Modifier().cssClass("saseip-grid-3"));
 
@@ -263,11 +271,11 @@ public final class CotizacionOrdenFluxView {
                 .addOption("APOYO_EXONERACION", "Apoyo / Exoneración (B/. 0.00)");
 
         Div rowService = Div.of(
-                SaseipFluxUi.field("Tipología de Servicio", tipoSrvSelect),
-                SaseipFluxUi.field("Mecanismo de Cobro", modPagoSelect),
-                SaseipFluxUi.field("No. Convenio (si aplica)",
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.tipo"), tipoSrvSelect),
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.pago"), modPagoSelect),
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.convenio"),
                         SaseipFluxUi.textInput("numeroConvenio", "Ej. CONV-2026-01", "", false)),
-                SaseipFluxUi.field("Oficio / Nota Solicitud",
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.oficio"),
                         SaseipFluxUi.textInput("notaSolicitud", "Ej. OF-UTP-102", "", false))
         );
         rowService.modifier(new Modifier().cssClass("saseip-grid-4"));
@@ -282,22 +290,22 @@ public final class CotizacionOrdenFluxView {
                 .addOption("ALCANTARILLAS_SISTEMAS_ALTERNATIVOS", "Alcantarillas / Sist. Alternativos (Retiro inmediato)");
 
         Div rowSample = Div.of(
-                SaseipFluxUi.field("Tipo de Muestra", muestraSelect),
-                SaseipFluxUi.field("Conservación Muestra (días)",
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.muestra"), muestraSelect),
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.dias"),
                         SaseipFluxUi.numberInput("ord-dias", "diasConservacionMuestra", "60", "60", "0", null, "1", false, "")),
-                SaseipFluxUi.field("Abono Real Registrado (B/.)",
-                        SaseipFluxUi.numberInput(null, "abonoRegistrado", "Auto 50% si vacío", "", "0", null, "0.01", false, "mono")),
-                SaseipFluxUi.field("Cronograma / Pauta de Ensayo",
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.abono"),
+                        SaseipFluxUi.numberInput(null, "abonoRegistrado", SaseipMessages.get("ordenes.field.abono.placeholder"), "", "0", null, "0.01", false, "mono")),
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.pauta"),
                         SaseipFluxUi.textInput("especificacionesMuestra", "", "Informe a los 28 días", false))
         );
         rowSample.modifier(new Modifier().cssClass("saseip-grid-4"));
 
-        Div submitRow = Div.of(SaseipFluxUi.submitButton("💾 Generar Orden de Trabajo RA-LSEMA-018", "app-btn-success"));
+        Div submitRow = Div.of(SaseipFluxUi.submitButton(SaseipMessages.get("ordenes.btn.submit"), "app-btn-success"));
         submitRow.modifier(new Modifier().style("display: flex; justify-content: flex-end;"));
 
         Form ordenForm = Form.of(
                 rowTop,
-                SaseipFluxUi.field("Técnicos Especialistas Asignados", tecBar),
+                SaseipFluxUi.field(SaseipMessages.get("ordenes.field.tecnicos"), tecBar),
                 rowService,
                 rowSample,
                 submitRow
@@ -305,9 +313,8 @@ public final class CotizacionOrdenFluxView {
 
         Widget formCard = SaseipFluxUi.cardWithStyle(
                 "margin-bottom: 1.25rem;",
-                SaseipFluxUi.sectionTitle("Apertura de Orden de Trabajo — RC-LSEMA-002 / RA-LSEMA-018"),
-                SaseipFluxUi.sectionSub(
-                        "Conversión atómica desde Cotización aprobada, cálculo de abono 50%, custodia de muestras (60 días / 0 días alcantarillas) y código LSEMA-00X-AÑO."),
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("ordenes.title")),
+                SaseipFluxUi.sectionSub(SaseipMessages.get("ordenes.sub")),
                 ordenForm
         );
 
@@ -350,8 +357,8 @@ public final class CotizacionOrdenFluxView {
 
             List<Widget> actionItems = new ArrayList<>();
             actionItems.add(Row.of(
-                    SaseipFluxUi.linkButton("/centro-ei/ordenes/" + oid + "/preview", "🖨️ RA-018", "app-btn-secondary app-btn-sm", true),
-                    SaseipFluxUi.linkButton("/centro-ei/facturas?ordenId=" + oid, "🧾 Facturar", "app-btn-primary app-btn-sm", false)
+                    SaseipFluxUi.linkButton("/centro-ei/ordenes/" + oid + "/preview", SaseipMessages.get("ordenes.btn.print"), "app-btn-secondary app-btn-sm", true),
+                    SaseipFluxUi.linkButton("/centro-ei/facturas?ordenId=" + oid, SaseipMessages.get("ordenes.btn.facturar"), "app-btn-primary app-btn-sm", false)
             ).modifier(new Modifier().cssClass("input-row")));
 
             if (session.isAdminOrLabChef() && !"ANULADO".equals(estado)) {
@@ -362,7 +369,7 @@ public final class CotizacionOrdenFluxView {
                                 .modifier(new Modifier().cssClass("app-input").style("width: 84px; padding: 0.25rem 0.4rem; font-size: 0.74rem;")).build(),
                         TextInput.builder().name("motivo").placeholder("Motivo ajuste").required(true)
                                 .modifier(new Modifier().cssClass("app-input").style("width: 120px; padding: 0.25rem 0.4rem; font-size: 0.74rem;")).build(),
-                        SaseipFluxUi.submitButton("Ajustar", "app-btn-warning app-btn-sm")
+                        SaseipFluxUi.submitButton(SaseipMessages.get("ordenes.btn.ajustar"), "app-btn-warning app-btn-sm")
                 ).action("/centro-ei/ordenes/ajuste").method("POST");
                 adjustForm.modifier(new Modifier().cssClass("input-row").style("margin-top: 0.35rem;"));
 
@@ -370,7 +377,7 @@ public final class CotizacionOrdenFluxView {
                         InputHidden.of("ordenId", oid),
                         TextInput.builder().name("motivo").placeholder("Motivo anulación").required(true)
                                 .modifier(new Modifier().cssClass("app-input").style("width: 130px; padding: 0.25rem 0.4rem; font-size: 0.74rem;")).build(),
-                        SaseipFluxUi.submitButton("Anular", "app-btn-danger app-btn-sm")
+                        SaseipFluxUi.submitButton(SaseipMessages.get("ordenes.btn.anular"), "app-btn-danger app-btn-sm")
                 ).action("/centro-ei/ordenes/anular").method("POST");
                 annulForm.modifier(new Modifier().cssClass("input-row").style("margin-top: 0.3rem;"));
 
@@ -390,12 +397,19 @@ public final class CotizacionOrdenFluxView {
         }
 
         Widget listCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle("Órdenes de Trabajo Registradas"),
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("ordenes.list.title")),
                 SaseipFluxUi.datatable(
                         "ordenes-datatable",
-                        List.of("Orden / Informe CEI", "Fecha", "Cliente / Modalidad", "Finanzas (B/.)", "Muestra", "Estado / Operador", "Acciones & Privilegios"),
+                        List.of(
+                                SaseipMessages.get("ordenes.col.orden"),
+                                SaseipMessages.get("ordenes.col.fecha"),
+                                SaseipMessages.get("ordenes.col.cliente"),
+                                SaseipMessages.get("ordenes.col.finanzas"),
+                                SaseipMessages.get("ordenes.col.muestra"),
+                                SaseipMessages.get("ordenes.col.estado"),
+                                SaseipMessages.get("ordenes.col.acciones")),
                         ordRows,
-                        "No hay órdenes de trabajo registradas.")
+                        SaseipMessages.get("ordenes.empty"))
         );
 
         return Column.of(formCard, listCard)
