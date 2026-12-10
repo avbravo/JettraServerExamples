@@ -323,7 +323,7 @@ public final class PrintableDocumentViews {
     private static String getPrintStyles() {
         return """
           <style>
-            .print-page { font-family: 'Inter', -apple-system, Segoe UI, Roboto, sans-serif; background: #f1f5f9; color: #0f172a; min-height: 100vh; padding: 24px; box-sizing: border-box; }
+            .print-page { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'; background: #f1f5f9; color: #0f172a; min-height: 100vh; padding: 24px; box-sizing: border-box; }
             .toolbar { max-width: 860px; margin: 0 auto 12px auto; text-align: right; }
             .btn-print { background: #4f46e5; color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; }
             .sheet { max-width: 860px; margin: 0 auto; background: #fff; padding: 32px; border-radius: 10px; border: 1px solid #cbd5e1; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }

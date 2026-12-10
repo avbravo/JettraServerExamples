@@ -605,6 +605,8 @@ public class SaseipWebTest {
         assertTrue(cliPage1.body().contains("i.fas.fa-trash-alt::before"),
                 "Debe incluir regla CSS autocontenida para fa-trash-alt en JettraConfirmDialog");
         assertTrue(dash1.body().contains("Noto Color Emoji"), "Debe incluir fuentes emoji de respaldo");
+        int sansIdx = dash1.body().indexOf("sans-serif, 'Apple Color Emoji'");
+        assertTrue(sansIdx > 0, "sans-serif debe preceder a las fuentes emoji para evitar espacios anchos de Noto Color Emoji en Linux");
     }
 
     private static String loginAndGetCookie(String user, String pass) throws Exception {

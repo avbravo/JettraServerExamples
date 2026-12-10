@@ -391,7 +391,7 @@ public class SaseipLayoutView extends FluxView {
               width: 100%;
               max-width: 100%;
               overflow-x: clip;
-              font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Segoe UI Symbol', sans-serif;
+              font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
               background-color: var(--bg-body) !important;
               color: var(--text-main) !important;
               transition: background-color 0.2s ease, color 0.2s ease;
