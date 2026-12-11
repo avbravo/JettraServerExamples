@@ -58,6 +58,9 @@ public final class JwtStatusFluxView {
         List<List<Widget>> detailRows = List.of(
                 List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.operator")), SaseipFluxUi.monoBold(session.username())),
                 List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.roles")), Text.of(String.join(", ", session.roles()))),
+                List.of(SaseipFluxUi.bold("Institución"), Text.of(session.institutionName() + " (" + session.institutionId() + ")")),
+                List.of(SaseipFluxUi.bold("Campus / Sede"), Text.of(session.campusName() + " (" + session.campusId() + ")")),
+                List.of(SaseipFluxUi.bold("Departamento Operativo"), SaseipFluxUi.monoBold(session.departamentName() + " [" + session.departamentCode() + "]")),
                 List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.branch")), Text.of(session.sucursal())),
                 List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.login_at")), SaseipFluxUi.monoBold(String.valueOf(session.loginAt()))),
                 List.of(SaseipFluxUi.bold(SaseipMessages.get("jwt.row.token")), SaseipFluxUi.monoBold(maskedToken)),

@@ -17,6 +17,18 @@ import java.util.*;
 public final class DomainMapper {
 
     public static final String DEFAULT_SUCURSAL = "UTP-AZUERO";
+    public static final String DEFAULT_INSTITUTION_ID = "INST-UTP";
+    public static final String DEFAULT_CAMPUS_ID = "CAMP-AZUERO";
+    public static final String DEFAULT_DEPARTAMENT_ID = "DEPT-AZUERO-LSEMA";
+    public static final Departament DEFAULT_DEPARTAMENT = new Departament(
+            DEFAULT_DEPARTAMENT_ID,
+            DEFAULT_INSTITUTION_ID,
+            DEFAULT_CAMPUS_ID,
+            "LSEMA",
+            "LSEMA",
+            "Laboratorio de Suelos y Ensayo de Materiales de Azuero",
+            true
+    );
 
     private DomainMapper() {
     }
@@ -107,6 +119,140 @@ public final class DomainMapper {
         return new Sucursal(
                 str(m, "id"), str(m, "empresaId"), str(m, "nombreSede"),
                 str(m, "codigoCentro"), str(m, "provincia"), str(m, "direccion"), str(m, "telefono"));
+    }
+
+    public static Map<String, Object> toMap(Institution i) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", i.id());
+        m.put("code", i.code());
+        m.put("name", i.name());
+        m.put("ruc", i.ruc());
+        m.put("dv", i.dv());
+        m.put("address", i.address());
+        m.put("active", i.active());
+        return m;
+    }
+
+    public static Institution toInstitution(Map<?, ?> m) {
+        return new Institution(
+                strOr(m, "id", ""),
+                strOr(m, "code", ""),
+                strOr(m, "name", ""),
+                strOr(m, "ruc", ""),
+                strOr(m, "dv", "0"),
+                strOr(m, "address", ""),
+                bool(m, "active", true)
+        );
+    }
+
+    public static Map<String, Object> toMap(Campus c) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.id());
+        m.put("institutionId", c.institutionId());
+        m.put("code", c.code());
+        m.put("name", c.name());
+        m.put("province", c.province());
+        m.put("address", c.address());
+        m.put("phone", c.phone());
+        m.put("active", c.active());
+        return m;
+    }
+
+    public static Campus toCampus(Map<?, ?> m) {
+        return new Campus(
+                strOr(m, "id", ""),
+                strOr(m, "institutionId", DEFAULT_INSTITUTION_ID),
+                strOr(m, "code", ""),
+                strOr(m, "name", ""),
+                strOr(m, "province", ""),
+                strOr(m, "address", ""),
+                strOr(m, "phone", ""),
+                bool(m, "active", true)
+        );
+    }
+
+    public static Map<String, Object> toMap(Departament d) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", d.id());
+        m.put("institutionId", d.institutionId());
+        m.put("campusId", d.campusId());
+        m.put("code", d.code());
+        m.put("name", d.name());
+        m.put("description", d.description());
+        m.put("active", d.active());
+        return m;
+    }
+
+    public static Departament toDepartament(Map<?, ?> m) {
+        if (m == null || m.isEmpty()) return DEFAULT_DEPARTAMENT;
+        String id = strOr(m, "id", "");
+        String instId = strOr(m, "institutionId", DEFAULT_INSTITUTION_ID);
+        String campId = strOr(m, "campusId", DEFAULT_CAMPUS_ID);
+        String code = strOr(m, "code", "");
+        String name = strOr(m, "name", "");
+        if (id.isBlank() && code.isBlank() && name.isBlank()) {
+            return DEFAULT_DEPARTAMENT;
+        }
+        return new Departament(
+                id.isBlank() ? DEFAULT_DEPARTAMENT_ID : id,
+                instId.isBlank() ? DEFAULT_INSTITUTION_ID : instId,
+                campId.isBlank() ? DEFAULT_CAMPUS_ID : campId,
+                code.isBlank() ? name : code,
+                name.isBlank() ? code : name,
+                strOr(m, "description", ""),
+                bool(m, "active", true)
+        );
+    }
+
+    public static Departament extractDepartament(Map<?, ?> m) {
+        if (m == null) return DEFAULT_DEPARTAMENT;
+        Map<?, ?> dm = asMap(m.get("departament"));
+        if (dm != null && !dm.isEmpty()) {
+            return toDepartament(dm);
+        }
+        String depId = strOr(m, "departamentId", "");
+        if (!depId.isBlank() && !DEFAULT_DEPARTAMENT_ID.equalsIgnoreCase(depId)) {
+            return new Departament(
+                    depId,
+                    strOr(m, "institutionId", DEFAULT_INSTITUTION_ID),
+                    strOr(m, "campusId", DEFAULT_CAMPUS_ID),
+                    strOr(m, "departamentCode", depId),
+                    strOr(m, "departamentName", depId),
+                    "",
+                    true
+            );
+        }
+        return DEFAULT_DEPARTAMENT;
+    }
+
+    public static Map<String, Object> toMap(UserAccount u) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", u.id());
+        m.put("username", u.username());
+        m.put("fullName", u.fullName());
+        m.put("email", u.email());
+        m.put("phone", u.phone());
+        m.put("roles", u.roles());
+        m.put("institutionIds", u.institutionIds());
+        m.put("campusIds", u.campusIds());
+        m.put("departamentIds", u.departamentIds());
+        m.put("active", u.active());
+        return m;
+    }
+
+    public static UserAccount toUserAccount(Map<?, ?> m, String fallbackId) {
+        return new UserAccount(
+                strOr(m, "id", fallbackId),
+                strOr(m, "username", ""),
+                strOr(m, "fullName", strOr(m, "nombreCompleto", strOr(m, "username", ""))),
+                strOr(m, "email", ""),
+                strOr(m, "phone", ""),
+                parseStringList(m.get("roles")),
+                parseStringList(m.get("institutionIds")),
+                parseStringList(m.get("campusIds")),
+                parseStringList(m.get("departamentIds")),
+                bool(m, "active", true)
+        );
     }
 
     public static Map<String, Object> toMap(Pais p) {
@@ -379,9 +525,13 @@ public final class DomainMapper {
 
     public static Map<String, Object> toMap(Proyecto p) {
         Map<String, Object> m = new LinkedHashMap<>();
+        Departament dep = p.departament() != null ? p.departament() : DEFAULT_DEPARTAMENT;
         m.put("id", p.id());
         m.put("clienteId", p.clienteId());
-        m.put("sucursalId", p.sucursalId());
+        m.put("departament", toMap(dep));
+        m.put("departamentId", dep.id());
+        m.put("departamentCode", dep.code());
+        m.put("departamentName", dep.name());
         m.put("numeroSecuencial", p.numeroSecuencial());
         m.put("codigoProyecto", p.codigoProyecto());
         m.put("nombreProyecto", p.nombreProyecto());
@@ -420,7 +570,7 @@ public final class DomainMapper {
         return new Proyecto(
                 strOr(m, "id", fallbackId),
                 strOr(m, "clienteId", ""),
-                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                extractDepartament(m),
                 longVal(m, "numeroSecuencial", 0L),
                 strOr(m, "codigoProyecto", ""),
                 strOr(m, "nombreProyecto", ""),
@@ -463,8 +613,12 @@ public final class DomainMapper {
 
     public static Map<String, Object> toMap(Cotizacion c) {
         Map<String, Object> m = new LinkedHashMap<>();
+        Departament dep = c.departament() != null ? c.departament() : DEFAULT_DEPARTAMENT;
         m.put("id", c.id());
-        m.put("sucursalId", c.sucursalId());
+        m.put("departament", toMap(dep));
+        m.put("departamentId", dep.id());
+        m.put("departamentCode", dep.code());
+        m.put("departamentName", dep.name());
         m.put("numeroCotizacion", c.numeroCotizacion());
         m.put("codigoCotizacion", c.codigoCotizacion());
         m.put("fechaEmision", c.fechaEmision() != null ? c.fechaEmision().toString() : LocalDate.now().toString());
@@ -497,7 +651,7 @@ public final class DomainMapper {
         }
         return new Cotizacion(
                 strOr(m, "id", fallbackId),
-                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                extractDepartament(m),
                 longVal(m, "numeroCotizacion", 0L),
                 strOr(m, "codigoCotizacion", ""),
                 parseLocalDate(str(m, "fechaEmision")),
@@ -530,8 +684,12 @@ public final class DomainMapper {
 
     public static Map<String, Object> toMap(OrdenTrabajo o) {
         Map<String, Object> m = new LinkedHashMap<>();
+        Departament dep = o.departament() != null ? o.departament() : DEFAULT_DEPARTAMENT;
         m.put("id", o.id());
-        m.put("sucursalId", o.sucursalId());
+        m.put("departament", toMap(dep));
+        m.put("departamentId", dep.id());
+        m.put("departamentCode", dep.code());
+        m.put("departamentName", dep.name());
         m.put("numeroOrden", o.numeroOrden());
         m.put("codigoOrden", o.codigoOrden());
         m.put("cotizacionId", o.cotizacionId());
@@ -582,7 +740,7 @@ public final class DomainMapper {
         }
         return new OrdenTrabajo(
                 strOr(m, "id", fallbackId),
-                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                extractDepartament(m),
                 longVal(m, "numeroOrden", 0L),
                 strOr(m, "codigoOrden", ""),
                 strOr(m, "cotizacionId", ""),
@@ -618,8 +776,12 @@ public final class DomainMapper {
 
     public static Map<String, Object> toMap(Factura f) {
         Map<String, Object> m = new LinkedHashMap<>();
+        Departament dep = f.departament() != null ? f.departament() : DEFAULT_DEPARTAMENT;
         m.put("id", f.id());
-        m.put("sucursalId", f.sucursalId());
+        m.put("departament", toMap(dep));
+        m.put("departamentId", dep.id());
+        m.put("departamentCode", dep.code());
+        m.put("departamentName", dep.name());
         m.put("ordenTrabajoId", f.ordenTrabajoId());
         m.put("numeroFacturaFiscal", f.numeroFacturaFiscal());
         m.put("fechaFactura", f.fechaFactura() != null ? f.fechaFactura().toString() : LocalDate.now().toString());
@@ -636,7 +798,7 @@ public final class DomainMapper {
     public static Factura toFactura(Map<?, ?> m, String fallbackId) {
         return new Factura(
                 strOr(m, "id", fallbackId),
-                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                extractDepartament(m),
                 strOr(m, "ordenTrabajoId", ""),
                 longVal(m, "numeroFacturaFiscal", 0L),
                 parseLocalDate(str(m, "fechaFactura")),

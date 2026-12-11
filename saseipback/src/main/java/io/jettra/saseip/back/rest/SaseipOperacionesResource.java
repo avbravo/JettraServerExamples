@@ -56,9 +56,13 @@ public class SaseipOperacionesResource {
     @GET
     @Path("/cotizaciones")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
-    @Operation(summary = "Listar cotizaciones emitidas (RC-LSEMA-001)")
+    @Operation(summary = "Listar cotizaciones emitidas (filtrables por departamentId)")
     public void listCotizaciones(HttpRequest req, HttpResponse res) {
-        List<Map<String, Object>> list = service.getRepository().findAllCotizaciones().stream()
+        String departamentId = req.getQueryParam("departamentId");
+        List<Cotizacion> base = (departamentId != null && !departamentId.isBlank())
+                ? service.getRepository().findCotizacionesByDepartament(departamentId)
+                : service.getRepository().findAllCotizaciones();
+        List<Map<String, Object>> list = base.stream()
                 .map(service::enriquecerCotizacion).toList();
         res.json(list);
     }
@@ -92,10 +96,13 @@ public class SaseipOperacionesResource {
     @GET
     @Path("/ordenes")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
-    @Operation(summary = "Listar órdenes de trabajo (RC-LSEMA-002 / RA-LSEMA-018)")
+    @Operation(summary = "Listar órdenes de trabajo (filtrables por departamento operativo y/o departamentId)")
     public void listOrdenes(HttpRequest req, HttpResponse res) {
         String deptoFilter = req.getQueryParam("departamento");
-        List<OrdenTrabajo> all = service.getRepository().findAllOrdenes();
+        String departamentId = req.getQueryParam("departamentId");
+        List<OrdenTrabajo> all = (departamentId != null && !departamentId.isBlank())
+                ? service.getRepository().findOrdenesByDepartament(departamentId)
+                : service.getRepository().findAllOrdenes();
         if (deptoFilter != null && !deptoFilter.isBlank()) {
             Departamento d = DomainMapper.parseEnum(Departamento.class, deptoFilter, null);
             if (d != null) {
@@ -165,9 +172,13 @@ public class SaseipOperacionesResource {
     @GET
     @Path("/facturas")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
-    @Operation(summary = "Listar facturas emitidas")
+    @Operation(summary = "Listar facturas emitidas (filtrables por departamentId)")
     public void listFacturas(HttpRequest req, HttpResponse res) {
-        res.json(service.getRepository().findAllFacturas().stream().map(service::enriquecerFactura).toList());
+        String departamentId = req.getQueryParam("departamentId");
+        List<Factura> base = (departamentId != null && !departamentId.isBlank())
+                ? service.getRepository().findFacturasByDepartament(departamentId)
+                : service.getRepository().findAllFacturas();
+        res.json(base.stream().map(service::enriquecerFactura).toList());
     }
 
     @GET
@@ -204,7 +215,8 @@ public class SaseipOperacionesResource {
         try {
             String tipo = req.getPathParam("tipo");
             long numero = Long.parseLong(req.getPathParam("numero").trim());
-            Map<String, Object> doc = service.buscarParaReimpresion(tipo, numero);
+            String departamentId = req.getQueryParam("departamentId");
+            Map<String, Object> doc = service.buscarParaReimpresion(tipo, numero, departamentId);
             if (doc != null) {
                 doc.put("reimpresoPor", currentUsername(req));
                 res.json(doc);

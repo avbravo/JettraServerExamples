@@ -14,10 +14,26 @@ public record UserSession(
         String username,
         String fullName,
         String sucursal,
+        String institutionId,
+        String institutionName,
+        String campusId,
+        String campusName,
+        String departamentId,
+        String departamentCode,
+        String departamentName,
+        List<String> allowedDepartamentIds,
         List<String> roles,
         String jwtToken,
         Instant loginAt
 ) {
+    public static final String DEFAULT_INSTITUTION_ID = "INST-UTP";
+    public static final String DEFAULT_INSTITUTION_NAME = "UTP";
+    public static final String DEFAULT_CAMPUS_ID = "CAMP-AZUERO";
+    public static final String DEFAULT_CAMPUS_NAME = "Azuero";
+    public static final String DEFAULT_DEPARTAMENT_ID = "DEPT-AZUERO-LSEMA";
+    public static final String DEFAULT_DEPARTAMENT_CODE = "LSEMA";
+    public static final String DEFAULT_DEPARTAMENT_NAME = "LSEMA";
+
     private static final Map<String, String> DEFAULT_DISPLAY_NAMES = Map.of(
             "admin", "Administrador del Sistema",
             "saseip.admin", "Administrador SASEIP",
@@ -28,11 +44,34 @@ public record UserSession(
 
     public UserSession {
         roles = (roles == null) ? List.of() : List.copyOf(roles);
+        allowedDepartamentIds = (allowedDepartamentIds == null) ? List.of() : List.copyOf(allowedDepartamentIds);
         fullName = resolveDisplayName(username, fullName);
+        institutionId = (institutionId == null || institutionId.isBlank()) ? DEFAULT_INSTITUTION_ID : institutionId.trim();
+        institutionName = (institutionName == null || institutionName.isBlank()) ? DEFAULT_INSTITUTION_NAME : institutionName.trim();
+        campusId = (campusId == null || campusId.isBlank()) ? DEFAULT_CAMPUS_ID : campusId.trim();
+        campusName = (campusName == null || campusName.isBlank()) ? DEFAULT_CAMPUS_NAME : campusName.trim();
+        departamentId = (departamentId == null || departamentId.isBlank()) ? DEFAULT_DEPARTAMENT_ID : departamentId.trim();
+        departamentCode = (departamentCode == null || departamentCode.isBlank()) ? DEFAULT_DEPARTAMENT_CODE : departamentCode.trim();
+        departamentName = (departamentName == null || departamentName.isBlank()) ? DEFAULT_DEPARTAMENT_NAME : departamentName.trim();
+        if (sucursal == null || sucursal.isBlank()) {
+            sucursal = institutionName + " • " + campusName + " • " + departamentName;
+        }
+    }
+
+    public UserSession(String sessionId, String username, String fullName, String sucursal, List<String> roles, String jwtToken, Instant loginAt) {
+        this(sessionId, username, fullName, sucursal,
+                DEFAULT_INSTITUTION_ID, DEFAULT_INSTITUTION_NAME,
+                DEFAULT_CAMPUS_ID, DEFAULT_CAMPUS_NAME,
+                DEFAULT_DEPARTAMENT_ID, DEFAULT_DEPARTAMENT_CODE, DEFAULT_DEPARTAMENT_NAME,
+                List.of(), roles, jwtToken, loginAt);
     }
 
     public UserSession(String sessionId, String username, String sucursal, List<String> roles, String jwtToken, Instant loginAt) {
         this(sessionId, username, resolveDisplayName(username, null), sucursal, roles, jwtToken, loginAt);
+    }
+
+    public String departamentContext() {
+        return institutionName + " • " + campusName + " • " + departamentName;
     }
 
     /**

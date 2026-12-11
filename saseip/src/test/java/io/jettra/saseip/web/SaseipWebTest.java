@@ -66,6 +66,133 @@ public class SaseipWebTest {
         mockBackend.get("/api/v1/system/info", (req, res) -> res.json(Map.of(
                 "clientesCount", 2, "proyectosCount", 2, "tecnicosCount", 4,
                 "normasCount", 10, "cotizacionesCount", 1, "ordenesCount", 1, "facturasCount", 1)));
+
+        // Mock RF-22: Institutions, Campuses, Departaments y Usuarios
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockInstitutions = new java.util.concurrent.ConcurrentHashMap<>();
+        mockInstitutions.put("INST-UTP", new java.util.LinkedHashMap<>(Map.of(
+                "id", "INST-UTP", "code", "UTP", "name", "Universidad Tecnológica de Panamá",
+                "ruc", "8-NT-1-12515", "dv", "59", "address", "Campus Víctor Levi Sasso", "active", true)));
+        mockBackend.get("/api/v1/institutions", (req, res) -> res.json(mockInstitutions.values().stream()
+                .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id")))).toList()));
+        mockBackend.get("/api/v1/institutions/{id}", (req, res) -> {
+            Map<String, Object> it = mockInstitutions.get(req.getPathParam("id"));
+            if (it != null) res.json(it); else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+        mockBackend.post("/api/v1/institutions", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "INST-" + (mockInstitutions.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockInstitutions.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.put("/api/v1/institutions/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockInstitutions.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/institutions/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockInstitutions.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockCampuses = new java.util.concurrent.ConcurrentHashMap<>();
+        mockCampuses.put("CAMP-AZUERO", new java.util.LinkedHashMap<>(Map.of(
+                "id", "CAMP-AZUERO", "institutionId", "INST-UTP", "code", "AZUERO", "name", "Azuero", "province", "Los Santos", "active", true)));
+        mockCampuses.put("CAMP-VERAGUAS", new java.util.LinkedHashMap<>(Map.of(
+                "id", "CAMP-VERAGUAS", "institutionId", "INST-UTP", "code", "VERAGUAS", "name", "Veraguas", "province", "Veraguas", "active", true)));
+        mockBackend.get("/api/v1/campuses", (req, res) -> {
+            String iid = req.getQueryParam("institutionId");
+            res.json(mockCampuses.values().stream()
+                    .filter(c -> iid == null || iid.isBlank() || iid.equalsIgnoreCase(String.valueOf(c.get("institutionId"))))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id")))).toList());
+        });
+        mockBackend.get("/api/v1/campuses/{id}", (req, res) -> {
+            Map<String, Object> c = mockCampuses.get(req.getPathParam("id"));
+            if (c != null) res.json(c); else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+        mockBackend.post("/api/v1/campuses", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "CAMP-" + (mockCampuses.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockCampuses.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.delete("/api/v1/campuses/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockCampuses.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockDepartaments = new java.util.concurrent.ConcurrentHashMap<>();
+        mockDepartaments.put("DEPT-AZUERO-LSEMA", new java.util.LinkedHashMap<>(Map.of(
+                "id", "DEPT-AZUERO-LSEMA", "institutionId", "INST-UTP", "campusId", "CAMP-AZUERO", "code", "LSEMA", "name", "LSEMA", "description", "Lab Azuero", "active", true)));
+        mockDepartaments.put("DEPT-AZUERO-TALLER", new java.util.LinkedHashMap<>(Map.of(
+                "id", "DEPT-AZUERO-TALLER", "institutionId", "INST-UTP", "campusId", "CAMP-AZUERO", "code", "TALLER_PROD", "name", "TALLER DE PRODUCCION", "description", "Taller Azuero", "active", true)));
+        mockDepartaments.put("DEPT-AZUERO-FATLAB", new java.util.LinkedHashMap<>(Map.of(
+                "id", "DEPT-AZUERO-FATLAB", "institutionId", "INST-UTP", "campusId", "CAMP-AZUERO", "code", "FATLAB_AZ", "name", "FATLAB", "description", "FATLAB Azuero", "active", true)));
+        mockDepartaments.put("DEPT-VERAGUAS-FATLAB", new java.util.LinkedHashMap<>(Map.of(
+                "id", "DEPT-VERAGUAS-FATLAB", "institutionId", "INST-UTP", "campusId", "CAMP-VERAGUAS", "code", "FATLAB_VER", "name", "FATLAB", "description", "FATLAB Veraguas", "active", true)));
+        mockBackend.get("/api/v1/departaments", (req, res) -> {
+            String iid = req.getQueryParam("institutionId");
+            String cid = req.getQueryParam("campusId");
+            res.json(mockDepartaments.values().stream()
+                    .filter(d -> iid == null || iid.isBlank() || iid.equalsIgnoreCase(String.valueOf(d.get("institutionId"))))
+                    .filter(d -> cid == null || cid.isBlank() || cid.equalsIgnoreCase(String.valueOf(d.get("campusId"))))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id")))).toList());
+        });
+        mockBackend.get("/api/v1/departaments/{id}", (req, res) -> {
+            Map<String, Object> d = mockDepartaments.get(req.getPathParam("id"));
+            if (d != null) res.json(d); else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+        mockBackend.post("/api/v1/departaments", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "DEPT-" + (mockDepartaments.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockDepartaments.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.delete("/api/v1/departaments/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockDepartaments.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockUsuarios = new java.util.concurrent.ConcurrentHashMap<>();
+        mockUsuarios.put("UACC-ADMIN", new java.util.LinkedHashMap<>(Map.of(
+                "id", "UACC-ADMIN", "username", "saseip.admin", "fullName", "Administrador SASEIP",
+                "email", "admin@utp.ac.pa", "phone", "926-0560",
+                "roles", List.of("ADMINISTRADOR"),
+                "institutionIds", List.of("INST-UTP"),
+                "campusIds", List.of("CAMP-AZUERO", "CAMP-VERAGUAS"),
+                "departamentIds", List.of("DEPT-AZUERO-LSEMA", "DEPT-VERAGUAS-FATLAB"),
+                "active", true)));
+        mockBackend.get("/api/v1/usuarios", (req, res) -> res.json(mockUsuarios.values().stream()
+                .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id")))).toList()));
+        mockBackend.post("/api/v1/usuarios", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "UACC-" + (mockUsuarios.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockUsuarios.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.delete("/api/v1/usuarios/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockUsuarios.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
         java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockEmpresas = new java.util.concurrent.ConcurrentHashMap<>();
         mockEmpresas.put("EMP-01", new java.util.LinkedHashMap<>(Map.of(
                 "id", "EMP-01", "nombre", "Universidad Tecnológica de Panamá", "siglas", "UTP",
@@ -638,6 +765,16 @@ public class SaseipWebTest {
         assertTrue(loginPage.body().contains("espresso-center"), "El login debe usar el componente JettraFlux Center");
         assertTrue(loginPage.body().contains("saseip-login-screen"), "El login debe centrarse a pantalla completa");
         assertTrue(loginPage.body().contains("#090d16"), "El login debe aplicar tema oscuro");
+        // RF-22 Accion-3: Cascada Institution -> Campus -> Departament en LoginFluxView
+        assertTrue(loginPage.body().contains("id=\"login-institution\"")
+                        && loginPage.body().contains("id=\"login-campus\"")
+                        && loginPage.body().contains("id=\"login-departament\"")
+                        && loginPage.body().contains("saseipLoginCascadeInstitution()")
+                        && loginPage.body().contains("saseipLoginCascadeCampus()"),
+                "RF-22: LoginFluxView debe incluir selects en cascada Institution -> Campus -> Departament");
+        assertTrue(loginPage.body().contains("UTP") && loginPage.body().contains("Azuero")
+                && loginPage.body().contains("LSEMA") && loginPage.body().contains("TALLER DE PRODUCCION")
+                && loginPage.body().contains("FATLAB"));
         assertTrue(loginPage.body().contains("select, select option, select optgroup"),
                 "RF-09: Login debe declarar contraste explícito en select y option");
         assertFalse(loginPage.body().contains("cdn.tailwindcss.com"), "El login debe usar JettraFlux puro sin CDN externo");
@@ -1353,6 +1490,57 @@ public class SaseipWebTest {
             assertFalse(modalPage.body().contains("if(event.target===this){JettraFluxModal.close("),
                     "RF-12: Ningún diálogo modal debe cerrarse al hacer clic fuera del cuadro de diálogo");
         }
+
+        // RF-22: Login con Institution/Campus/Departament específicos (UTP / Veraguas / FATLAB) + CRUD UI
+        HttpResponse<String> loginVeraguas = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                "username=saseip.admin&password=pass123&institutionId=INST-UTP&campusId=CAMP-VERAGUAS&departamentId=DEPT-VERAGUAS-FATLAB"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(302, loginVeraguas.statusCode());
+        String cookieVeraguas = loginVeraguas.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+
+        HttpResponse<String> dashVeraguas = getWithCookie("/dashboard", cookieVeraguas);
+        assertEquals(200, dashVeraguas.statusCode());
+        assertTrue(dashVeraguas.body().contains("UTP • Veraguas • FATLAB"),
+                "RF-22: La sesión debe conservar y mostrar Institution • Campus • Departament");
+        assertTrue(dashVeraguas.body().contains("nav-section-organizacion")
+                && dashVeraguas.body().contains("href=\"/institutions\"")
+                && dashVeraguas.body().contains("href=\"/campus\"")
+                && dashVeraguas.body().contains("href=\"/departaments\"")
+                && dashVeraguas.body().contains("href=\"/usuarios\""));
+
+        HttpResponse<String> jwtApiVeraguas = getWithCookie("/api/jwt-status", cookieVeraguas);
+        assertEquals(200, jwtApiVeraguas.statusCode());
+        assertTrue(jwtApiVeraguas.body().contains("DEPT-VERAGUAS-FATLAB")
+                && jwtApiVeraguas.body().contains("CAMP-VERAGUAS")
+                && jwtApiVeraguas.body().contains("INST-UTP"));
+
+        HttpResponse<String> instPage = getWithCookie("/institutions", cookieVeraguas);
+        assertEquals(200, instPage.statusCode());
+        assertTrue(instPage.body().contains("institution-form-modal") && instPage.body().contains("Universidad Tecnológica de Panamá"));
+        assertEquals(302, postFormWithCookie("/institutions", cookieVeraguas,
+                "code=UP&name=Universidad+de+Panama&ruc=8-NT-999&dv=1&address=Panama&active=true").statusCode());
+        assertTrue(getWithCookie("/institutions", cookieVeraguas).body().contains("Universidad de Panama"));
+
+        HttpResponse<String> campPage = getWithCookie("/campus", cookieVeraguas);
+        assertEquals(200, campPage.statusCode());
+        assertTrue(campPage.body().contains("campus-form-modal") && campPage.body().contains("Azuero") && campPage.body().contains("Veraguas"));
+
+        HttpResponse<String> deptPage = getWithCookie("/departaments", cookieVeraguas);
+        assertEquals(200, deptPage.statusCode());
+        assertTrue(deptPage.body().contains("departament-form-modal") && deptPage.body().contains("LSEMA") && deptPage.body().contains("TALLER DE PRODUCCION"));
+
+        HttpResponse<String> usrPage = getWithCookie("/usuarios", cookieVeraguas);
+        assertEquals(200, usrPage.statusCode());
+        assertTrue(usrPage.body().contains("usuario-form-modal") && usrPage.body().contains("saseip.admin")
+                && usrPage.body().contains("name=\"departamentIds\"") && usrPage.body().contains("name=\"roles\""));
+        assertEquals(302, postFormWithCookie("/usuarios", cookieVeraguas,
+                "username=multi.web&fullName=Carlos+Multi&email=carlos@utp.ac.pa&roles=SECRETARIA_RECEPCION&departamentIds=DEPT-AZUERO-LSEMA&departamentIds=DEPT-VERAGUAS-FATLAB&active=true").statusCode());
+        assertTrue(getWithCookie("/usuarios", cookieVeraguas).body().contains("Carlos Multi"));
     }
 
     private static String loginAndGetCookie(String user, String pass) throws Exception {

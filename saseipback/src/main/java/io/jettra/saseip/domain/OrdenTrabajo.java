@@ -8,7 +8,7 @@ import java.util.Objects;
 
 public record OrdenTrabajo(
         String id,
-        String sucursalId,
+        Departament departament,
         long numeroOrden,
         String codigoOrden,
         String cotizacionId,

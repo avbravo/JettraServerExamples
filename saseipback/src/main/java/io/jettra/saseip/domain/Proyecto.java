@@ -5,7 +5,7 @@ import java.util.Objects;
 public record Proyecto(
         String id,
         String clienteId,
-        String sucursalId,
+        Departament departament,
         long numeroSecuencial,
         String codigoProyecto,
         String nombreProyecto,

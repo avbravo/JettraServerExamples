@@ -67,6 +67,10 @@ public class SaseipCatalogResource {
             body.put("nombreCompleto", service.resolverNombreUsuario(u));
             body.put("email", u.email() != null ? u.email() : "");
             body.put("roles", roles);
+            UserAccount ua = service.getRepository().findUserAccountByUsername(u.username());
+            body.put("institutionIds", ua != null ? ua.institutionIds() : List.of());
+            body.put("campusIds", ua != null ? ua.campusIds() : List.of());
+            body.put("departamentIds", ua != null ? ua.departamentIds() : List.of());
             res.json(body);
         } else {
             res.status(401).json(Map.of("error", "Usuario no autenticado"));
@@ -93,6 +97,10 @@ public class SaseipCatalogResource {
         body.put("corregimientosCount", repo.findAllCorregimientos().size());
         body.put("empresasCount", repo.findAllEmpresas().size());
         body.put("sucursalesCount", repo.findAllSucursales().size());
+        body.put("institutionsCount", repo.findAllInstitutions().size());
+        body.put("campusesCount", repo.findAllCampuses().size());
+        body.put("departamentsCount", repo.findAllDepartaments().size());
+        body.put("usuariosCount", repo.findAllUserAccounts().size());
         body.put("proyectosCount", repo.findAllProyectos().size());
         body.put("tecnicosCount", repo.count());
         body.put("normasCount", repo.findAllNormas().size());
@@ -319,22 +327,31 @@ public class SaseipCatalogResource {
     @GET
     @Path("/proyectos")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
-    @Operation(summary = "Listar proyectos (opcionalmente filtrados por clienteId)")
+    @Operation(summary = "Listar proyectos (opcionalmente filtrados por clienteId y/o departamentId)")
     public void listProyectos(HttpRequest req, HttpResponse res) {
         String clienteId = req.getQueryParam("clienteId");
-        List<Proyecto> list = (clienteId != null && !clienteId.isBlank())
-                ? service.getRepository().findProyectosByCliente(clienteId)
-                : service.getRepository().findAllProyectos();
+        String departamentId = req.getQueryParam("departamentId");
+        List<Proyecto> list = service.buscarProyectos(clienteId, departamentId);
         res.json(list.stream().map(DomainMapper::toMap).toList());
     }
 
     @GET
     @Path("/proyectos/siguiente-numero")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION"})
-    @Operation(summary = "Asignar siguiente número secuencial de proyecto")
+    @Operation(summary = "Asignar siguiente número secuencial de proyecto para el departamento indicado")
     public void nextProyectoNumero(HttpRequest req, HttpResponse res) {
-        long num = service.getRepository().nextNumeroProyecto();
-        res.json(Map.of("numeroSecuencial", num, "codigoProyecto", String.format("PRY-%04d", num)));
+        String departamentId = req.getQueryParam("departamentId");
+        Departament dep = service.resolverDepartament(
+                departamentId != null ? Map.of("departamentId", departamentId) : Map.of(), null);
+        long num = service.getRepository().nextNumeroProyecto(dep.id());
+        String codigo = DomainMapper.DEFAULT_DEPARTAMENT_ID.equalsIgnoreCase(dep.id())
+                ? String.format("PRY-%04d", num)
+                : String.format("%s-PRY-%04d", dep.code(), num);
+        res.json(Map.of(
+                "numeroSecuencial", num,
+                "codigoProyecto", codigo,
+                "departamentId", dep.id(),
+                "departamentCode", dep.code()));
     }
 
     @POST

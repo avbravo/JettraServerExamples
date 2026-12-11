@@ -30,6 +30,24 @@ public class SessionManager {
         return session;
     }
 
+    public UserSession createSession(String username, String fullName,
+                                     String institutionId, String institutionName,
+                                     String campusId, String campusName,
+                                     String departamentId, String departamentCode, String departamentName,
+                                     List<String> allowedDepartamentIds,
+                                     List<String> roles, String jwtToken) {
+        String id = UUID.randomUUID().toString();
+        String sucursalLabel = institutionName + " • " + campusName + " • " + departamentName;
+        UserSession session = new UserSession(
+                id, username, fullName, sucursalLabel,
+                institutionId, institutionName,
+                campusId, campusName,
+                departamentId, departamentCode, departamentName,
+                allowedDepartamentIds, roles, jwtToken, Instant.now());
+        sessions.put(id, session);
+        return session;
+    }
+
     public UserSession resolve(HttpRequest req) {
         String cookieHeader = req.getHeader("Cookie");
         if (cookieHeader == null || cookieHeader.isBlank()) {

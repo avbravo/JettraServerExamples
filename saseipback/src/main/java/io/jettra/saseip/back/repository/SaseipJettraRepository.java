@@ -7,6 +7,7 @@ import io.jettra.store.core.JettraBucketSchema;
 import io.jettra.store.core.JettraId;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -16,11 +17,16 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class SaseipJettraRepository implements TecnicoRepository, EmpresaRepository, SucursalRepository,
         PaisRepository, ProvinciaRepository, DistritoRepository, CorregimientoRepository,
-        CategoriaEnsayoRepository, NormaEnsayoRepository, AcuerdoRepository {
+        CategoriaEnsayoRepository, NormaEnsayoRepository, AcuerdoRepository,
+        InstitutionRepository, CampusRepository, DepartamentRepository, UserAccountRepository {
 
     public static final String ENGINE = "DOCUMENT";
 
     public static final String BUCKET_USUARIOS = "Usuarios";
+    public static final String BUCKET_USER_ACCOUNTS = "UserAccounts";
+    public static final String BUCKET_INSTITUTIONS = "Institutions";
+    public static final String BUCKET_CAMPUSES = "Campuses";
+    public static final String BUCKET_DEPARTAMENTS = "Departaments";
     public static final String BUCKET_PAISES = "Paises";
     public static final String BUCKET_PROVINCIAS = "Provincias";
     public static final String BUCKET_DISTRITOS = "Distritos";
@@ -41,11 +47,11 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     private final JettraClient client;
     private final String database;
 
-    private final AtomicLong seqProyecto = new AtomicLong(0);
-    private final AtomicLong seqCotizacion = new AtomicLong(1970);
-    private final AtomicLong seqOrden = new AtomicLong(9980);
-    private final AtomicLong seqFactura = new AtomicLong(11050);
-    private final AtomicLong seqInformeCei = new AtomicLong(0);
+    private final Map<String, AtomicLong> seqProyectoByDept = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> seqCotizacionByDept = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> seqOrdenByDept = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> seqFacturaByDept = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> seqInformeCeiByDept = new ConcurrentHashMap<>();
 
     public SaseipJettraRepository(JettraClient client, String database) {
         this.client = client;
@@ -54,6 +60,10 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     public void initBucketsAndIndexes() {
         createDynamicBucket(BUCKET_USUARIOS);
+        createDynamicBucket(BUCKET_USER_ACCOUNTS);
+        createDynamicBucket(BUCKET_INSTITUTIONS);
+        createDynamicBucket(BUCKET_CAMPUSES);
+        createDynamicBucket(BUCKET_DEPARTAMENTS);
         createDynamicBucket(BUCKET_PAISES);
         createDynamicBucket(BUCKET_PROVINCIAS);
         createDynamicBucket(BUCKET_DISTRITOS);
@@ -72,6 +82,11 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         createDynamicBucket(BUCKET_FACTURAS);
 
         ensureIndex("idx_usuarios_login", BUCKET_USUARIOS, "login", false);
+        ensureIndex("idx_user_accounts_username", BUCKET_USER_ACCOUNTS, "username", false);
+        ensureIndex("idx_institutions_code", BUCKET_INSTITUTIONS, "code", false);
+        ensureIndex("idx_campuses_institution", BUCKET_CAMPUSES, "institutionId", false);
+        ensureIndex("idx_departaments_campus", BUCKET_DEPARTAMENTS, "campusId", false);
+        ensureIndex("idx_departaments_institution", BUCKET_DEPARTAMENTS, "institutionId", false);
         ensureIndex("idx_provincias_pais", BUCKET_PROVINCIAS, "paisId", false);
         ensureIndex("idx_distritos_provincia", BUCKET_DISTRITOS, "provinciaId", false);
         ensureIndex("idx_corregimientos_distrito", BUCKET_CORREGIMIENTOS, "distritoId", false);
@@ -79,11 +94,15 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         ensureIndex("idx_acuerdos_codigo", BUCKET_ACUERDOS, "acuerdo", false);
         ensureIndex("idx_acuerdos_cliente", BUCKET_ACUERDOS, "clienteId", false);
         ensureIndex("idx_proyectos_cliente", BUCKET_PROYECTOS, "clienteId", false);
+        ensureIndex("idx_proyectos_departament", BUCKET_PROYECTOS, "departamentId", false);
         ensureIndex("idx_categorias_ensayo_codigo", BUCKET_CATEGORIAS_ENSAYO, "codigo", false);
         ensureIndex("idx_normas_codigo", BUCKET_NORMAS, "codigoNorma", false);
         ensureIndex("idx_cotizaciones_numero", BUCKET_COTIZACIONES, "numeroCotizacion", false);
+        ensureIndex("idx_cotizaciones_departament", BUCKET_COTIZACIONES, "departamentId", false);
         ensureIndex("idx_ordenes_numero", BUCKET_ORDENES, "numeroOrden", false);
+        ensureIndex("idx_ordenes_departament", BUCKET_ORDENES, "departamentId", false);
         ensureIndex("idx_facturas_numero", BUCKET_FACTURAS, "numeroFacturaFiscal", false);
+        ensureIndex("idx_facturas_departament", BUCKET_FACTURAS, "departamentId", false);
 
         syncSequencesFromPersistedData();
     }
@@ -98,18 +117,37 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         }
     }
 
+    private static String deptKey(String departamentId) {
+        if (departamentId == null || departamentId.isBlank()) {
+            return DomainMapper.DEFAULT_DEPARTAMENT_ID.toUpperCase(Locale.ROOT);
+        }
+        return departamentId.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static String deptKey(Departament dep) {
+        return dep != null ? deptKey(dep.id()) : deptKey(DomainMapper.DEFAULT_DEPARTAMENT_ID);
+    }
+
+    private AtomicLong counter(Map<String, AtomicLong> map, String departamentId) {
+        return map.computeIfAbsent(deptKey(departamentId), k -> new AtomicLong(0L));
+    }
+
     private void syncSequencesFromPersistedData() {
-        findAllProyectos().forEach(p -> seqProyecto.accumulateAndGet(p.numeroSecuencial(), Math::max));
-        findAllCotizaciones().forEach(c -> seqCotizacion.accumulateAndGet(c.numeroCotizacion(), Math::max));
+        findAllProyectos().forEach(p ->
+                counter(seqProyectoByDept, deptKey(p.departament())).accumulateAndGet(p.numeroSecuencial(), Math::max));
+        findAllCotizaciones().forEach(c ->
+                counter(seqCotizacionByDept, deptKey(c.departament())).accumulateAndGet(c.numeroCotizacion(), Math::max));
         findAllOrdenes().forEach(o -> {
-            seqOrden.accumulateAndGet(o.numeroOrden(), Math::max);
-            seqInformeCei.accumulateAndGet(extractInformeNumber(o.codigoInformeCEI()), Math::max);
+            String dk = deptKey(o.departament());
+            counter(seqOrdenByDept, dk).accumulateAndGet(o.numeroOrden(), Math::max);
+            counter(seqInformeCeiByDept, dk).accumulateAndGet(extractInformeNumber(o.codigoInformeCEI()), Math::max);
         });
-        findAllFacturas().forEach(f -> seqFactura.accumulateAndGet(f.numeroFacturaFiscal(), Math::max));
+        findAllFacturas().forEach(f ->
+                counter(seqFacturaByDept, deptKey(f.departament())).accumulateAndGet(f.numeroFacturaFiscal(), Math::max));
     }
 
     private static long extractInformeNumber(String code) {
-        if (code == null || !code.startsWith("LSEMA-")) return 0;
+        if (code == null || code.isBlank() || !code.contains("-")) return 0;
         String[] parts = code.split("-");
         if (parts.length >= 2) {
             try { return Long.parseLong(parts[1]); } catch (Exception ignored) {}
@@ -121,11 +159,170 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         return JettraId.generate(database, bucket).toHexString();
     }
 
-    public long nextNumeroProyecto() { return seqProyecto.incrementAndGet(); }
-    public long nextNumeroCotizacion() { return seqCotizacion.incrementAndGet(); }
-    public long nextNumeroOrden() { return seqOrden.incrementAndGet(); }
-    public long nextNumeroFactura() { return seqFactura.incrementAndGet(); }
-    public long nextNumeroInformeCei() { return seqInformeCei.incrementAndGet(); }
+    public long nextNumeroProyecto() { return nextNumeroProyecto(DomainMapper.DEFAULT_DEPARTAMENT_ID); }
+    public long nextNumeroCotizacion() { return nextNumeroCotizacion(DomainMapper.DEFAULT_DEPARTAMENT_ID); }
+    public long nextNumeroOrden() { return nextNumeroOrden(DomainMapper.DEFAULT_DEPARTAMENT_ID); }
+    public long nextNumeroFactura() { return nextNumeroFactura(DomainMapper.DEFAULT_DEPARTAMENT_ID); }
+    public long nextNumeroInformeCei() { return nextNumeroInformeCei(DomainMapper.DEFAULT_DEPARTAMENT_ID); }
+
+    public long nextNumeroProyecto(String departamentId) { return counter(seqProyectoByDept, departamentId).incrementAndGet(); }
+    public long nextNumeroCotizacion(String departamentId) { return counter(seqCotizacionByDept, departamentId).incrementAndGet(); }
+    public long nextNumeroOrden(String departamentId) { return counter(seqOrdenByDept, departamentId).incrementAndGet(); }
+    public long nextNumeroFactura(String departamentId) { return counter(seqFacturaByDept, departamentId).incrementAndGet(); }
+    public long nextNumeroInformeCei(String departamentId) { return counter(seqInformeCeiByDept, departamentId).incrementAndGet(); }
+
+    // ================= INSTITUTION, CAMPUS, DEPARTAMENT & USER ACCOUNTS =================
+
+    @Override
+    public Institution saveInstitution(Institution i) {
+        String id = (i.id() != null && !i.id().isBlank()) ? i.id().trim() : nextId(BUCKET_INSTITUTIONS);
+        Institution saved = new Institution(id, i.code(), i.name(), i.ruc(), i.dv(), i.address(), i.active());
+        upsertByIdOrLogicalId(BUCKET_INSTITUTIONS, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    @Override
+    public Institution findInstitutionById(String id) {
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_INSTITUTIONS, id);
+        return doc != null ? DomainMapper.toInstitution(doc) : null;
+    }
+
+    @Override
+    public List<Institution> findAllInstitutions() {
+        return client.findAllBucketRecords(database, BUCKET_INSTITUTIONS).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toInstitution)
+                .sorted(Comparator.comparing(Institution::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public boolean deleteInstitution(String id) {
+        return deleteDocByIdOrLogicalId(BUCKET_INSTITUTIONS, id);
+    }
+
+    @Override
+    public Campus saveCampus(Campus c) {
+        String id = (c.id() != null && !c.id().isBlank()) ? c.id().trim() : nextId(BUCKET_CAMPUSES);
+        Campus saved = new Campus(id, c.institutionId(), c.code(), c.name(), c.province(), c.address(), c.phone(), c.active());
+        upsertByIdOrLogicalId(BUCKET_CAMPUSES, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    @Override
+    public Campus findCampusById(String id) {
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_CAMPUSES, id);
+        return doc != null ? DomainMapper.toCampus(doc) : null;
+    }
+
+    @Override
+    public List<Campus> findAllCampuses() {
+        return client.findAllBucketRecords(database, BUCKET_CAMPUSES).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toCampus)
+                .sorted(Comparator.comparing(Campus::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public List<Campus> findCampusesByInstitution(String institutionId) {
+        if (institutionId == null || institutionId.isBlank()) return findAllCampuses();
+        String target = institutionId.trim();
+        return findAllCampuses().stream()
+                .filter(c -> target.equalsIgnoreCase(c.institutionId()))
+                .toList();
+    }
+
+    @Override
+    public boolean deleteCampus(String id) {
+        return deleteDocByIdOrLogicalId(BUCKET_CAMPUSES, id);
+    }
+
+    @Override
+    public Departament saveDepartament(Departament d) {
+        String id = (d.id() != null && !d.id().isBlank()) ? d.id().trim() : nextId(BUCKET_DEPARTAMENTS);
+        Departament saved = new Departament(id, d.institutionId(), d.campusId(), d.code(), d.name(), d.description(), d.active());
+        upsertByIdOrLogicalId(BUCKET_DEPARTAMENTS, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    @Override
+    public Departament findDepartamentById(String id) {
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_DEPARTAMENTS, id);
+        return doc != null ? DomainMapper.toDepartament(doc) : null;
+    }
+
+    @Override
+    public List<Departament> findAllDepartaments() {
+        return client.findAllBucketRecords(database, BUCKET_DEPARTAMENTS).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toDepartament)
+                .sorted(Comparator.comparing(Departament::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public List<Departament> findDepartamentsByCampus(String campusId) {
+        if (campusId == null || campusId.isBlank()) return findAllDepartaments();
+        String target = campusId.trim();
+        return findAllDepartaments().stream()
+                .filter(d -> target.equalsIgnoreCase(d.campusId()))
+                .toList();
+    }
+
+    @Override
+    public List<Departament> findDepartamentsByInstitution(String institutionId) {
+        if (institutionId == null || institutionId.isBlank()) return findAllDepartaments();
+        String target = institutionId.trim();
+        return findAllDepartaments().stream()
+                .filter(d -> target.equalsIgnoreCase(d.institutionId()))
+                .toList();
+    }
+
+    @Override
+    public boolean deleteDepartament(String id) {
+        return deleteDocByIdOrLogicalId(BUCKET_DEPARTAMENTS, id);
+    }
+
+    @Override
+    public UserAccount saveUserAccount(UserAccount u) {
+        String id = (u.id() != null && !u.id().isBlank()) ? u.id().trim() : nextId(BUCKET_USER_ACCOUNTS);
+        UserAccount saved = new UserAccount(
+                id, u.username(), u.fullName(), u.email(), u.phone(),
+                u.roles(), u.institutionIds(), u.campusIds(), u.departamentIds(), u.active());
+        upsertByIdOrLogicalId(BUCKET_USER_ACCOUNTS, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    @Override
+    public UserAccount findUserAccountById(String id) {
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_USER_ACCOUNTS, id);
+        return doc != null ? DomainMapper.toUserAccount(doc, id) : null;
+    }
+
+    @Override
+    public UserAccount findUserAccountByUsername(String username) {
+        if (username == null || username.isBlank()) return null;
+        String target = username.trim();
+        return findAllUserAccounts().stream()
+                .filter(u -> target.equalsIgnoreCase(u.username()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    @Override
+    public List<UserAccount> findAllUserAccounts() {
+        return client.findAllBucketRecords(database, BUCKET_USER_ACCOUNTS).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toUserAccount(d, ""))
+                .sorted(Comparator.comparing(UserAccount::username, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public boolean deleteUserAccount(String id) {
+        return deleteDocByIdOrLogicalId(BUCKET_USER_ACCOUNTS, id);
+    }
 
     // ================= USUARIOS DEL SISTEMA =================
 
@@ -650,14 +847,15 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     public Proyecto saveProyecto(Proyecto p) {
         String id = (p.id() != null && !p.id().isBlank()) ? p.id().trim() : nextId(BUCKET_PROYECTOS);
-        long num = p.numeroSecuencial() > 0 ? p.numeroSecuencial() : nextNumeroProyecto();
+        Departament dep = p.departament() != null ? p.departament() : DomainMapper.DEFAULT_DEPARTAMENT;
+        long num = p.numeroSecuencial() > 0 ? p.numeroSecuencial() : nextNumeroProyecto(dep.id());
         String codigo = (p.codigoProyecto() != null && !p.codigoProyecto().isBlank())
-                ? p.codigoProyecto() : String.format("PRY-%04d", num);
+                ? p.codigoProyecto() : String.format("%s-PRY-%04d", dep.code(), num);
         Proyecto saved = new Proyecto(
-                id, p.clienteId(), p.sucursalId(), num, codigo, p.nombreProyecto(),
+                id, p.clienteId(), dep, num, codigo, p.nombreProyecto(),
                 p.direccionUbicacion(), p.telefono(), p.email(), p.representante());
         client.upsertBucketRecord(database, ENGINE, BUCKET_PROYECTOS, id, DomainMapper.toMap(saved));
-        seqProyecto.accumulateAndGet(num, Math::max);
+        counter(seqProyectoByDept, dep.id()).accumulateAndGet(num, Math::max);
         return saved;
     }
 
@@ -682,6 +880,14 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
                 .toList();
     }
 
+    public List<Proyecto> findProyectosByDepartament(String departamentId) {
+        if (departamentId == null || departamentId.isBlank()) return findAllProyectos();
+        String target = departamentId.trim();
+        return findAllProyectos().stream()
+                .filter(p -> p.departament() != null && target.equalsIgnoreCase(p.departament().id()))
+                .toList();
+    }
+
     public boolean deleteProyecto(String id) {
         return id != null && !id.isBlank() && client.deleteBucketRecord(database, ENGINE, BUCKET_PROYECTOS, id.trim());
     }
@@ -690,13 +896,14 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     public Cotizacion saveCotizacion(Cotizacion c) {
         String id = (c.id() != null && !c.id().isBlank()) ? c.id().trim() : nextId(BUCKET_COTIZACIONES);
+        Departament dep = c.departament() != null ? c.departament() : DomainMapper.DEFAULT_DEPARTAMENT;
         Cotizacion saved = new Cotizacion(
-                id, c.sucursalId(), c.numeroCotizacion(), c.codigoCotizacion(), c.fechaEmision(),
+                id, dep, c.numeroCotizacion(), c.codigoCotizacion(), c.fechaEmision(),
                 c.laboratorio(), c.categoriaEnsayo(), c.lugarEnsayo(), c.clienteId(), c.proyectoId(),
                 c.items(), c.costoTotal(), c.diasHabilesEntrega(), c.observacion(), c.clausulasIds(),
                 c.estado(), c.usuarioEmisorId(), c.timestampCreacion());
         client.upsertBucketRecord(database, ENGINE, BUCKET_COTIZACIONES, id, DomainMapper.toMap(saved));
-        seqCotizacion.accumulateAndGet(saved.numeroCotizacion(), Math::max);
+        counter(seqCotizacionByDept, dep.id()).accumulateAndGet(saved.numeroCotizacion(), Math::max);
         return saved;
     }
 
@@ -714,12 +921,21 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
                 .toList();
     }
 
+    public List<Cotizacion> findCotizacionesByDepartament(String departamentId) {
+        if (departamentId == null || departamentId.isBlank()) return findAllCotizaciones();
+        String target = departamentId.trim();
+        return findAllCotizaciones().stream()
+                .filter(c -> c.departament() != null && target.equalsIgnoreCase(c.departament().id()))
+                .toList();
+    }
+
     // ================= ORDENES DE TRABAJO =================
 
     public OrdenTrabajo saveOrden(OrdenTrabajo o) {
         String id = (o.id() != null && !o.id().isBlank()) ? o.id().trim() : nextId(BUCKET_ORDENES);
+        Departament dep = o.departament() != null ? o.departament() : DomainMapper.DEFAULT_DEPARTAMENT;
         OrdenTrabajo saved = new OrdenTrabajo(
-                id, o.sucursalId(), o.numeroOrden(), o.codigoOrden(), o.cotizacionId(), o.fechaRegistro(),
+                id, dep, o.numeroOrden(), o.codigoOrden(), o.cotizacionId(), o.fechaRegistro(),
                 o.laboratorio(), o.departamento(), o.categoriaEnsayo(), o.clienteId(), o.proyectoId(),
                 o.tecnicosAsignadosIds(), o.conductorAyudanteId(), o.tipoServicio(), o.numeroConvenio(),
                 o.notaSolicitud(), o.modalidadPago(), o.items(), o.granTotal(), o.abonoSugerido(),
@@ -727,7 +943,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
                 o.diasConservacionMuestra(), o.especificacionesMuestra(), o.codigoInformeCEI(),
                 o.historialAjustes(), o.estado(), o.motivoAnulacion(), o.usuarioRegistroId(), o.timestampCreacion());
         client.upsertBucketRecord(database, ENGINE, BUCKET_ORDENES, id, DomainMapper.toMap(saved));
-        seqOrden.accumulateAndGet(saved.numeroOrden(), Math::max);
+        counter(seqOrdenByDept, dep.id()).accumulateAndGet(saved.numeroOrden(), Math::max);
         return saved;
     }
 
@@ -745,16 +961,25 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
                 .toList();
     }
 
+    public List<OrdenTrabajo> findOrdenesByDepartament(String departamentId) {
+        if (departamentId == null || departamentId.isBlank()) return findAllOrdenes();
+        String target = departamentId.trim();
+        return findAllOrdenes().stream()
+                .filter(o -> o.departament() != null && target.equalsIgnoreCase(o.departament().id()))
+                .toList();
+    }
+
     // ================= FACTURAS =================
 
     public Factura saveFactura(Factura f) {
         String id = (f.id() != null && !f.id().isBlank()) ? f.id().trim() : nextId(BUCKET_FACTURAS);
+        Departament dep = f.departament() != null ? f.departament() : DomainMapper.DEFAULT_DEPARTAMENT;
         Factura saved = new Factura(
-                id, f.sucursalId(), f.ordenTrabajoId(), f.numeroFacturaFiscal(), f.fechaFactura(),
+                id, dep, f.ordenTrabajoId(), f.numeroFacturaFiscal(), f.fechaFactura(),
                 f.subtotalServicios(), f.cargoTransporte(), f.cargoHonorariosTecnicos(), f.descuento(),
                 f.totalAPagar(), f.estado(), f.usuarioFacturadorId());
         client.upsertBucketRecord(database, ENGINE, BUCKET_FACTURAS, id, DomainMapper.toMap(saved));
-        seqFactura.accumulateAndGet(saved.numeroFacturaFiscal(), Math::max);
+        counter(seqFacturaByDept, dep.id()).accumulateAndGet(saved.numeroFacturaFiscal(), Math::max);
         return saved;
     }
 
@@ -769,6 +994,14 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
                 .filter(Objects::nonNull)
                 .map(d -> DomainMapper.toFactura(d, ""))
                 .sorted(Comparator.comparingLong(Factura::numeroFacturaFiscal).reversed())
+                .toList();
+    }
+
+    public List<Factura> findFacturasByDepartament(String departamentId) {
+        if (departamentId == null || departamentId.isBlank()) return findAllFacturas();
+        String target = departamentId.trim();
+        return findAllFacturas().stream()
+                .filter(f -> f.departament() != null && target.equalsIgnoreCase(f.departament().id()))
                 .toList();
     }
 }

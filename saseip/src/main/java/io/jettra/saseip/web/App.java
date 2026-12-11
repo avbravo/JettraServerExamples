@@ -87,10 +87,15 @@ public class App {
     }
 
     private void registerRoutes() {
-        // ---- Login & Logout ----
+        // ---- Login & Logout (RF-22: Cascada Institution -> Campus -> Departament) ----
         server.get("/login", (req, res) -> {
             String err = req.getQueryParam("err");
-            String html = fluxRenderer.render(new LoginFluxView(err, apiClient.getBaseUrl()), "SASEIP — Acceso Personal Autorizado");
+            List<Map<String, Object>> institutions = apiClient.listInstitutions(null, null);
+            List<Map<String, Object>> campuses = apiClient.listCampuses(null, null, null);
+            List<Map<String, Object>> departaments = apiClient.listDepartaments(null, null, null, null);
+            String html = fluxRenderer.render(
+                    new LoginFluxView(err, apiClient.getBaseUrl(), institutions, campuses, departaments),
+                    "SASEIP — Acceso Personal Autorizado");
             res.html(html);
         });
 
@@ -98,15 +103,61 @@ public class App {
             Map<String, List<String>> form = parseForm(req);
             String user = first(form, "username", "");
             String pass = first(form, "password", "");
-            String sucursal = first(form, "sucursal", "Centro Regional de Azuero - UTP");
+            String institutionId = first(form, "institutionId", UserSession.DEFAULT_INSTITUTION_ID);
+            String campusId = first(form, "campusId", UserSession.DEFAULT_CAMPUS_ID);
+            String departamentId = first(form, "departamentId", UserSession.DEFAULT_DEPARTAMENT_ID);
 
             var login = apiClient.authenticate(user, pass);
             if (!login.ok()) {
                 redirect(res, "/login?err=" + enc(login.error()));
                 return;
             }
+
+            // Verificar asignación de departamento si el usuario tiene departamentos explícitos (y no es ADMIN)
+            boolean isAdmin = login.roles().stream().anyMatch(r -> "ADMIN".equalsIgnoreCase(r) || "ADMINISTRADOR".equalsIgnoreCase(r));
+            if (!isAdmin && !login.departamentIds().isEmpty()) {
+                boolean allowed = login.departamentIds().stream().anyMatch(d -> d.equalsIgnoreCase(departamentId));
+                if (!allowed) {
+                    redirect(res, "/login?err=" + enc("El usuario '" + login.username() + "' no tiene permiso asignado para el departamento seleccionado."));
+                    return;
+                }
+            }
+
+            // Resolver nombres/códigos reales de Institution, Campus y Departament
+            String instName = UserSession.DEFAULT_INSTITUTION_NAME;
+            String campName = UserSession.DEFAULT_CAMPUS_NAME;
+            String deptCode = UserSession.DEFAULT_DEPARTAMENT_CODE;
+            String deptName = UserSession.DEFAULT_DEPARTAMENT_NAME;
+
+            Map<String, Object> instObj = apiClient.getInstitution(login.jwtToken(), institutionId);
+            if (instObj != null && !instObj.containsKey("error") && instObj.get("name") != null) {
+                String code = String.valueOf(instObj.getOrDefault("code", "")).trim();
+                String name = String.valueOf(instObj.getOrDefault("name", "")).trim();
+                instName = !code.isBlank() ? code : name;
+            }
+            Map<String, Object> campObj = apiClient.getCampus(login.jwtToken(), campusId);
+            if (campObj != null && !campObj.containsKey("error") && campObj.get("name") != null) {
+                campName = String.valueOf(campObj.get("name")).trim();
+            }
+            Map<String, Object> deptObj = apiClient.getDepartament(login.jwtToken(), departamentId);
+            if (deptObj != null && !deptObj.containsKey("error") && deptObj.get("name") != null) {
+                deptCode = String.valueOf(deptObj.getOrDefault("code", deptCode)).trim();
+                deptName = String.valueOf(deptObj.getOrDefault("name", deptName)).trim();
+                if (deptObj.get("institutionId") != null && !String.valueOf(deptObj.get("institutionId")).isBlank()) {
+                    institutionId = String.valueOf(deptObj.get("institutionId")).trim();
+                }
+                if (deptObj.get("campusId") != null && !String.valueOf(deptObj.get("campusId")).isBlank()) {
+                    campusId = String.valueOf(deptObj.get("campusId")).trim();
+                }
+            }
+
             UserSession session = sessionManager.createSession(
-                    login.username(), login.fullName(), sucursal, login.roles(), login.jwtToken());
+                    login.username(), login.fullName(),
+                    institutionId, instName,
+                    campusId, campName,
+                    departamentId, deptCode, deptName,
+                    login.departamentIds(),
+                    login.roles(), login.jwtToken());
             sessionManager.attachCookie(res, session);
             redirect(res, "/dashboard");
         });
@@ -145,6 +196,13 @@ public class App {
             payload.put("backendUrl", apiClient.getBaseUrl());
             payload.put("username", session.username());
             payload.put("fullName", session.displayName());
+            payload.put("institutionId", session.institutionId());
+            payload.put("institutionName", session.institutionName());
+            payload.put("campusId", session.campusId());
+            payload.put("campusName", session.campusName());
+            payload.put("departamentId", session.departamentId());
+            payload.put("departamentCode", session.departamentCode());
+            payload.put("departamentName", session.departamentName());
             payload.put("roles", session.roles());
             payload.put("activeSessions", sessionManager.activeSessionCount());
             payload.put("ping", ping);
@@ -152,21 +210,157 @@ public class App {
             res.json(payload);
         }));
 
+        // ---- Estructura Institucional & Usuarios (RF-22): /institutions, /campus, /departaments, /usuarios ----
+        server.get("/institutions", (req, res) -> withSession(req, res, session -> {
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> institutions = apiClient.listInstitutions(session.jwtToken(), q);
+            Map<String, Object> editing = findById(institutions, editId);
+            renderPage(res, "Instituciones", "institutions", session, req,
+                    OrganizacionFluxView.buildInstitutions(institutions, editing, q, page, size));
+        }));
+
+        server.post("/institutions", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.createInstitution(session.jwtToken(), buildInstitutionPayload(form));
+            redirectResult(res, "/institutions", result, "Institución registrada correctamente.");
+        }));
+
+        server.post("/institutions/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "institutionId", "");
+            Map<String, Object> result = apiClient.updateInstitution(session.jwtToken(), id, buildInstitutionPayload(form));
+            redirectResult(res, "/institutions", result, "Institución actualizada correctamente.");
+        }));
+
+        server.post("/institutions/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.deleteInstitution(session.jwtToken(), first(form, "institutionId", ""));
+            redirectResult(res, "/institutions", result, "Institución eliminada correctamente.");
+        }));
+
+        server.get("/campus", (req, res) -> withSession(req, res, session -> {
+            String instId = req.getQueryParam("institutionId");
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> institutions = apiClient.listInstitutions(session.jwtToken(), null);
+            List<Map<String, Object>> campuses = apiClient.listCampuses(session.jwtToken(), instId, q);
+            Map<String, Object> editing = findById(campuses, editId);
+            renderPage(res, "Campus / Sedes Regionales", "campus", session, req,
+                    OrganizacionFluxView.buildCampuses(institutions, campuses, instId, editing, q, page, size));
+        }));
+
+        server.post("/campus", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> payload = buildCampusPayload(form);
+            String iid = String.valueOf(payload.getOrDefault("institutionId", ""));
+            String target = iid.isBlank() ? "/campus" : "/campus?institutionId=" + enc(iid);
+            Map<String, Object> result = apiClient.createCampus(session.jwtToken(), payload);
+            redirectResult(res, target, result, "Campus registrado correctamente.");
+        }));
+
+        server.post("/campus/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "campusId", "");
+            Map<String, Object> payload = buildCampusPayload(form);
+            Map<String, Object> result = apiClient.updateCampus(session.jwtToken(), id, payload);
+            redirectResult(res, "/campus", result, "Campus actualizado correctamente.");
+        }));
+
+        server.post("/campus/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.deleteCampus(session.jwtToken(), first(form, "campusId", ""));
+            redirectResult(res, "/campus", result, "Campus eliminado correctamente.");
+        }));
+
+        server.get("/departaments", (req, res) -> withSession(req, res, session -> {
+            String instId = req.getQueryParam("institutionId");
+            String campId = req.getQueryParam("campusId");
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> institutions = apiClient.listInstitutions(session.jwtToken(), null);
+            List<Map<String, Object>> campuses = apiClient.listCampuses(session.jwtToken(), null, null);
+            List<Map<String, Object>> departaments = apiClient.listDepartaments(session.jwtToken(), instId, campId, q);
+            Map<String, Object> editing = findById(departaments, editId);
+            renderPage(res, "Departamentos por Campus", "departaments", session, req,
+                    OrganizacionFluxView.buildDepartaments(institutions, campuses, departaments, instId, campId, editing, q, page, size));
+        }));
+
+        server.post("/departaments", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> payload = buildDepartamentPayload(form);
+            Map<String, Object> result = apiClient.createDepartament(session.jwtToken(), payload);
+            redirectResult(res, "/departaments", result, "Departamento registrado correctamente.");
+        }));
+
+        server.post("/departaments/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "departamentId", "");
+            Map<String, Object> result = apiClient.updateDepartament(session.jwtToken(), id, buildDepartamentPayload(form));
+            redirectResult(res, "/departaments", result, "Departamento actualizado correctamente.");
+        }));
+
+        server.post("/departaments/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.deleteDepartament(session.jwtToken(), first(form, "departamentId", ""));
+            redirectResult(res, "/departaments", result, "Departamento eliminado correctamente.");
+        }));
+
+        server.get("/usuarios", (req, res) -> withSession(req, res, session -> {
+            String deptId = req.getQueryParam("departamentId");
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> institutions = apiClient.listInstitutions(session.jwtToken(), null);
+            List<Map<String, Object>> campuses = apiClient.listCampuses(session.jwtToken(), null, null);
+            List<Map<String, Object>> departaments = apiClient.listDepartaments(session.jwtToken(), null, null, null);
+            List<Map<String, Object>> usuarios = apiClient.listUsuarios(session.jwtToken(), deptId, q);
+            Map<String, Object> editing = findById(usuarios, editId);
+            renderPage(res, "Usuarios, Roles y Asignación de Departamentos", "usuarios", session, req,
+                    OrganizacionFluxView.buildUsuarios(institutions, campuses, departaments, usuarios, deptId, editing, q, page, size));
+        }));
+
+        server.post("/usuarios", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.createUsuario(session.jwtToken(), buildUsuarioPayload(form));
+            redirectResult(res, "/usuarios", result, "Usuario y asignaciones registrados correctamente.");
+        }));
+
+        server.post("/usuarios/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "usuarioId", "");
+            Map<String, Object> result = apiClient.updateUsuario(session.jwtToken(), id, buildUsuarioPayload(form));
+            redirectResult(res, "/usuarios", result, "Usuario actualizado correctamente.");
+        }));
+
+        server.post("/usuarios/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> result = apiClient.deleteUsuario(session.jwtToken(), first(form, "usuarioId", ""));
+            redirectResult(res, "/usuarios", result, "Usuario eliminado correctamente.");
+        }));
+
         // ---- Producción & Agrimensura (Vistas de Unidad Ejecutora) ----
         server.get("/produccion", (req, res) -> withSession(req, res, session -> {
-            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "PRODUCCION");
-            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
+            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "PRODUCCION", session.departamentId());
+            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken(), session.departamentId());
             List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
             Widget content = CotizacionOrdenFluxView.buildOrdenes(cots, tecs, ordenes, "", session);
-            renderPage(res, "Taller de Producción ", "produccion", session, req, content);
+            renderPage(res, "Taller de Producción — " + session.departamentName(), "produccion", session, req, content);
         }));
 
         server.get("/agrimensura", (req, res) -> withSession(req, res, session -> {
-            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "AGRIMENSURA");
-            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
+            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), "AGRIMENSURA", session.departamentId());
+            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken(), session.departamentId());
             List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
             Widget content = CotizacionOrdenFluxView.buildOrdenes(cots, tecs, ordenes, "", session);
-            renderPage(res, "Servicios de Agrimensura y Topografía", "agrimensura", session, req, content);
+            renderPage(res, "Servicios de Agrimensura — " + session.departamentName(), "agrimensura", session, req, content);
         }));
 
         // ---- División Territorial: Países, Provincias, Distritos y Corregimientos (CRUD JettraFluxModal) ----
@@ -968,32 +1162,36 @@ public class App {
                     .body(xls);
         }));
 
-        // ---- Proyectos (con paginación, CRUD, Imprimir y Exportar XLS) ----
+        // ---- Proyectos (con paginación, CRUD, Imprimir, Exportar XLS y secuencia por Departament RF-22) ----
         server.get("/proyectos", (req, res) -> withSession(req, res, session -> {
             String clienteId = req.getQueryParam("clienteId");
             String editId = req.getQueryParam("editId");
             int page = parseIntOr(req.getQueryParam("page"), 1);
             int size = parseIntOr(req.getQueryParam("size"), 10);
             List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), null);
-            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId);
+            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId, session.departamentId());
             Map<String, Object> editingProyecto = findById(proyectos, editId);
             if (editingProyecto == null && editId != null && !editId.isBlank() && clienteId != null && !clienteId.isBlank()) {
-                editingProyecto = findById(apiClient.listProyectos(session.jwtToken(), null), editId);
+                editingProyecto = findById(apiClient.listProyectos(session.jwtToken(), null, session.departamentId()), editId);
             }
-            renderPage(res, "Proyectos y Representantes en Obra", "proyectos", session, req,
+            renderPage(res, "Proyectos — " + session.departamentName(), "proyectos", session, req,
                     ClientesProyectosFluxView.buildProyectos(clientes, proyectos, clienteId, editingProyecto, page, size));
         }));
 
         server.post("/proyectos", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> result = apiClient.createProyecto(session.jwtToken(), buildProyectoPayload(form));
-            redirectResult(res, "/proyectos", result, "Proyecto registrado con número secuencial automático.");
+            Map<String, Object> payload = buildProyectoPayload(form);
+            payload.put("departamentId", session.departamentId());
+            Map<String, Object> result = apiClient.createProyecto(session.jwtToken(), payload);
+            redirectResult(res, "/proyectos", result, "Proyecto registrado con número secuencial de " + session.departamentName() + ".");
         }));
 
         server.post("/proyectos/editar", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "proyectoId", "");
-            Map<String, Object> result = apiClient.updateProyecto(session.jwtToken(), id, buildProyectoPayload(form));
+            Map<String, Object> payload = buildProyectoPayload(form);
+            payload.put("departamentId", session.departamentId());
+            Map<String, Object> result = apiClient.updateProyecto(session.jwtToken(), id, payload);
             redirectResult(res, "/proyectos", result, "Proyecto actualizado correctamente.");
         }));
 
@@ -1006,14 +1204,14 @@ public class App {
 
         server.get("/proyectos/imprimir", (req, res) -> withSession(req, res, session -> {
             String clienteId = req.getQueryParam("clienteId");
-            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId);
+            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId, session.departamentId());
             List<String> headers = List.of(
                     "Código", "No.", "Proyecto", "Ubicación", "Teléfono", "Email", "Residente de Obra");
             List<List<Widget>> rows = toProyectoPrintRows(proyectos);
             String clienteSummary = formatProyectoClienteSummary(session.jwtToken(), clienteId);
             Widget doc = PrintableDocumentViews.buildCatalogPrintViewWidgets(
-                    "HISTORIAL DE PROYECTOS POR CLIENTE",
-                    "Catálogo Maestro de Proyectos de Obra",
+                    "HISTORIAL DE PROYECTOS POR CLIENTE (" + session.departamentName() + ")",
+                    "Catálogo Maestro de Proyectos de Obra — " + session.departamentContext(),
                     "Cliente: ",
                     clienteSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Proyectos"));
@@ -1021,15 +1219,16 @@ public class App {
 
         server.get("/proyectos/exportar-xls", (req, res) -> withSession(req, res, session -> {
             String clienteId = req.getQueryParam("clienteId");
-            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId);
+            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId, session.departamentId());
             List<String> headers = List.of(
                     "Código", "No.", "Proyecto", "Ubicación", "Teléfono", "Email",
                     "Residente de Obra", "ID Residente", "DV Residente", "Tel. Residente");
             List<List<String>> rows = toProyectoExportRows(proyectos);
-            String clienteSummary = "Cliente: " + formatProyectoClienteSummary(session.jwtToken(), clienteId);
+            String clienteSummary = "Cliente: " + formatProyectoClienteSummary(session.jwtToken(), clienteId)
+                    + " | Departamento: " + session.departamentContext();
             String emittedAt = "Fecha y Hora: " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"));
             byte[] xls = SaseipFluxUi.exportToXlsBytes(
-                    "Proyectos", "Historial de Proyectos por Cliente — SASEIP", clienteSummary, emittedAt, headers, rows);
+                    "Proyectos", "Historial de Proyectos por Cliente — " + session.departamentName(), clienteSummary, emittedAt, headers, rows);
             res.contentType("application/vnd.ms-excel; charset=UTF-8")
                     .header("Content-Disposition", "attachment; filename=\"SASEIP_Proyectos.xls\"")
                     .body(xls);
@@ -1233,13 +1432,13 @@ public class App {
                     .body(xls);
         }));
 
-        // ---- Centro E. I.: Cotizaciones (RC-LSEMA-001 / DG-LSEMA-003) ----
+        // ---- Centro E. I.: Cotizaciones (RC-LSEMA-001 / DG-LSEMA-003) por Departament RF-22 ----
         server.get("/centro-ei/cotizaciones", (req, res) -> withSession(req, res, session -> {
             List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), null);
-            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), null);
+            List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), null, session.departamentId());
             List<Map<String, Object>> normas = apiClient.listNormas(session.jwtToken(), null);
-            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
-            renderPage(res, "Cotizaciones Dinámicas", "cotizaciones", session, req,
+            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken(), session.departamentId());
+            renderPage(res, "Cotizaciones — " + session.departamentName(), "cotizaciones", session, req,
                     CotizacionOrdenFluxView.buildCotizaciones(clientes, proyectos, normas, cots));
         }));
 
@@ -1255,6 +1454,7 @@ public class App {
                 }
             }
             Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("departamentId", session.departamentId());
             payload.put("clienteId", first(form, "clienteId", ""));
             payload.put("proyectoId", first(form, "proyectoId", ""));
             payload.put("categoriaEnsayo", first(form, "categoriaEnsayo", "OTROS"));
@@ -1264,7 +1464,7 @@ public class App {
             payload.put("items", items);
 
             Map<String, Object> result = apiClient.createCotizacion(session.jwtToken(), payload);
-            redirectResult(res, "/centro-ei/cotizaciones", result, "Cotización emitida con número secuencial.");
+            redirectResult(res, "/centro-ei/cotizaciones", result, "Cotización emitida con número secuencial de " + session.departamentName() + ".");
         }));
 
         server.get("/centro-ei/cotizaciones/{id}/preview", (req, res) -> withSession(req, res, session -> {
@@ -1273,19 +1473,20 @@ public class App {
             res.html(fluxRenderer.render(PrintableDocumentViews.buildCotizacionDg003(cot, session.displayName()), title));
         }));
 
-        // ---- Centro E. I.: Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018) ----
+        // ---- Centro E. I.: Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018) por Departament RF-22 ----
         server.get("/centro-ei/ordenes", (req, res) -> withSession(req, res, session -> {
             String fromCot = req.getQueryParam("fromCotizacion");
-            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken());
+            List<Map<String, Object>> cots = apiClient.listCotizaciones(session.jwtToken(), session.departamentId());
             List<Map<String, Object>> tecs = apiClient.listTecnicos(session.jwtToken());
-            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null);
-            renderPage(res, "Órdenes de Trabajo", "ordenes", session, req,
+            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null, session.departamentId());
+            renderPage(res, "Órdenes de Trabajo — " + session.departamentName(), "ordenes", session, req,
                     CotizacionOrdenFluxView.buildOrdenes(cots, tecs, ordenes, fromCot, session));
         }));
 
         server.post("/centro-ei/ordenes", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("departamentId", session.departamentId());
             payload.put("cotizacionId", first(form, "cotizacionId", ""));
             payload.put("departamento", first(form, "departamento", "CENTRO_EXPERIMENTAL"));
             payload.put("tecnicosAsignadosIds", form.getOrDefault("tecnicoId", List.of()));
@@ -1301,7 +1502,7 @@ public class App {
             if (!abono.isBlank()) payload.put("abonoRegistrado", parseDoubleOr(abono, 0.0));
 
             Map<String, Object> result = apiClient.createOrden(session.jwtToken(), payload);
-            redirectResult(res, "/centro-ei/ordenes", result, "Orden de Trabajo generada correctamente.");
+            redirectResult(res, "/centro-ei/ordenes", result, "Orden de Trabajo generada correctamente en " + session.departamentName() + ".");
         }));
 
         server.post("/centro-ei/ordenes/ajuste", (req, res) -> withSession(req, res, session -> {
@@ -1327,25 +1528,25 @@ public class App {
             res.html(fluxRenderer.render(PrintableDocumentViews.buildOrdenRa018(ord, session.displayName()), title));
         }));
 
-        // ---- Facturación Externa & Reimpresión Universal ----
+        // ---- Facturación Externa & Reimpresión Universal por Departament RF-22 ----
         server.get("/centro-ei/facturas", (req, res) -> withSession(req, res, session -> {
             String ordenId = req.getQueryParam("ordenId");
-            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null);
-            List<Map<String, Object>> facturas = apiClient.listFacturas(session.jwtToken());
-            renderPage(res, "Facturación Externa & Reimpresión Universal", "facturas", session, req,
+            List<Map<String, Object>> ordenes = apiClient.listOrdenes(session.jwtToken(), null, session.departamentId());
+            List<Map<String, Object>> facturas = apiClient.listFacturas(session.jwtToken(), session.departamentId());
+            renderPage(res, "Facturación — " + session.departamentName(), "facturas", session, req,
                     FacturasInformesFluxView.buildFacturasYReimpresion(ordenes, facturas, ordenId));
         }));
 
         server.post("/centro-ei/facturas", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> payload = Map.of(
-                    "ordenTrabajoId", first(form, "ordenTrabajoId", ""),
-                    "cargoTransporte", parseDoubleOr(first(form, "cargoTransporte", "0"), 0.0),
-                    "cargoHonorariosTecnicos", parseDoubleOr(first(form, "cargoHonorariosTecnicos", "0"), 0.0),
-                    "descuento", parseDoubleOr(first(form, "descuento", "0"), 0.0)
-            );
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("departamentId", session.departamentId());
+            payload.put("ordenTrabajoId", first(form, "ordenTrabajoId", ""));
+            payload.put("cargoTransporte", parseDoubleOr(first(form, "cargoTransporte", "0"), 0.0));
+            payload.put("cargoHonorariosTecnicos", parseDoubleOr(first(form, "cargoHonorariosTecnicos", "0"), 0.0));
+            payload.put("descuento", parseDoubleOr(first(form, "descuento", "0"), 0.0));
             Map<String, Object> result = apiClient.createFactura(session.jwtToken(), payload);
-            redirectResult(res, "/centro-ei/facturas", result, "Comprobante de Factura emitido exitosamente.");
+            redirectResult(res, "/centro-ei/facturas", result, "Comprobante de Factura emitido en " + session.departamentName() + ".");
         }));
 
         server.get("/centro-ei/facturas/{id}/preview", (req, res) -> withSession(req, res, session -> {
@@ -1357,7 +1558,7 @@ public class App {
         server.get("/centro-ei/reimprimir", (req, res) -> withSession(req, res, session -> {
             String tipo = req.getQueryParam("tipo");
             String numero = req.getQueryParam("numero");
-            Map<String, Object> doc = apiClient.reimprimir(session.jwtToken(), tipo, numero);
+            Map<String, Object> doc = apiClient.reimprimir(session.jwtToken(), tipo, numero, session.departamentId());
             if (doc.containsKey("error")) {
                 redirect(res, "/centro-ei/facturas?err=" + enc(String.valueOf(doc.get("error"))));
                 return;
@@ -1430,6 +1631,54 @@ public class App {
         SaseipLayoutView layout = new SaseipLayoutView(
                 title, activeMenu, session, apiClient.getBaseUrl(), ok, err, contentWidget);
         res.html(fluxRenderer.render(layout, "SASEIP — " + title));
+    }
+
+    private static Map<String, Object> buildInstitutionPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("code", first(form, "code", ""));
+        payload.put("name", first(form, "name", ""));
+        payload.put("ruc", first(form, "ruc", ""));
+        payload.put("dv", first(form, "dv", "0"));
+        payload.put("address", first(form, "address", ""));
+        payload.put("active", !"false".equalsIgnoreCase(first(form, "active", "true")));
+        return payload;
+    }
+
+    private static Map<String, Object> buildCampusPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("institutionId", first(form, "institutionId", ""));
+        payload.put("code", first(form, "code", ""));
+        payload.put("name", first(form, "name", ""));
+        payload.put("province", first(form, "province", ""));
+        payload.put("address", first(form, "address", ""));
+        payload.put("phone", first(form, "phone", ""));
+        payload.put("active", !"false".equalsIgnoreCase(first(form, "active", "true")));
+        return payload;
+    }
+
+    private static Map<String, Object> buildDepartamentPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("institutionId", first(form, "institutionId", ""));
+        payload.put("campusId", first(form, "campusId", ""));
+        payload.put("code", first(form, "code", ""));
+        payload.put("name", first(form, "name", ""));
+        payload.put("description", first(form, "description", ""));
+        payload.put("active", !"false".equalsIgnoreCase(first(form, "active", "true")));
+        return payload;
+    }
+
+    private static Map<String, Object> buildUsuarioPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("username", first(form, "username", ""));
+        payload.put("fullName", first(form, "fullName", ""));
+        String pwd = first(form, "password", "");
+        if (!pwd.isBlank()) payload.put("password", pwd);
+        payload.put("email", first(form, "email", ""));
+        payload.put("phone", first(form, "phone", ""));
+        payload.put("roles", form.getOrDefault("roles", List.of("SECRETARIA_RECEPCION")));
+        payload.put("departamentIds", form.getOrDefault("departamentIds", List.of()));
+        payload.put("active", !"false".equalsIgnoreCase(first(form, "active", "true")));
+        return payload;
     }
 
     private static Map<String, Object> buildEmpresaPayload(Map<String, List<String>> form) {
@@ -2161,6 +2410,7 @@ public class App {
         System.out.println("==================================================================================");
         System.out.println(" -> Login SASEIP                : http://localhost:" + port + "/login");
         System.out.println(" -> Dashboard                   : http://localhost:" + port + "/dashboard");
+        System.out.println(" -> Estructura Institucional    : http://localhost:" + port + "/institutions | /campus | /departaments | /usuarios");
         System.out.println(" -> Empresas & Sucursales       : http://localhost:" + port + "/empresas | /sucursales");
         System.out.println(" -> Clientes (DG-LSEMA-013)     : http://localhost:" + port + "/clientes");
         System.out.println(" -> Proyectos & Acuerdos        : http://localhost:" + port + "/proyectos | /acuerdos");

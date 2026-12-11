@@ -1,0 +1,4 @@
+[
+  {"name":"Veraguas","phone":"998-3950","active":true,"address":"Santiago de Veraguas, Vía Interamericana","institutionId":"INST-UTP","id":"CAMP-VERAGUAS","province":"Veraguas","_version":1,"code":"VERAGUAS","_updatedAt":"2026-12-11T21:00:27.844271989Z","_id":"CAMP-VERAGUAS"},
+  {"name":"Azuero","phone":"926-0560 / 0561 / 0562","active":true,"address":"La Villa de Los Santos, Barriada La Heroica","institutionId":"INST-UTP","id":"CAMP-AZUERO","province":"Los Santos","_version":1,"code":"AZUERO","_updatedAt":"2026-12-11T21:00:27.659065256Z","_id":"CAMP-AZUERO"}
+]

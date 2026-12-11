@@ -294,3 +294,19 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
 - **Record de dominio (`io.jettra.saseip.domain.Acuerdo`):** Modela `id`, `acuerdo`, `Cliente cliente`, `descripcion`, `monto` (`BigDecimal`), `fechainicio` (`LocalDate`) y `fechafin` (`LocalDate`).
 - **Repositorio (`AcuerdoRepository` / `SaseipJettraRepository`):** Persistido en el bucket `Acuerdos` con índices `idx_acuerdos_codigo` y `idx_acuerdos_cliente`.
 - **Lógica y REST (`SaseipService` / `AcuerdoResource`):** Endpoints `GET/POST /api/v1/acuerdos` (`?clienteId=&q=`) y `GET/PUT/DELETE /api/v1/acuerdos/{id}` expuestos en Swagger-UI, validando unicidad del código `acuerdo`, existencia del `Cliente`, monto no negativo y `fechafin >= fechainicio`.
+
+### RF-22 — Estructura Institucional (`Institution`, `Campus`, `Departament`), Usuarios Multi-Departamento y Secuencias por Departamento
+- **Nuevos Records del Dominio:**
+  - `Institution` (`id, code, name, ruc, dv, address, active`)
+  - `Campus` (`id, institutionId, code, name, province, address, phone, active`)
+  - `Departament` (`id, institutionId, campusId, code, name, description, active`)
+  - `UserAccount` (`id, username, fullName, email, phone, List<String> roles, List<String> institutionIds, List<String> campusIds, List<String> departamentIds, boolean active`) — soporta asignación multi-campus y multi-departamento.
+- **Actualización de Documentos Operativos:** Los records `Proyecto`, `Cotizacion`, `OrdenTrabajo` y `Factura` reemplazan `String sucursalId` por `Departament departament`.
+- **Secuencias Numéricas Independientes por Departamento (`SaseipJettraRepository`):** Los contadores atómicos (`seqProyectoByDept`, `seqCotizacionByDept`, `seqOrdenByDept`, `seqFacturaByDept`, `seqInformeCeiByDept`) operan de forma aislada por `departamentId`, permitiendo que cada departamento (ej. `UTP / Azuero / LSEMA`, `UTP / Azuero / TALLER DE PRODUCCION`, `UTP / Azuero / FATLAB`, `UTP / Veraguas / FATLAB`) mantenga su propia numeración secuencial sin colisiones.
+- **Repositorios y Endpoints REST (Swagger-UI):**
+  - `InstitutionRepository` / `InstitutionResource` (`/api/v1/institutions`, `GET` público para el Login en cascada; `POST/PUT/DELETE` protegidos por JWT).
+  - `CampusRepository` / `CampusResource` (`/api/v1/campuses?institutionId=&q=`, `GET` público para Login).
+  - `DepartamentRepository` / `DepartamentResource` (`/api/v1/departaments?institutionId=&campusId=&q=`, `GET` público para Login).
+  - `UserAccountRepository` / `UserAccountResource` (`/api/v1/usuarios`, CRUD protegido por roles administrativos, sincronizado con `JettraSecurityService`).
+  - Los listados `GET /api/v1/proyectos`, `/api/v1/cotizaciones`, `/api/v1/ordenes`, `/api/v1/facturas` y `/api/v1/reimprimir/{tipo}/{numero}` aceptan el filtro `?departamentId=`.
+- **Datos Semilla (`DataInitializer`):** Se inicializan automáticamente `UTP`, los campus `Azuero` y `Veraguas`, y los departamentos `LSEMA`, `TALLER DE PRODUCCION`, `FATLAB (Azuero)` y `FATLAB (Veraguas)` junto con las asignaciones multi-campus/multi-departamento de los usuarios semilla.

@@ -323,3 +323,16 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
 
 - En `SaseipLayoutView.buildSidebar()` se encapsularon las 5 categorías del menú lateral (`general`, `geografia`, `centro`, `reportes`, `backend`) mediante `collapsibleMenuCategory(...)` usando componentes JettraFlux puros (`Div`, `Span`).
 - Todas las categorías inician **expandidas por defecto** (`aria-expanded="true"`), cuentan con indicador visual (`▾` con rotación suave al colapsar), soporte de teclado (`Enter`/`Space`) y persistencia opcional del estado colapsado en `localStorage` (`saseip_collapsed_menu_groups`).
+
+### RF-22 — Login en Cascada (`Institution → Campus → Departament`), Secuencias por Departamento y Administración de Usuarios
+- **Login en Cascada (`LoginFluxView`):** Reemplaza el selector estático de sucursal por tres `JettraFluxSelect` encadenados dinámicamente:
+  1. `Institution` (`#login-institution`, ej. `UTP`)
+  2. `Campus` (`#login-campus`, ej. `Azuero`, `Veraguas`)
+  3. `Departament` (`#login-departament`, ej. `LSEMA`, `TALLER DE PRODUCCION`, `FATLAB`)
+- **Contexto de Sesión (`UserSession` / `SessionManager`):** Al autenticarse en `POST /login`, se valida el acceso del usuario al departamento seleccionado y se persisten `institutionId/Name`, `campusId/Name` y `departamentId/Code/Name` en la sesión activa, mostrándose en la barra lateral (`SaseipLayoutView`) y en `/jwt-status`.
+- **Operaciones Aisladas por Departamento:** Los formularios `/proyectos`, `/centro-ei/cotizaciones`, `/centro-ei/ordenes`, `/centro-ei/facturas`, `/produccion`, `/agrimensura` y `/centro-ei/reimprimir` envían y filtran automáticamente por `session.departamentId()` para gestionar secuencias numéricas independientes por cada departamento.
+- **Vistas CRUD JettraFlux (`OrganizacionFluxView`):** Nueva categoría colapsable **🏛️ Estructura Institucional** en el menú izquierdo con acceso a:
+  - `/institutions`: CRUD modal estricto de Instituciones.
+  - `/campus`: CRUD modal estricto de Campus filtrables por Institución.
+  - `/departaments`: CRUD modal estricto de Departamentos con cascada `Institution → Campus`.
+  - `/usuarios`: CRUD modal estricto de `UserAccount` con asignación múltiple de **Roles**, **Campus** y **Departamentos** (un usuario puede pertenecer a varios Campus y Departamentos simultáneamente).

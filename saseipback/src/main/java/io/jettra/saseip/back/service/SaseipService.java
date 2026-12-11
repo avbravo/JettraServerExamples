@@ -33,6 +33,10 @@ public class SaseipService {
         if (user == null) {
             return "Operador LSEMA";
         }
+        UserAccount ua = repo.findUserAccountByUsername(user.username());
+        if (ua != null && ua.fullName() != null && !ua.fullName().isBlank()) {
+            return ua.fullName().trim();
+        }
         UsuarioSistema perfil = repo.findUsuarioByLogin(user.username());
         if (perfil != null && perfil.nombreCompleto() != null && !perfil.nombreCompleto().isBlank()) {
             return perfil.nombreCompleto().trim();
@@ -56,6 +60,10 @@ public class SaseipService {
             return "Operador LSEMA";
         }
         String clean = login.trim();
+        UserAccount ua = repo.findUserAccountByUsername(clean);
+        if (ua != null && ua.fullName() != null && !ua.fullName().isBlank()) {
+            return ua.fullName().trim();
+        }
         UsuarioSistema perfil = repo.findUsuarioByLogin(clean);
         if (perfil != null && perfil.nombreCompleto() != null && !perfil.nombreCompleto().isBlank()) {
             return perfil.nombreCompleto().trim();
@@ -69,6 +77,290 @@ public class SaseipService {
             if (t.length() > 1) sb.append(t.substring(1).toLowerCase(Locale.ROOT));
         }
         return sb.isEmpty() ? clean : sb.toString();
+    }
+
+    // ================= INSTITUTION, CAMPUS, DEPARTAMENT & USUARIOS (RF-22) =================
+
+    public List<Institution> buscarInstitutions(String query) {
+        List<Institution> all = repo.findAllInstitutions();
+        if (query == null || query.isBlank()) return all;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return all.stream().filter(i ->
+                i.name().toLowerCase(Locale.ROOT).contains(q)
+                        || i.code().toLowerCase(Locale.ROOT).contains(q)
+                        || (i.ruc() != null && i.ruc().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public Institution crearOActualizarInstitution(Map<?, ?> payload, String idOverride) {
+        boolean isCreate = (idOverride == null || idOverride.isBlank());
+        String id = !isCreate
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_INSTITUTIONS));
+        if (isCreate && repo.findInstitutionById(id) != null) {
+            throw new IllegalArgumentException("Ya existe una institución registrada con el ID: " + id);
+        }
+        String code = DomainMapper.strOr(payload, "code", "").trim().toUpperCase(Locale.ROOT);
+        String name = DomainMapper.strOr(payload, "name", "").trim();
+        if (code.isBlank()) throw new IllegalArgumentException("El código de la institución es obligatorio.");
+        if (name.isBlank()) throw new IllegalArgumentException("El nombre de la institución es obligatorio.");
+        for (Institution otra : repo.findAllInstitutions()) {
+            if (!otra.id().equalsIgnoreCase(id) && code.equalsIgnoreCase(otra.code().trim())) {
+                throw new IllegalArgumentException("Ya existe una institución registrada con el código: " + code);
+            }
+        }
+        String ruc = DomainMapper.strOr(payload, "ruc", "").trim();
+        String dv = DomainMapper.strOr(payload, "dv", "0").trim();
+        String address = DomainMapper.strOr(payload, "address", "").trim();
+        boolean active = DomainMapper.bool(payload, "active", true);
+        return repo.saveInstitution(new Institution(id, code, name, ruc, dv, address, active));
+    }
+
+    public boolean eliminarInstitution(String id) {
+        if (id == null || id.isBlank()) return false;
+        List<Campus> campuses = repo.findCampusesByInstitution(id);
+        if (!campuses.isEmpty()) {
+            throw new IllegalArgumentException("No se puede eliminar la institución porque tiene "
+                    + campuses.size() + " campus asociado(s).");
+        }
+        return repo.deleteInstitution(id);
+    }
+
+    public List<Campus> buscarCampuses(String institutionId, String query) {
+        List<Campus> base = (institutionId != null && !institutionId.isBlank())
+                ? repo.findCampusesByInstitution(institutionId)
+                : repo.findAllCampuses();
+        if (query == null || query.isBlank()) return base;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return base.stream().filter(c ->
+                c.name().toLowerCase(Locale.ROOT).contains(q)
+                        || c.code().toLowerCase(Locale.ROOT).contains(q)
+                        || (c.province() != null && c.province().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public Campus crearOActualizarCampus(Map<?, ?> payload, String idOverride) {
+        String institutionId = DomainMapper.strOr(payload, "institutionId", "").trim();
+        if (institutionId.isBlank() || repo.findInstitutionById(institutionId) == null) {
+            throw new IllegalArgumentException("Restricción de integridad: la institución asociada debe existir previamente.");
+        }
+        boolean isCreate = (idOverride == null || idOverride.isBlank());
+        String id = !isCreate
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_CAMPUSES));
+        if (isCreate && repo.findCampusById(id) != null) {
+            throw new IllegalArgumentException("Ya existe un campus registrado con el ID: " + id);
+        }
+        String code = DomainMapper.strOr(payload, "code", "").trim().toUpperCase(Locale.ROOT);
+        String name = DomainMapper.strOr(payload, "name", "").trim();
+        if (code.isBlank()) throw new IllegalArgumentException("El código del campus es obligatorio.");
+        if (name.isBlank()) throw new IllegalArgumentException("El nombre del campus es obligatorio.");
+        for (Campus otro : repo.findCampusesByInstitution(institutionId)) {
+            if (!otro.id().equalsIgnoreCase(id) && code.equalsIgnoreCase(otro.code().trim())) {
+                throw new IllegalArgumentException("Ya existe un campus con el código " + code + " en esa institución.");
+            }
+        }
+        String province = DomainMapper.strOr(payload, "province", "").trim();
+        String address = DomainMapper.strOr(payload, "address", "").trim();
+        String phone = DomainMapper.strOr(payload, "phone", "").trim();
+        boolean active = DomainMapper.bool(payload, "active", true);
+        return repo.saveCampus(new Campus(id, institutionId, code, name, province, address, phone, active));
+    }
+
+    public boolean eliminarCampus(String id) {
+        if (id == null || id.isBlank()) return false;
+        List<Departament> deps = repo.findDepartamentsByCampus(id);
+        if (!deps.isEmpty()) {
+            throw new IllegalArgumentException("No se puede eliminar el campus porque tiene "
+                    + deps.size() + " departamento(s) asociado(s).");
+        }
+        return repo.deleteCampus(id);
+    }
+
+    public List<Departament> buscarDepartaments(String institutionId, String campusId, String query) {
+        List<Departament> base;
+        if (campusId != null && !campusId.isBlank()) {
+            base = repo.findDepartamentsByCampus(campusId);
+        } else if (institutionId != null && !institutionId.isBlank()) {
+            base = repo.findDepartamentsByInstitution(institutionId);
+        } else {
+            base = repo.findAllDepartaments();
+        }
+        if (query == null || query.isBlank()) return base;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return base.stream().filter(d ->
+                d.name().toLowerCase(Locale.ROOT).contains(q)
+                        || d.code().toLowerCase(Locale.ROOT).contains(q)
+                        || (d.description() != null && d.description().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public Departament crearOActualizarDepartament(Map<?, ?> payload, String idOverride) {
+        String campusId = DomainMapper.strOr(payload, "campusId", "").trim();
+        Campus campus = !campusId.isBlank() ? repo.findCampusById(campusId) : null;
+        if (campus == null) {
+            throw new IllegalArgumentException("Restricción de integridad: el campus asociado debe existir previamente.");
+        }
+        String institutionId = DomainMapper.strOr(payload, "institutionId", campus.institutionId()).trim();
+        if (institutionId.isBlank()) institutionId = campus.institutionId();
+        if (repo.findInstitutionById(institutionId) == null) {
+            throw new IllegalArgumentException("Restricción de integridad: la institución asociada debe existir previamente.");
+        }
+        boolean isCreate = (idOverride == null || idOverride.isBlank());
+        String id = !isCreate
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_DEPARTAMENTS));
+        if (isCreate && repo.findDepartamentById(id) != null) {
+            throw new IllegalArgumentException("Ya existe un departamento registrado con el ID: " + id);
+        }
+        String code = DomainMapper.strOr(payload, "code", "").trim().toUpperCase(Locale.ROOT);
+        String name = DomainMapper.strOr(payload, "name", "").trim();
+        if (code.isBlank()) throw new IllegalArgumentException("El código del departamento es obligatorio.");
+        if (name.isBlank()) throw new IllegalArgumentException("El nombre del departamento es obligatorio.");
+        for (Departament otro : repo.findDepartamentsByCampus(campusId)) {
+            if (!otro.id().equalsIgnoreCase(id) && code.equalsIgnoreCase(otro.code().trim())) {
+                throw new IllegalArgumentException("Ya existe un departamento con el código " + code + " en este campus.");
+            }
+        }
+        String description = DomainMapper.strOr(payload, "description", "").trim();
+        boolean active = DomainMapper.bool(payload, "active", true);
+        return repo.saveDepartament(new Departament(id, institutionId, campusId, code, name, description, active));
+    }
+
+    public boolean eliminarDepartament(String id) {
+        if (id == null || id.isBlank()) return false;
+        return repo.deleteDepartament(id);
+    }
+
+    public Departament resolverDepartament(Map<?, ?> payload, Departament fallback) {
+        if (payload != null) {
+            String depId = DomainMapper.strOr(payload, "departamentId", "").trim();
+            if (depId.isBlank()) {
+                Map<?, ?> depMap = DomainMapper.asMap(payload.get("departament"));
+                if (depMap != null) {
+                    depId = DomainMapper.strOr(depMap, "id", "").trim();
+                }
+            }
+            if (!depId.isBlank()) {
+                Departament found = repo.findDepartamentById(depId);
+                if (found != null) return found;
+                Map<?, ?> depMap = DomainMapper.asMap(payload.get("departament"));
+                if (depMap != null && !depMap.isEmpty()) {
+                    return DomainMapper.toDepartament(depMap);
+                }
+            }
+        }
+        if (fallback != null) {
+            Departament persisted = repo.findDepartamentById(fallback.id());
+            return persisted != null ? persisted : fallback;
+        }
+        Departament defPersisted = repo.findDepartamentById(DomainMapper.DEFAULT_DEPARTAMENT_ID);
+        return defPersisted != null ? defPersisted : DomainMapper.DEFAULT_DEPARTAMENT;
+    }
+
+    public List<UserAccount> buscarUserAccounts(String departamentId, String query) {
+        List<UserAccount> base = repo.findAllUserAccounts();
+        if (departamentId != null && !departamentId.isBlank()) {
+            String target = departamentId.trim();
+            base = base.stream().filter(u -> u.hasDepartamentAccess(target)).toList();
+        }
+        if (query == null || query.isBlank()) return base;
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return base.stream().filter(u ->
+                u.username().toLowerCase(Locale.ROOT).contains(q)
+                        || u.fullName().toLowerCase(Locale.ROOT).contains(q)
+                        || (u.email() != null && u.email().toLowerCase(Locale.ROOT).contains(q))
+        ).toList();
+    }
+
+    public UserAccount crearOActualizarUserAccount(Map<?, ?> payload, String idOverride,
+                                                   io.jettra.server.core.security.service.JettraSecurityService securityService) {
+        boolean isCreate = (idOverride == null || idOverride.isBlank());
+        String id = !isCreate
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_USER_ACCOUNTS));
+        String username = DomainMapper.strOr(payload, "username", "").trim();
+        if (username.isBlank()) {
+            throw new IllegalArgumentException("El nombre de usuario (username) es obligatorio.");
+        }
+        for (UserAccount otro : repo.findAllUserAccounts()) {
+            if (!otro.id().equalsIgnoreCase(id) && username.equalsIgnoreCase(otro.username().trim())) {
+                throw new IllegalArgumentException("Ya existe un usuario registrado con el username: " + username);
+            }
+        }
+        String fullName = DomainMapper.strOr(payload, "fullName", DomainMapper.strOr(payload, "nombreCompleto", username)).trim();
+        String email = DomainMapper.strOr(payload, "email", "").trim();
+        String phone = DomainMapper.strOr(payload, "phone", "").trim();
+        List<String> roles = DomainMapper.parseStringList(payload != null ? payload.get("roles") : null);
+        if (roles.isEmpty()) roles = List.of("SECRETARIA_RECEPCION");
+        List<String> departamentIds = DomainMapper.parseStringList(payload != null ? payload.get("departamentIds") : null);
+        List<String> campusIds = new ArrayList<>(DomainMapper.parseStringList(payload != null ? payload.get("campusIds") : null));
+        List<String> institutionIds = new ArrayList<>(DomainMapper.parseStringList(payload != null ? payload.get("institutionIds") : null));
+
+        // Derivar automáticamente campusIds e institutionIds a partir de los departamentIds asignados
+        for (String depId : departamentIds) {
+            Departament dep = repo.findDepartamentById(depId);
+            if (dep != null) {
+                if (!campusIds.contains(dep.campusId())) campusIds.add(dep.campusId());
+                if (!institutionIds.contains(dep.institutionId())) institutionIds.add(dep.institutionId());
+            }
+        }
+        for (String cId : new ArrayList<>(campusIds)) {
+            Campus camp = repo.findCampusById(cId);
+            if (camp != null && !institutionIds.contains(camp.institutionId())) {
+                institutionIds.add(camp.institutionId());
+            }
+        }
+
+        boolean active = DomainMapper.bool(payload, "active", true);
+        UserAccount saved = repo.saveUserAccount(new UserAccount(
+                id, username, fullName, email, phone, roles, institutionIds, campusIds, departamentIds, active));
+
+        // Sincronizar en JettraSecurityService si está disponible
+        if (securityService != null) {
+            String password = DomainMapper.strOr(payload, "password", "").trim();
+            Set<String> roleSet = new LinkedHashSet<>(roles);
+            if (securityService.findUser(username).isEmpty()) {
+                String pwd = password.isBlank() ? "saseip2026" : password;
+                try {
+                    securityService.registerUser(username, pwd, email.isBlank() ? username + "@utp.ac.pa" : email, phone, roleSet);
+                } catch (Exception ignored) {}
+            } else {
+                for (String role : roleSet) {
+                    try {
+                        securityService.addRoleToUser(username, role);
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+
+        // Mantener sincronizado el perfil legado UsuarioSistema para reportes
+        RolUsuario primaryRol = RolUsuario.SECRETARIA_RECEPCION;
+        for (String r : roles) {
+            try {
+                primaryRol = RolUsuario.valueOf(r.trim().toUpperCase(Locale.ROOT));
+                break;
+            } catch (Exception ignored) {}
+        }
+        UsuarioSistema existingPerfil = repo.findUsuarioByLogin(username);
+        repo.saveUsuarioSistema(new UsuarioSistema(
+                existingPerfil != null ? existingPerfil.id() : "USR-" + username.toUpperCase(Locale.ROOT),
+                DomainMapper.DEFAULT_SUCURSAL,
+                username,
+                "managed-by-jwt",
+                fullName,
+                email,
+                primaryRol,
+                active,
+                existingPerfil != null ? existingPerfil.fechaCreacion() : Instant.now()
+        ));
+
+        return saved;
+    }
+
+    public boolean eliminarUserAccount(String id) {
+        if (id == null || id.isBlank()) return false;
+        return repo.deleteUserAccount(id);
     }
 
     // ================= CLIENTES (DG-LSEMA-013) =================
@@ -542,6 +834,17 @@ public class SaseipService {
 
     // ================= PROYECTOS =================
 
+    public List<Proyecto> buscarProyectos(String clienteId, String departamentId) {
+        List<Proyecto> base = (departamentId != null && !departamentId.isBlank())
+                ? repo.findProyectosByDepartament(departamentId)
+                : repo.findAllProyectos();
+        if (clienteId != null && !clienteId.isBlank()) {
+            String cid = clienteId.trim();
+            base = base.stream().filter(p -> cid.equals(p.clienteId())).toList();
+        }
+        return base;
+    }
+
     public Proyecto crearOActualizarProyecto(Map<?, ?> payload, String idOverride) {
         String clienteId = DomainMapper.strOr(payload, "clienteId", "");
         if (clienteId.isBlank() || repo.findClienteById(clienteId) == null) {
@@ -551,14 +854,20 @@ public class SaseipService {
                 ? idOverride.trim()
                 : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_PROYECTOS));
         Proyecto existente = repo.findProyectoById(id);
+        Departament departament = resolverDepartament(payload, existente != null ? existente.departament() : null);
         long num = DomainMapper.longVal(payload, "numeroSecuencial", existente != null ? existente.numeroSecuencial() : 0L);
         if (num <= 0) {
-            num = repo.nextNumeroProyecto();
+            num = repo.nextNumeroProyecto(departament.id());
         }
-        String codigo = DomainMapper.strOr(payload, "codigoProyecto", String.format("PRY-%04d", num));
+        String defaultCode = DomainMapper.DEFAULT_DEPARTAMENT_ID.equalsIgnoreCase(departament.id())
+                ? String.format("PRY-%04d", num)
+                : String.format("%s-PRY-%04d", departament.code(), num);
+        String codigo = DomainMapper.strOr(payload, "codigoProyecto", defaultCode);
         Map<String, Object> enriched = new LinkedHashMap<>();
         payload.forEach((k, v) -> enriched.put(String.valueOf(k), v));
         enriched.put("id", id);
+        enriched.put("departament", DomainMapper.toMap(departament));
+        enriched.put("departamentId", departament.id());
         enriched.put("numeroSecuencial", num);
         enriched.put("codigoProyecto", codigo);
         Proyecto p = DomainMapper.toProyecto(enriched, id);
@@ -683,18 +992,21 @@ public class SaseipService {
         // Adjuntar cláusulas obligatorias (1..6, 9..10) + cláusulas específicas de la categoría (ej. Percolación / SPT)
         List<String> clausulasIds = resolverClausulasAplicables(categoria, calculatedItems);
 
-        long numero = repo.nextNumeroCotizacion();
+        Departament departament = resolverDepartament(payload, proyecto.departament());
+        long numero = repo.nextNumeroCotizacion(departament.id());
         LocalDate fecha = DomainMapper.parseLocalDate(DomainMapper.str(payload, "fechaEmision"));
-        String codigo = numero + "-" + fecha.getYear();
+        String codigo = DomainMapper.DEFAULT_DEPARTAMENT_ID.equalsIgnoreCase(departament.id())
+                ? numero + "-" + fecha.getYear()
+                : departament.code() + "-" + numero + "-" + fecha.getYear();
         int diasEntrega = Math.max(1, DomainMapper.intVal(payload, "diasHabilesEntrega", 15));
 
         Cotizacion cot = new Cotizacion(
                 repo.nextId(SaseipJettraRepository.BUCKET_COTIZACIONES),
-                DomainMapper.strOr(payload, "sucursalId", DomainMapper.DEFAULT_SUCURSAL),
+                departament,
                 numero,
                 codigo,
                 fecha,
-                DomainMapper.strOr(payload, "laboratorio", "Lab. de Suelo y Ensayo de Materiales de Azuero"),
+                DomainMapper.strOr(payload, "laboratorio", departament.name()),
                 categoria,
                 DomainMapper.strOr(payload, "lugarEnsayo", proyecto.direccionUbicacion()),
                 clienteId,
@@ -822,12 +1134,19 @@ public class SaseipService {
                 ? DomainMapper.intVal(payload, "diasConservacionMuestra", defaultDiasCustodia)
                 : defaultDiasCustodia;
 
-        long numeroOrden = repo.nextNumeroOrden();
+        Proyecto pryFallback = !proyectoId.isBlank() ? repo.findProyectoById(proyectoId) : null;
+        Departament departament = resolverDepartament(
+                payload,
+                cot != null ? cot.departament() : (pryFallback != null ? pryFallback.departament() : null));
+
+        long numeroOrden = repo.nextNumeroOrden(departament.id());
         LocalDate fecha = DomainMapper.parseLocalDate(DomainMapper.str(payload, "fechaRegistro"));
-        String codigoOrden = "OT-" + numeroOrden + "-" + fecha.getYear();
-        long numInforme = repo.nextNumeroInformeCei();
+        String codigoOrden = DomainMapper.DEFAULT_DEPARTAMENT_ID.equalsIgnoreCase(departament.id())
+                ? "OT-" + numeroOrden + "-" + fecha.getYear()
+                : "OT-" + departament.code() + "-" + numeroOrden + "-" + fecha.getYear();
+        long numInforme = repo.nextNumeroInformeCei(departament.id());
         String codigoInforme = DomainMapper.strOr(payload, "codigoInformeCEI",
-                String.format("LSEMA-%03d-%d", numInforme, fecha.getYear()));
+                String.format("%s-%03d-%d", departament.code(), numInforme, fecha.getYear()));
 
         Departamento depto = DomainMapper.parseEnum(
                 Departamento.class, DomainMapper.str(payload, "departamento"), Departamento.CENTRO_EXPERIMENTAL);
@@ -838,12 +1157,12 @@ public class SaseipService {
 
         OrdenTrabajo orden = new OrdenTrabajo(
                 repo.nextId(SaseipJettraRepository.BUCKET_ORDENES),
-                DomainMapper.strOr(payload, "sucursalId", DomainMapper.DEFAULT_SUCURSAL),
+                departament,
                 numeroOrden,
                 codigoOrden,
                 cotizacionId,
                 fecha,
-                DomainMapper.strOr(payload, "laboratorio", "Lab. de Suelo y Ensayo de Materiales de Azuero"),
+                DomainMapper.strOr(payload, "laboratorio", departament.name()),
                 depto,
                 cat,
                 clienteId,
@@ -876,7 +1195,7 @@ public class SaseipService {
         // Marcar cotización origen como APROBADO de forma atómica
         if (cot != null && cot.estado() != EstadoDocumento.APROBADO) {
             repo.saveCotizacion(new Cotizacion(
-                    cot.id(), cot.sucursalId(), cot.numeroCotizacion(), cot.codigoCotizacion(),
+                    cot.id(), cot.departament(), cot.numeroCotizacion(), cot.codigoCotizacion(),
                     cot.fechaEmision(), cot.laboratorio(), cot.categoriaEnsayo(), cot.lugarEnsayo(),
                     cot.clienteId(), cot.proyectoId(), cot.items(), cot.costoTotal(),
                     cot.diasHabilesEntrega(), cot.observacion(), cot.clausulasIds(),
@@ -915,7 +1234,7 @@ public class SaseipService {
         BigDecimal nuevoSaldo = nuevoTotal.subtract(actual.abonoRegistrado()).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
         OrdenTrabajo ajustada = new OrdenTrabajo(
-                actual.id(), actual.sucursalId(), actual.numeroOrden(), actual.codigoOrden(),
+                actual.id(), actual.departament(), actual.numeroOrden(), actual.codigoOrden(),
                 actual.cotizacionId(), actual.fechaRegistro(), actual.laboratorio(), actual.departamento(),
                 actual.categoriaEnsayo(), actual.clienteId(), actual.proyectoId(), actual.tecnicosAsignadosIds(),
                 actual.conductorAyudanteId(), actual.tipoServicio(), actual.numeroConvenio(),
@@ -947,7 +1266,7 @@ public class SaseipService {
         historial.add(traza);
 
         OrdenTrabajo anulada = new OrdenTrabajo(
-                actual.id(), actual.sucursalId(), actual.numeroOrden(), actual.codigoOrden(),
+                actual.id(), actual.departament(), actual.numeroOrden(), actual.codigoOrden(),
                 actual.cotizacionId(), actual.fechaRegistro(), actual.laboratorio(), actual.departamento(),
                 actual.categoriaEnsayo(), actual.clienteId(), actual.proyectoId(), actual.tecnicosAsignadosIds(),
                 actual.conductorAyudanteId(), actual.tipoServicio(), actual.numeroConvenio(),
@@ -981,10 +1300,11 @@ public class SaseipService {
         BigDecimal totalAPagar = subtotal.add(transporte).add(honorarios).subtract(descuento)
                 .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
-        long numeroFactura = repo.nextNumeroFactura();
+        Departament departament = resolverDepartament(payload, orden.departament());
+        long numeroFactura = repo.nextNumeroFactura(departament.id());
         Factura factura = new Factura(
                 repo.nextId(SaseipJettraRepository.BUCKET_FACTURAS),
-                orden.sucursalId(),
+                departament,
                 orden.id(),
                 numeroFactura,
                 LocalDate.now(),
@@ -1002,19 +1322,26 @@ public class SaseipService {
     // ================= REIMPRESIÓN UNIVERSAL =================
 
     public Map<String, Object> buscarParaReimpresion(String tipo, long numero) {
+        return buscarParaReimpresion(tipo, numero, null);
+    }
+
+    public Map<String, Object> buscarParaReimpresion(String tipo, long numero, String departamentId) {
         String norm = tipo != null ? tipo.trim().toUpperCase(Locale.ROOT) : "";
         return switch (norm) {
-            case "COTIZACION" -> repo.findAllCotizaciones().stream()
+            case "COTIZACION" -> ((departamentId != null && !departamentId.isBlank())
+                    ? repo.findCotizacionesByDepartament(departamentId) : repo.findAllCotizaciones()).stream()
                     .filter(c -> c.numeroCotizacion() == numero)
                     .findFirst()
                     .map(c -> enriquecerCotizacion(c))
                     .orElse(null);
-            case "ORDEN" -> repo.findAllOrdenes().stream()
+            case "ORDEN" -> ((departamentId != null && !departamentId.isBlank())
+                    ? repo.findOrdenesByDepartament(departamentId) : repo.findAllOrdenes()).stream()
                     .filter(o -> o.numeroOrden() == numero)
                     .findFirst()
                     .map(o -> enriquecerOrden(o))
                     .orElse(null);
-            case "FACTURA" -> repo.findAllFacturas().stream()
+            case "FACTURA" -> ((departamentId != null && !departamentId.isBlank())
+                    ? repo.findFacturasByDepartament(departamentId) : repo.findAllFacturas()).stream()
                     .filter(f -> f.numeroFacturaFiscal() == numero)
                     .findFirst()
                     .map(f -> enriquecerFactura(f))

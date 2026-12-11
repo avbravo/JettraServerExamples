@@ -20,6 +20,88 @@ public interface SaseipBackendRestClient extends AutoCloseable {
     @Path("/system/info")
     Map<String, Object> getSystemInfo();
 
+    // ---- RF-22: Institutions, Campuses, Departaments & Usuarios ----
+
+    @GET
+    @Path("/institutions")
+    List<Map<String, Object>> listInstitutions(@HeaderParam("Authorization") String auth, @QueryParam("q") String query);
+
+    @GET
+    @Path("/institutions/{id}")
+    Map<String, Object> getInstitution(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/institutions")
+    Map<String, Object> createInstitution(@HeaderParam("Authorization") String auth, Map<String, Object> body);
+
+    @PUT
+    @Path("/institutions/{id}")
+    Map<String, Object> updateInstitution(@HeaderParam("Authorization") String auth, @PathParam("id") String id, Map<String, Object> body);
+
+    @DELETE
+    @Path("/institutions/{id}")
+    Map<String, Object> deleteInstitution(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
+    @Path("/campuses")
+    List<Map<String, Object>> listCampuses(@HeaderParam("Authorization") String auth, @QueryParam("institutionId") String institutionId, @QueryParam("q") String query);
+
+    @GET
+    @Path("/campuses/{id}")
+    Map<String, Object> getCampus(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/campuses")
+    Map<String, Object> createCampus(@HeaderParam("Authorization") String auth, Map<String, Object> body);
+
+    @PUT
+    @Path("/campuses/{id}")
+    Map<String, Object> updateCampus(@HeaderParam("Authorization") String auth, @PathParam("id") String id, Map<String, Object> body);
+
+    @DELETE
+    @Path("/campuses/{id}")
+    Map<String, Object> deleteCampus(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
+    @Path("/departaments")
+    List<Map<String, Object>> listDepartaments(@HeaderParam("Authorization") String auth, @QueryParam("institutionId") String institutionId, @QueryParam("campusId") String campusId, @QueryParam("q") String query);
+
+    @GET
+    @Path("/departaments/{id}")
+    Map<String, Object> getDepartament(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/departaments")
+    Map<String, Object> createDepartament(@HeaderParam("Authorization") String auth, Map<String, Object> body);
+
+    @PUT
+    @Path("/departaments/{id}")
+    Map<String, Object> updateDepartament(@HeaderParam("Authorization") String auth, @PathParam("id") String id, Map<String, Object> body);
+
+    @DELETE
+    @Path("/departaments/{id}")
+    Map<String, Object> deleteDepartament(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
+    @Path("/usuarios")
+    List<Map<String, Object>> listUsuarios(@HeaderParam("Authorization") String auth, @QueryParam("departamentId") String departamentId, @QueryParam("q") String query);
+
+    @GET
+    @Path("/usuarios/{id}")
+    Map<String, Object> getUsuario(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/usuarios")
+    Map<String, Object> createUsuario(@HeaderParam("Authorization") String auth, Map<String, Object> body);
+
+    @PUT
+    @Path("/usuarios/{id}")
+    Map<String, Object> updateUsuario(@HeaderParam("Authorization") String auth, @PathParam("id") String id, Map<String, Object> body);
+
+    @DELETE
+    @Path("/usuarios/{id}")
+    Map<String, Object> deleteUsuario(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
     @GET
     @Path("/paises")
     List<Map<String, Object>> listPaises(@HeaderParam("Authorization") String auth, @QueryParam("q") String query);

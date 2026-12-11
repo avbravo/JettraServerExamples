@@ -54,7 +54,12 @@ public class SaseipApiClient implements SaseipBackendRestClient {
         return baseUrl;
     }
 
-    public record LoginResult(boolean ok, String username, String fullName, String jwtToken, List<String> roles, String error) {
+    public record LoginResult(boolean ok, String username, String fullName, String jwtToken,
+                              List<String> roles, List<String> institutionIds,
+                              List<String> campusIds, List<String> departamentIds, String error) {
+        public LoginResult(boolean ok, String username, String fullName, String jwtToken, List<String> roles, String error) {
+            this(ok, username, fullName, jwtToken, roles, List.of(), List.of(), List.of(), error);
+        }
     }
 
     public LoginResult authenticate(String username, String password) {
@@ -72,21 +77,37 @@ public class SaseipApiClient implements SaseipBackendRestClient {
                 }
                 String resolvedUsername = String.valueOf(body.getOrDefault("username", username));
                 String fullName = extractFullName(body);
-                if (fullName.isBlank() && rawToken != null && !rawToken.isBlank()) {
+                List<String> institutionIds = List.of();
+                List<String> campusIds = List.of();
+                List<String> departamentIds = List.of();
+                if (rawToken != null && !rawToken.isBlank()) {
                     Map<String, Object> profile = getCurrentUserProfile(rawToken);
-                    fullName = extractFullName(profile);
+                    if (fullName.isBlank()) {
+                        fullName = extractFullName(profile);
+                    }
+                    institutionIds = toStringList(profile.get("institutionIds"));
+                    campusIds = toStringList(profile.get("campusIds"));
+                    departamentIds = toStringList(profile.get("departamentIds"));
                 }
                 if (fullName.isBlank() && rawToken != null && !rawToken.isBlank()) {
                     Map<String, Object> me = verifyJwtToken(rawToken);
                     fullName = extractFullName(me);
                 }
                 String displayName = io.jettra.saseip.web.security.UserSession.resolveDisplayName(resolvedUsername, fullName);
-                return new LoginResult(true, resolvedUsername, displayName, rawToken, roles, null);
+                return new LoginResult(true, resolvedUsername, displayName, rawToken, roles, institutionIds, campusIds, departamentIds, null);
             }
             return new LoginResult(false, username, null, null, List.of(), extractError(res.body(), "Credenciales inválidas"));
         } catch (Exception e) {
             return new LoginResult(false, username, null, null, List.of(), "No se pudo conectar con SASEIPBACK (" + baseUrl + "): " + e.getMessage());
         }
+    }
+
+    private static List<String> toStringList(Object raw) {
+        List<String> out = new ArrayList<>();
+        for (Object it : asList(raw)) {
+            if (it != null && !String.valueOf(it).isBlank()) out.add(String.valueOf(it).trim());
+        }
+        return out;
     }
 
     public Map<String, Object> getCurrentUserProfile(String auth) {
@@ -126,6 +147,122 @@ public class SaseipApiClient implements SaseipBackendRestClient {
      */
     public Map<String, Object> verifyJwtToken(String auth) {
         return getMap("/api/auth/me", auth);
+    }
+
+    // ================= INSTITUTION, CAMPUS, DEPARTAMENT & USUARIOS (RF-22) =================
+
+    @Override
+    public List<Map<String, Object>> listInstitutions(String auth, String query) {
+        String path = (query != null && !query.isBlank()) ? "/api/v1/institutions?q=" + enc(query) : "/api/v1/institutions";
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getInstitution(String auth, String id) {
+        return getMap("/api/v1/institutions/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createInstitution(String auth, Map<String, Object> body) {
+        return postMap("/api/v1/institutions", auth, body);
+    }
+
+    @Override
+    public Map<String, Object> updateInstitution(String auth, String id, Map<String, Object> body) {
+        return putMap("/api/v1/institutions/" + enc(id), auth, body);
+    }
+
+    @Override
+    public Map<String, Object> deleteInstitution(String auth, String id) {
+        return deleteMap("/api/v1/institutions/" + enc(id), auth);
+    }
+
+    @Override
+    public List<Map<String, Object>> listCampuses(String auth, String institutionId, String query) {
+        List<String> params = new ArrayList<>();
+        if (institutionId != null && !institutionId.isBlank()) params.add("institutionId=" + enc(institutionId));
+        if (query != null && !query.isBlank()) params.add("q=" + enc(query));
+        String path = "/api/v1/campuses" + (params.isEmpty() ? "" : "?" + String.join("&", params));
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getCampus(String auth, String id) {
+        return getMap("/api/v1/campuses/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createCampus(String auth, Map<String, Object> body) {
+        return postMap("/api/v1/campuses", auth, body);
+    }
+
+    @Override
+    public Map<String, Object> updateCampus(String auth, String id, Map<String, Object> body) {
+        return putMap("/api/v1/campuses/" + enc(id), auth, body);
+    }
+
+    @Override
+    public Map<String, Object> deleteCampus(String auth, String id) {
+        return deleteMap("/api/v1/campuses/" + enc(id), auth);
+    }
+
+    @Override
+    public List<Map<String, Object>> listDepartaments(String auth, String institutionId, String campusId, String query) {
+        List<String> params = new ArrayList<>();
+        if (institutionId != null && !institutionId.isBlank()) params.add("institutionId=" + enc(institutionId));
+        if (campusId != null && !campusId.isBlank()) params.add("campusId=" + enc(campusId));
+        if (query != null && !query.isBlank()) params.add("q=" + enc(query));
+        String path = "/api/v1/departaments" + (params.isEmpty() ? "" : "?" + String.join("&", params));
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getDepartament(String auth, String id) {
+        return getMap("/api/v1/departaments/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createDepartament(String auth, Map<String, Object> body) {
+        return postMap("/api/v1/departaments", auth, body);
+    }
+
+    @Override
+    public Map<String, Object> updateDepartament(String auth, String id, Map<String, Object> body) {
+        return putMap("/api/v1/departaments/" + enc(id), auth, body);
+    }
+
+    @Override
+    public Map<String, Object> deleteDepartament(String auth, String id) {
+        return deleteMap("/api/v1/departaments/" + enc(id), auth);
+    }
+
+    @Override
+    public List<Map<String, Object>> listUsuarios(String auth, String departamentId, String query) {
+        List<String> params = new ArrayList<>();
+        if (departamentId != null && !departamentId.isBlank()) params.add("departamentId=" + enc(departamentId));
+        if (query != null && !query.isBlank()) params.add("q=" + enc(query));
+        String path = "/api/v1/usuarios" + (params.isEmpty() ? "" : "?" + String.join("&", params));
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getUsuario(String auth, String id) {
+        return getMap("/api/v1/usuarios/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createUsuario(String auth, Map<String, Object> body) {
+        return postMap("/api/v1/usuarios", auth, body);
+    }
+
+    @Override
+    public Map<String, Object> updateUsuario(String auth, String id, Map<String, Object> body) {
+        return putMap("/api/v1/usuarios/" + enc(id), auth, body);
+    }
+
+    @Override
+    public Map<String, Object> deleteUsuario(String auth, String id) {
+        return deleteMap("/api/v1/usuarios/" + enc(id), auth);
     }
 
     // ================= PAIS, PROVINCIA, DISTRITO, CORREGIMIENTO =================
@@ -360,13 +497,26 @@ public class SaseipApiClient implements SaseipBackendRestClient {
 
     @Override
     public List<Map<String, Object>> listProyectos(String auth, String clienteId) {
-        String path = (clienteId != null && !clienteId.isBlank())
-                ? "/api/v1/proyectos?clienteId=" + enc(clienteId) : "/api/v1/proyectos";
+        return listProyectos(auth, clienteId, null);
+    }
+
+    public List<Map<String, Object>> listProyectos(String auth, String clienteId, String departamentId) {
+        List<String> params = new ArrayList<>();
+        if (clienteId != null && !clienteId.isBlank()) params.add("clienteId=" + enc(clienteId));
+        if (departamentId != null && !departamentId.isBlank()) params.add("departamentId=" + enc(departamentId));
+        String path = "/api/v1/proyectos" + (params.isEmpty() ? "" : "?" + String.join("&", params));
         return getList(path, auth);
     }
 
     public Map<String, Object> nextProyectoNumero(String auth) {
-        return getMap("/api/v1/proyectos/siguiente-numero", auth);
+        return nextProyectoNumero(auth, null);
+    }
+
+    public Map<String, Object> nextProyectoNumero(String auth, String departamentId) {
+        String path = (departamentId != null && !departamentId.isBlank())
+                ? "/api/v1/proyectos/siguiente-numero?departamentId=" + enc(departamentId)
+                : "/api/v1/proyectos/siguiente-numero";
+        return getMap(path, auth);
     }
 
     @Override
@@ -488,7 +638,14 @@ public class SaseipApiClient implements SaseipBackendRestClient {
 
     @Override
     public List<Map<String, Object>> listCotizaciones(String auth) {
-        return getList("/api/v1/cotizaciones", auth);
+        return listCotizaciones(auth, null);
+    }
+
+    public List<Map<String, Object>> listCotizaciones(String auth, String departamentId) {
+        String path = (departamentId != null && !departamentId.isBlank())
+                ? "/api/v1/cotizaciones?departamentId=" + enc(departamentId)
+                : "/api/v1/cotizaciones";
+        return getList(path, auth);
     }
 
     public Map<String, Object> getCotizacion(String auth, String id) {
@@ -502,8 +659,14 @@ public class SaseipApiClient implements SaseipBackendRestClient {
 
     @Override
     public List<Map<String, Object>> listOrdenes(String auth, String departamento) {
-        String path = (departamento != null && !departamento.isBlank())
-                ? "/api/v1/ordenes?departamento=" + enc(departamento) : "/api/v1/ordenes";
+        return listOrdenes(auth, departamento, null);
+    }
+
+    public List<Map<String, Object>> listOrdenes(String auth, String departamento, String departamentId) {
+        List<String> params = new ArrayList<>();
+        if (departamento != null && !departamento.isBlank()) params.add("departamento=" + enc(departamento));
+        if (departamentId != null && !departamentId.isBlank()) params.add("departamentId=" + enc(departamentId));
+        String path = "/api/v1/ordenes" + (params.isEmpty() ? "" : "?" + String.join("&", params));
         return getList(path, auth);
     }
 
@@ -527,7 +690,14 @@ public class SaseipApiClient implements SaseipBackendRestClient {
 
     @Override
     public List<Map<String, Object>> listFacturas(String auth) {
-        return getList("/api/v1/facturas", auth);
+        return listFacturas(auth, null);
+    }
+
+    public List<Map<String, Object>> listFacturas(String auth, String departamentId) {
+        String path = (departamentId != null && !departamentId.isBlank())
+                ? "/api/v1/facturas?departamentId=" + enc(departamentId)
+                : "/api/v1/facturas";
+        return getList(path, auth);
     }
 
     public Map<String, Object> getFactura(String auth, String id) {
@@ -540,7 +710,15 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     }
 
     public Map<String, Object> reimprimir(String auth, String tipo, String numero) {
-        return getMap("/api/v1/reimprimir/" + enc(tipo) + "/" + enc(numero), auth);
+        return reimprimir(auth, tipo, numero, null);
+    }
+
+    public Map<String, Object> reimprimir(String auth, String tipo, String numero, String departamentId) {
+        String path = "/api/v1/reimprimir/" + enc(tipo) + "/" + enc(numero);
+        if (departamentId != null && !departamentId.isBlank()) {
+            path += "?departamentId=" + enc(departamentId);
+        }
+        return getMap(path, auth);
     }
 
     public Map<String, Object> getMatrizAnual(String auth, int anio, String departamento, String metrica, String seg) {

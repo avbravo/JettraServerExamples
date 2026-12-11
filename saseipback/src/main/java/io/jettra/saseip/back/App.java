@@ -6,14 +6,18 @@ import io.jettra.saseip.back.config.ClusterConfigLoader;
 import io.jettra.saseip.back.repository.SaseipJettraRepository;
 import io.jettra.saseip.back.repository.TecnicoRestRepository;
 import io.jettra.saseip.back.rest.AcuerdoResource;
+import io.jettra.saseip.back.rest.CampusResource;
 import io.jettra.saseip.back.rest.CategoriaEnsayoResource;
 import io.jettra.saseip.back.rest.CorregimientoResource;
+import io.jettra.saseip.back.rest.DepartamentResource;
 import io.jettra.saseip.back.rest.DistritoResource;
+import io.jettra.saseip.back.rest.InstitutionResource;
 import io.jettra.saseip.back.rest.NormaEnsayoResource;
 import io.jettra.saseip.back.rest.PaisResource;
 import io.jettra.saseip.back.rest.ProvinciaResource;
 import io.jettra.saseip.back.rest.SaseipCatalogResource;
 import io.jettra.saseip.back.rest.SaseipOperacionesResource;
+import io.jettra.saseip.back.rest.UserAccountResource;
 import io.jettra.saseip.back.service.DataInitializer;
 import io.jettra.saseip.back.service.InformeExcelService;
 import io.jettra.saseip.back.service.SaseipService;
@@ -99,18 +103,27 @@ public class App {
         CategoriaEnsayoResource categoriaEnsayoResource = new CategoriaEnsayoResource(saseipService);
         NormaEnsayoResource normaEnsayoResource = new NormaEnsayoResource(saseipService);
         AcuerdoResource acuerdoResource = new AcuerdoResource(saseipService);
+        InstitutionResource institutionResource = new InstitutionResource(saseipService);
+        CampusResource campusResource = new CampusResource(saseipService);
+        DepartamentResource departamentResource = new DepartamentResource(saseipService);
+        UserAccountResource userAccountResource = new UserAccountResource(saseipService, server.getSecurityService());
 
         // 5. Configurar seguridad JWT y registrar rutas
         setupSecurityFilter();
         server.registerRestResource(tecnicoRestRepository);
         registerRoutes(catalogResource, opsResource, paisResource, provinciaResource, distritoResource,
-                corregimientoResource, categoriaEnsayoResource, normaEnsayoResource, acuerdoResource);
+                corregimientoResource, categoriaEnsayoResource, normaEnsayoResource, acuerdoResource,
+                institutionResource, campusResource, departamentResource, userAccountResource);
 
         // 6. Habilitar Swagger-UI interactivo con JettraFlux y OpenAPI 3.0.0
         List<Class<?>> controllers = List.of(
                 TecnicoRestRepository.class,
                 SaseipCatalogResource.class,
                 SaseipOperacionesResource.class,
+                InstitutionResource.class,
+                CampusResource.class,
+                DepartamentResource.class,
+                UserAccountResource.class,
                 PaisResource.class,
                 ProvinciaResource.class,
                 DistritoResource.class,
@@ -143,7 +156,13 @@ public class App {
                     || path.startsWith("/api/v1/system/")
                     || path.startsWith("/api/v1/tecnicos")
                     || ("GET".equalsIgnoreCase(method) && (
-                            path.equals("/api/v1/normas")
+                            path.equals("/api/v1/institutions")
+                            || path.startsWith("/api/v1/institutions/")
+                            || path.equals("/api/v1/campuses")
+                            || path.startsWith("/api/v1/campuses/")
+                            || path.equals("/api/v1/departaments")
+                            || path.startsWith("/api/v1/departaments/")
+                            || path.equals("/api/v1/normas")
                             || path.startsWith("/api/v1/normas/")
                             || path.equals("/api/v1/categorias-ensayo")
                             || path.startsWith("/api/v1/categorias-ensayo/")
@@ -172,8 +191,10 @@ public class App {
             JUser user = userOpt.get();
             req.setAttribute("currentUser", user);
 
-            // Privilegios administrativos estrictos: Normas y Categorías de Ensayo (POST/PUT/DELETE), Ajuste y Anulación de Orden
-            boolean requiresAdminOrLab = ((path.startsWith("/api/v1/normas") || path.startsWith("/api/v1/categorias-ensayo"))
+            // Privilegios administrativos estrictos: Normas, Categorías de Ensayo, Usuarios (POST/PUT/DELETE), Ajuste y Anulación
+            boolean requiresAdminOrLab = ((path.startsWith("/api/v1/normas")
+                            || path.startsWith("/api/v1/categorias-ensayo")
+                            || path.startsWith("/api/v1/usuarios"))
                             && !"GET".equalsIgnoreCase(method))
                     || path.endsWith("/ajuste")
                     || path.endsWith("/anular");
@@ -205,11 +226,38 @@ public class App {
                                 PaisResource pais, ProvinciaResource provincia,
                                 DistritoResource distrito, CorregimientoResource corregimiento,
                                 CategoriaEnsayoResource categoriaEnsayo, NormaEnsayoResource normaEnsayo,
-                                AcuerdoResource acuerdo) {
+                                AcuerdoResource acuerdo, InstitutionResource institution,
+                                CampusResource campus, DepartamentResource departament,
+                                UserAccountResource userAccount) {
         // Sistema y perfil del usuario autenticado
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
         server.get("/api/v1/usuario/actual", cat::currentUserProfile);
+
+        // Estructura Institucional (RF-22): Institutions, Campuses, Departaments y Usuarios/Roles
+        server.get("/api/v1/institutions", institution::list);
+        server.post("/api/v1/institutions", institution::create);
+        server.get("/api/v1/institutions/{id}", institution::getById);
+        server.put("/api/v1/institutions/{id}", institution::update);
+        server.delete("/api/v1/institutions/{id}", institution::delete);
+
+        server.get("/api/v1/campuses", campus::list);
+        server.post("/api/v1/campuses", campus::create);
+        server.get("/api/v1/campuses/{id}", campus::getById);
+        server.put("/api/v1/campuses/{id}", campus::update);
+        server.delete("/api/v1/campuses/{id}", campus::delete);
+
+        server.get("/api/v1/departaments", departament::list);
+        server.post("/api/v1/departaments", departament::create);
+        server.get("/api/v1/departaments/{id}", departament::getById);
+        server.put("/api/v1/departaments/{id}", departament::update);
+        server.delete("/api/v1/departaments/{id}", departament::delete);
+
+        server.get("/api/v1/usuarios", userAccount::list);
+        server.post("/api/v1/usuarios", userAccount::create);
+        server.get("/api/v1/usuarios/{id}", userAccount::getById);
+        server.put("/api/v1/usuarios/{id}", userAccount::update);
+        server.delete("/api/v1/usuarios/{id}", userAccount::delete);
 
         // División Territorial: Países, Provincias, Distritos y Corregimientos
         server.get("/api/v1/paises", pais::list);
@@ -317,6 +365,7 @@ public class App {
         System.out.println(" -> Swagger-UI (JettraFlux)     : http://localhost:" + port + "/swagger-ui");
         System.out.println(" -> Auth JWT (Login)            : http://localhost:" + port + "/api/auth/login");
         System.out.println(" -> Técnicos (@RestRepository)  : http://localhost:" + port + "/api/v1/tecnicos");
+        System.out.println(" -> Estructura Institucional    : http://localhost:" + port + "/api/v1/institutions | /campuses | /departaments | /usuarios");
         System.out.println(" -> Empresas & Sucursales       : http://localhost:" + port + "/api/v1/empresas | /api/v1/sucursales");
         System.out.println(" -> Clientes & Acuerdos         : http://localhost:" + port + "/api/v1/clientes | /api/v1/acuerdos");
         System.out.println(" -> Proyectos                   : http://localhost:" + port + "/api/v1/proyectos");

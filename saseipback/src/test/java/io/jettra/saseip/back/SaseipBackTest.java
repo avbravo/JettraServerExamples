@@ -1130,6 +1130,215 @@ public class SaseipBackTest {
                 .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
     }
 
+    @Test
+    @DisplayName("SASEIP-12 (RF-22): Institution/Campus/Departament, Usuarios multi-departamento y secuencias independientes por Departament")
+    public void testInstitutionCampusDepartamentAndPerDeptSequencesRf22() throws Exception {
+        String tag = String.valueOf(System.currentTimeMillis() % 100000);
+
+        // 1. Verificar endpoints públicos GET para cascada de Login (/institutions, /campuses, /departaments)
+        HttpResponse<String> pubInst = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/institutions")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, pubInst.statusCode());
+        assertTrue(pubInst.body().contains("UTP"));
+
+        HttpResponse<String> pubCamp = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/campuses?institutionId=INST-UTP")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, pubCamp.statusCode());
+        assertTrue(pubCamp.body().contains("Azuero") && pubCamp.body().contains("Veraguas"));
+
+        HttpResponse<String> pubDept = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/departaments")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, pubDept.statusCode());
+        assertTrue(pubDept.body().contains("LSEMA")
+                && pubDept.body().contains("TALLER DE PRODUCCION")
+                && pubDept.body().contains("FATLAB"));
+
+        // 2. Crear Institución, 2 Campus y 2 Departamentos nuevos para probar secuencias 100% independientes
+        HttpResponse<String> instRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/institutions"))
+                        .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"code":"UTP%s","name":"UTP Test %s","ruc":"8-NT-%s","dv":"11","address":"Panama","active":true}
+                                """.formatted(tag, tag, tag)))
+                        .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, instRes.statusCode(), instRes.body());
+        String instId = String.valueOf(JSON.fromJson(instRes.body(), Map.class).get("id"));
+
+        HttpResponse<String> campARes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/campuses"))
+                        .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"institutionId":"%s","code":"AZ%s","name":"Azuero %s","province":"Los Santos","active":true}
+                                """.formatted(instId, tag, tag)))
+                        .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, campARes.statusCode());
+        String campAId = String.valueOf(JSON.fromJson(campARes.body(), Map.class).get("id"));
+
+        HttpResponse<String> campBRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/campuses"))
+                        .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"institutionId":"%s","code":"VG%s","name":"Veraguas %s","province":"Veraguas","active":true}
+                                """.formatted(instId, tag, tag)))
+                        .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, campBRes.statusCode());
+        String campBId = String.valueOf(JSON.fromJson(campBRes.body(), Map.class).get("id"));
+
+        HttpResponse<String> deptARes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/departaments"))
+                        .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"institutionId":"%s","campusId":"%s","code":"FAT_AZ_%s","name":"FATLAB Azuero","description":"Fablab Azuero","active":true}
+                                """.formatted(instId, campAId, tag)))
+                        .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, deptARes.statusCode());
+        String deptAId = String.valueOf(JSON.fromJson(deptARes.body(), Map.class).get("id"));
+
+        HttpResponse<String> deptBRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/departaments"))
+                        .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"institutionId":"%s","campusId":"%s","code":"FAT_VG_%s","name":"FATLAB Veraguas","description":"Fablab Veraguas","active":true}
+                                """.formatted(instId, campBId, tag)))
+                        .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, deptBRes.statusCode());
+        String deptBId = String.valueOf(JSON.fromJson(deptBRes.body(), Map.class).get("id"));
+
+        // 3. Crear usuario multi-campus / multi-departamento en /api/v1/usuarios
+        HttpResponse<String> usrRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/usuarios"))
+                        .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "username":"multi.rf22.%s",
+                                  "fullName":"María MultiCampus",
+                                  "password":"rf22pass",
+                                  "email":"maria.%s@utp.ac.pa",
+                                  "roles":["SECRETARIA_RECEPCION","TECNICO_ANALISTA"],
+                                  "departamentIds":["%s","%s"],
+                                  "active":true
+                                }
+                                """.formatted(tag, tag, deptAId, deptBId)))
+                        .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, usrRes.statusCode(), usrRes.body());
+        Map<?, ?> usrMap = JSON.fromJson(usrRes.body(), Map.class);
+        String usrId = String.valueOf(usrMap.get("id"));
+        assertTrue(usrRes.body().contains(campAId) && usrRes.body().contains(campBId),
+                "Debe derivar y guardar ambos campus asignados al usuario multi-departamento");
+        assertTrue(usrRes.body().contains(deptAId) && usrRes.body().contains(deptBId));
+
+        // 4. Crear Cliente y verificar secuencias independientes en Proyecto, Cotización, Orden y Factura por Departament
+        HttpResponse<String> cliRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes"))
+                        .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"tipoCliente":"JURIDICO","identificacion":"15599%s-2-2026","digitoVerificador":"99",
+                                 "nombreORazonSocial":"Cliente RF22 S.A.","correoElectronico":"rf22@cliente.pa"}
+                                """.formatted(tag)))
+                        .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, cliRes.statusCode());
+        String cliId = String.valueOf(JSON.fromJson(cliRes.body(), Map.class).get("id"));
+
+        // Dos proyectos en Dept A -> secuencias 1 y 2; Primer proyecto en Dept B -> secuencia 1 (independiente!)
+        Map<?, ?> pryA1 = JSON.fromJson(HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/proyectos"))
+                .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"clienteId":"%s","departamentId":"%s","nombreProyecto":"Proyecto A1","direccionUbicacion":"Azuero","email":"a1@utp.pa"}
+                        """.formatted(cliId, deptAId))).build(), HttpResponse.BodyHandlers.ofString()).body(), Map.class);
+        Map<?, ?> pryA2 = JSON.fromJson(HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/proyectos"))
+                .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"clienteId":"%s","departamentId":"%s","nombreProyecto":"Proyecto A2","direccionUbicacion":"Azuero","email":"a2@utp.pa"}
+                        """.formatted(cliId, deptAId))).build(), HttpResponse.BodyHandlers.ofString()).body(), Map.class);
+        Map<?, ?> pryB1 = JSON.fromJson(HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/proyectos"))
+                .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"clienteId":"%s","departamentId":"%s","nombreProyecto":"Proyecto B1","direccionUbicacion":"Veraguas","email":"b1@utp.pa"}
+                        """.formatted(cliId, deptBId))).build(), HttpResponse.BodyHandlers.ofString()).body(), Map.class);
+
+        assertEquals(1L, ((Number) pryA1.get("numeroSecuencial")).longValue());
+        assertEquals(2L, ((Number) pryA2.get("numeroSecuencial")).longValue());
+        assertEquals(1L, ((Number) pryB1.get("numeroSecuencial")).longValue(), "Dept B debe iniciar su propia secuencia de Proyecto en 1");
+        assertEquals(deptAId, pryA1.get("departamentId"));
+        assertEquals(deptBId, pryB1.get("departamentId"));
+
+        // Cotizaciones independientes por departamento: Dept A -> #1, Dept B -> #1
+        String itemJson = "[{\"normaEnsayoId\":\"NRM-C39\",\"codigoNorma\":\"ASTM C39\",\"descripcion\":\"Ensayo RF22\",\"cantidad\":2,\"precioUnitario\":50.0}]";
+        Map<?, ?> cotA1 = JSON.fromJson(HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/cotizaciones"))
+                .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"clienteId":"%s","proyectoId":"%s","departamentId":"%s","categoriaEnsayo":"CONCRETO","items":%s}
+                        """.formatted(cliId, pryA1.get("id"), deptAId, itemJson))).build(), HttpResponse.BodyHandlers.ofString()).body(), Map.class);
+        Map<?, ?> cotB1 = JSON.fromJson(HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/cotizaciones"))
+                .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"clienteId":"%s","proyectoId":"%s","departamentId":"%s","categoriaEnsayo":"CONCRETO","items":%s}
+                        """.formatted(cliId, pryB1.get("id"), deptBId, itemJson))).build(), HttpResponse.BodyHandlers.ofString()).body(), Map.class);
+        assertEquals(1L, ((Number) cotA1.get("numeroCotizacion")).longValue());
+        assertEquals(1L, ((Number) cotB1.get("numeroCotizacion")).longValue(), "Dept B debe iniciar su propia secuencia de Cotización en 1");
+
+        // Órdenes de Trabajo independientes por departamento: Dept A -> #1, Dept B -> #1
+        Map<?, ?> ordA1 = JSON.fromJson(HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/ordenes"))
+                .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"cotizacionId":"%s","departamentId":"%s","tipoServicio":"EXTERNA","modalidadPago":"CREDITO"}
+                        """.formatted(cotA1.get("id"), deptAId))).build(), HttpResponse.BodyHandlers.ofString()).body(), Map.class);
+        Map<?, ?> ordB1 = JSON.fromJson(HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/ordenes"))
+                .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"cotizacionId":"%s","departamentId":"%s","tipoServicio":"EXTERNA","modalidadPago":"CREDITO"}
+                        """.formatted(cotB1.get("id"), deptBId))).build(), HttpResponse.BodyHandlers.ofString()).body(), Map.class);
+        assertEquals(1L, ((Number) ordA1.get("numeroOrden")).longValue());
+        assertEquals(1L, ((Number) ordB1.get("numeroOrden")).longValue(), "Dept B debe iniciar su propia secuencia de Orden en 1");
+
+        // Facturas independientes por departamento: Dept A -> #1, Dept B -> #1
+        Map<?, ?> facA1 = JSON.fromJson(HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/facturas"))
+                .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"ordenTrabajoId":"%s","departamentId":"%s","cargoTransporte":10.0}
+                        """.formatted(ordA1.get("id"), deptAId))).build(), HttpResponse.BodyHandlers.ofString()).body(), Map.class);
+        Map<?, ?> facB1 = JSON.fromJson(HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/facturas"))
+                .header("Authorization", "Bearer " + adminToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"ordenTrabajoId":"%s","departamentId":"%s","cargoTransporte":15.0}
+                        """.formatted(ordB1.get("id"), deptBId))).build(), HttpResponse.BodyHandlers.ofString()).body(), Map.class);
+        assertEquals(1L, ((Number) facA1.get("numeroFacturaFiscal")).longValue());
+        assertEquals(1L, ((Number) facB1.get("numeroFacturaFiscal")).longValue(), "Dept B debe iniciar su propia secuencia de Factura en 1");
+
+        // Filtrado por departamentId aísla correctamente los registros de Dept A vs Dept B
+        HttpResponse<String> listPryB = HTTP.send(HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + port + "/api/v1/proyectos?departamentId=" + deptBId))
+                .header("Authorization", "Bearer " + adminToken).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertTrue(listPryB.body().contains("Proyecto B1") && !listPryB.body().contains("Proyecto A1"));
+
+        // 5. Swagger-UI debe documentar /institutions, /campuses, /departaments y /usuarios
+        HttpResponse<String> swg = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, swg.statusCode());
+        assertTrue(swg.body().contains("/api/v1/institutions")
+                && swg.body().contains("/api/v1/campuses")
+                && swg.body().contains("/api/v1/departaments")
+                && swg.body().contains("/api/v1/usuarios"));
+
+        // Limpieza
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/usuarios/" + usrId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/departaments/" + deptAId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/departaments/" + deptBId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/campuses/" + campAId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/campuses/" + campBId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/institutions/" + instId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);

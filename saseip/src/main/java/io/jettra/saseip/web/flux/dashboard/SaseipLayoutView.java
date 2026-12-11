@@ -165,16 +165,23 @@ public class SaseipLayoutView extends FluxView {
     }
 
     private Widget buildSidebar() {
-        String sucursal = session != null ? esc(session.sucursal()) : SaseipMessages.get("layout.sidebar.default_branch");
+        String deptContext = session != null ? esc(session.departamentContext()) : SaseipMessages.get("layout.sidebar.default_branch");
         Div banner = Div.of(
                 Div.of(Text.of(SaseipMessages.get("layout.sidebar.title"))).modifier(new Modifier()
                         .style("font-weight: 800; font-size: 0.88rem; color: var(--primary);")),
-                Div.of(Text.of(sucursal)).modifier(new Modifier()
-                        .style("font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;"))
+                Div.of(Text.of(deptContext)).modifier(new Modifier()
+                        .style("font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem; font-weight: 600;"))
         );
         banner.modifier(new Modifier().cssClass("flux-sidebar-banner"));
 
-        // RF-21: Menú izquierdo colapsable por categorías (expandidas de manera predeterminada)
+        // RF-21 + RF-22: Menú izquierdo colapsable por categorías (expandidas de manera predeterminada)
+        Widget secOrganizacion = collapsibleMenuCategory("organizacion", SaseipMessages.get("layout.menu.group.organizacion"),
+                navLink("/institutions", SaseipMessages.get("layout.menu.institutions"), isActive("institutions")),
+                navLink("/campus", SaseipMessages.get("layout.menu.campus"), isActive("campus")),
+                navLink("/departaments", SaseipMessages.get("layout.menu.departaments"), isActive("departaments")),
+                navLink("/usuarios", SaseipMessages.get("layout.menu.usuarios"), isActive("usuarios"))
+        );
+
         Widget secGeneral = collapsibleMenuCategory("general", SaseipMessages.get("layout.menu.group.general"),
                 navLink("/dashboard", SaseipMessages.get("layout.menu.dashboard"), isActive("dashboard")),
                 navLink("/empresas", SaseipMessages.get("layout.menu.empresas"), isActive("empresas")),
@@ -217,7 +224,7 @@ public class SaseipLayoutView extends FluxView {
         );
         sipafNote.modifier(new Modifier().cssClass("flux-sipaf-note"));
 
-        Div sidebar = Div.of(banner, secGeneral, secGeo, secCentro, secReportes, secBackend, sipafNote);
+        Div sidebar = Div.of(banner, secOrganizacion, secGeneral, secGeo, secCentro, secReportes, secBackend, sipafNote);
         sidebar.id("appSidebar");
         sidebar.modifier(new Modifier().cssClass("ui-layout-left flux-layout-left"));
         return sidebar;
@@ -261,8 +268,9 @@ public class SaseipLayoutView extends FluxView {
         Div titleRow = Div.of(pillBadge, titleHeader);
         titleRow.modifier(new Modifier().style("display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;"));
 
-        String op = session != null ? esc(session.username()) : SaseipMessages.get("layout.user.anon");
-        Paragraph subtitle = Paragraph.of(SaseipMessages.format("layout.center.audit_sub", op, esc(backendUrl)));
+        String op = session != null ? esc(session.displayName()) : SaseipMessages.get("layout.user.anon");
+        String ctx = session != null ? esc(session.departamentContext()) : SaseipMessages.get("layout.sidebar.default_branch");
+        Paragraph subtitle = Paragraph.of(SaseipMessages.format("layout.center.audit_sub", op + " [" + ctx + "]", esc(backendUrl)));
         subtitle.modifier(new Modifier().style("color: var(--text-muted); margin: 0.25rem 0 0 0; font-size: 0.83rem;"));
 
         Div toolbarLeft = Div.of(titleRow, subtitle);

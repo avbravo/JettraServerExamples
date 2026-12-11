@@ -30,6 +30,7 @@ public class DataInitializer {
     }
 
     public void seedIfEmpty() {
+        seedEstructuraInstitucional();
         seedSecurityUsers();
         seedGeografia();
         seedOrganizacion();
@@ -38,6 +39,72 @@ public class DataInitializer {
         seedClausulas();
         seedTecnicos();
         seedOperacionesDemostracion();
+    }
+
+    private void seedEstructuraInstitucional() {
+        if (repo.findAllInstitutions().isEmpty()) {
+            repo.saveInstitution(new Institution(
+                    DomainMapper.DEFAULT_INSTITUTION_ID,
+                    "UTP",
+                    "Universidad Tecnológica de Panamá",
+                    "8-NT-1-12515",
+                    "59",
+                    "Campus Víctor Levi Sasso, Vía Centenario, Panamá",
+                    true
+            ));
+        }
+        if (repo.findAllCampuses().isEmpty()) {
+            repo.saveCampus(new Campus(
+                    DomainMapper.DEFAULT_CAMPUS_ID,
+                    DomainMapper.DEFAULT_INSTITUTION_ID,
+                    "AZUERO",
+                    "Azuero",
+                    "Los Santos",
+                    "La Villa de Los Santos, Barriada La Heroica",
+                    "926-0560 / 0561 / 0562",
+                    true
+            ));
+            repo.saveCampus(new Campus(
+                    "CAMP-VERAGUAS",
+                    DomainMapper.DEFAULT_INSTITUTION_ID,
+                    "VERAGUAS",
+                    "Veraguas",
+                    "Veraguas",
+                    "Santiago de Veraguas, Vía Interamericana",
+                    "998-3950",
+                    true
+            ));
+        }
+        if (repo.findAllDepartaments().isEmpty()) {
+            repo.saveDepartament(DomainMapper.DEFAULT_DEPARTAMENT);
+            repo.saveDepartament(new Departament(
+                    "DEPT-AZUERO-TALLER",
+                    DomainMapper.DEFAULT_INSTITUTION_ID,
+                    DomainMapper.DEFAULT_CAMPUS_ID,
+                    "TALLER_PROD",
+                    "TALLER DE PRODUCCION",
+                    "Taller de Producción del Centro Regional de Azuero",
+                    true
+            ));
+            repo.saveDepartament(new Departament(
+                    "DEPT-AZUERO-FATLAB",
+                    DomainMapper.DEFAULT_INSTITUTION_ID,
+                    DomainMapper.DEFAULT_CAMPUS_ID,
+                    "FATLAB_AZ",
+                    "FATLAB",
+                    "Laboratorio de Fabricación Digital (FABLAB/FATLAB) - Azuero",
+                    true
+            ));
+            repo.saveDepartament(new Departament(
+                    "DEPT-VERAGUAS-FATLAB",
+                    DomainMapper.DEFAULT_INSTITUTION_ID,
+                    "CAMP-VERAGUAS",
+                    "FATLAB_VER",
+                    "FATLAB",
+                    "Laboratorio de Fabricación Digital (FABLAB/FATLAB) - Veraguas",
+                    true
+            ));
+        }
     }
 
     private void seedSecurityUsers() {
@@ -62,6 +129,29 @@ public class DataInitializer {
         seedUsuarioPerfil("USR-RECEPCION", "lsema.recepcion", "Cindy Santamaría", "cindy.santamaria@utp.ac.pa", RolUsuario.SECRETARIA_RECEPCION);
         seedUsuarioPerfil("USR-JEFE-LAB", "ing.lab", "Ing. Jefe de Laboratorio LSEMA", "jefe.lsema@utp.ac.pa", RolUsuario.JEFE_LABORATORIO);
         seedUsuarioPerfil("USR-OPERADOR2", "operador2", "Roger Rodríguez", "operador2.lsema@utp.ac.pa", RolUsuario.TECNICO_ANALISTA);
+
+        List<String> allInst = List.of(DomainMapper.DEFAULT_INSTITUTION_ID);
+        List<String> allCampuses = List.of(DomainMapper.DEFAULT_CAMPUS_ID, "CAMP-VERAGUAS");
+        List<String> allDepts = List.of(DomainMapper.DEFAULT_DEPARTAMENT_ID, "DEPT-AZUERO-TALLER", "DEPT-AZUERO-FATLAB", "DEPT-VERAGUAS-FATLAB");
+        List<String> azueroDepts = List.of(DomainMapper.DEFAULT_DEPARTAMENT_ID, "DEPT-AZUERO-TALLER", "DEPT-AZUERO-FATLAB");
+
+        seedUserAccount("UACC-ADMIN", "admin", "Administrador del Sistema", "admin@utp.ac.pa", "926-0560",
+                List.of("ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO"), allInst, allCampuses, allDepts);
+        seedUserAccount("UACC-SASEIP-ADMIN", "saseip.admin", "Administrador SASEIP", "auditor@utp.ac.pa", "926-0560",
+                List.of("ADMIN", "ADMINISTRADOR"), allInst, allCampuses, allDepts);
+        seedUserAccount("UACC-RECEPCION", "lsema.recepcion", "Cindy Santamaría", "cindy.santamaria@utp.ac.pa", "926-0561",
+                List.of("SECRETARIA_RECEPCION"), allInst, List.of(DomainMapper.DEFAULT_CAMPUS_ID), azueroDepts);
+        seedUserAccount("UACC-JEFE-LAB", "ing.lab", "Ing. Jefe de Laboratorio LSEMA", "jefe.lsema@utp.ac.pa", "926-0562",
+                List.of("JEFE_LABORATORIO"), allInst, allCampuses, allDepts);
+        seedUserAccount("UACC-OPERADOR2", "operador2", "Roger Rodríguez", "operador2.lsema@utp.ac.pa", "926-0563",
+                List.of("SECRETARIA_RECEPCION", "TECNICO_ANALISTA"), allInst, List.of(DomainMapper.DEFAULT_CAMPUS_ID), azueroDepts);
+    }
+
+    private void seedUserAccount(String id, String username, String fullName, String email, String phone,
+                                 List<String> roles, List<String> instIds, List<String> campIds, List<String> deptIds) {
+        if (repo.findUserAccountByUsername(username) == null) {
+            repo.saveUserAccount(new UserAccount(id, username, fullName, email, phone, roles, instIds, campIds, deptIds, true));
+        }
     }
 
     private void seedUsuarioPerfil(String id, String login, String nombreCompleto, String email, RolUsuario rol) {
@@ -217,12 +307,15 @@ public class DataInitializer {
                 "Urbanización Industrial San Lorenzo, Las Cumbres",
                 "846-2010", "calidad@grupocanal.pa", "Ensayos de resistencia de concreto", Instant.now()));
 
+        Departament lsemaDept = repo.findDepartamentById(DomainMapper.DEFAULT_DEPARTAMENT_ID);
+        if (lsemaDept == null) lsemaDept = DomainMapper.DEFAULT_DEPARTAMENT;
+
         Proyecto p1 = repo.saveProyecto(new Proyecto(
-                "PRY-01", c1.id(), DomainMapper.DEFAULT_SUCURSAL, 1, "PRY-0001",
+                "PRY-01", c1.id(), lsemaDept, 1, "PRY-0001",
                 "Ampliación Sub Estación Las Tablas", "Prov. Los Santos, Las Tablas Cabecera",
                 "6677-8375", "obras.lastablas@insteling.pa", new RepresentanteProyecto("7-711-2348", "0", "Ing. Sheila Vargas", "6677-8375")));
         Proyecto p2 = repo.saveProyecto(new Proyecto(
-                "PRY-02", c2.id(), DomainMapper.DEFAULT_SUCURSAL, 2, "PRY-0002",
+                "PRY-02", c2.id(), lsemaDept, 2, "PRY-0002",
                 "Ensayos de Resistencia Prefabricados", "Vía Pesé - Prefabricado de Concretos",
                 "6618-8146", "calidad.pese@grupocanal.pa", new RepresentanteProyecto("6-701-4455", "0", "Ing. Randolph Mitre", "6430-1983")));
 

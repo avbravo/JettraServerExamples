@@ -8,7 +8,7 @@ import java.util.Objects;
 
 public record Cotizacion(
         String id,
-        String sucursalId,
+        Departament departament,
         long numeroCotizacion,
         String codigoCotizacion,
         LocalDate fechaEmision,

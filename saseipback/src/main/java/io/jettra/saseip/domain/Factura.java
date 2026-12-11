@@ -6,7 +6,7 @@ import java.util.Objects;
 
 public record Factura(
         String id,
-        String sucursalId,
+        Departament departament,
         String ordenTrabajoId,
         long numeroFacturaFiscal,
         LocalDate fechaFactura,
