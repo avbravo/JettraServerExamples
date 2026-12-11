@@ -49,16 +49,30 @@ public class InformeExcelService {
                 .filter(o -> coincideSegmentacion(o, seg))
                 .toList();
 
+        List<String> categoriasBase = List.of(
+                CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO,
+                CategoriaEnsayo.COMPRESION_BLOQUES_CILINDROS_VIGUETAS,
+                CategoriaEnsayo.SUELO_SUBRASANTES_SUB_BASE_BASE,
+                CategoriaEnsayo.OTROS,
+                CategoriaEnsayo.PERCOLACION,
+                CategoriaEnsayo.CONCRETO,
+                CategoriaEnsayo.MATERIALES,
+                CategoriaEnsayo.AGRIMENSURA
+        );
+
         List<FilaInformeMensualMatriz> filas = new ArrayList<>(12);
         for (int mes = 1; mes <= 12; mes++) {
             final int m = mes;
-            Map<CategoriaEnsayo, BigDecimal> acum = new EnumMap<>(CategoriaEnsayo.class);
-            for (CategoriaEnsayo cat : CategoriaEnsayo.values()) {
+            Map<String, BigDecimal> acum = new LinkedHashMap<>();
+            for (String cat : categoriasBase) {
                 acum.put(cat, BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             }
             for (OrdenTrabajo o : filtradas) {
                 if (o.fechaRegistro().getMonthValue() == m) {
-                    CategoriaEnsayo cat = o.categoriaEnsayo() != null ? o.categoriaEnsayo() : CategoriaEnsayo.OTROS;
+                    String cat = CategoriaEnsayo.normalizeCodigo(o.categoriaEnsayo());
+                    if (!acum.containsKey(cat)) {
+                        cat = CategoriaEnsayo.OTROS;
+                    }
                     BigDecimal delta = porCantidad ? BigDecimal.ONE : o.granTotal();
                     acum.put(cat, acum.get(cat).add(delta).setScale(2, RoundingMode.HALF_UP));
                 }

@@ -270,3 +270,17 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
 
 - En el diálogo **Registro de Cliente** (`ClientesProyectosFluxView.buildClientes`), el campo **Apellido (si Natural)** (`cli-apellido-group`) se oculta automáticamente y se limpia su valor al seleccionar **Entidad Jurídica** (`cli-tipo-juridico`), expandiendo el campo **Nombre o Razón Social** a ancho completo (`cli-nombres-row`).
 - Al seleccionar **Persona Natural** (`cli-tipo-natural`), el campo **Apellido** se vuelve visible en su grilla de 2 columnas. En `io.jettra.saseip.web.model.Cliente`, `apellido` se normaliza a cadena vacía cuando `tipoCliente` es `JURIDICO`.
+
+---
+
+## 18. RF-15: Diálogo Modal en `/normas` y Formulario CRUD `/categoriaensayo`
+
+- **`/normas` (`TecnicosNormasFluxView.buildNormas`):** La sección **Mantenimiento de Normas y Tarifas** se trasladó a un diálogo `JettraFluxModal` estrictamente modal (`norma-form-modal`, `closeOnClickOutside(false)`, `closeOnEsc(false)`) que se abre desde el botón **➕ Nuevo** (`btn-nueva-norma`) y desde el botón **✏️ Editar** de cada fila, cargando dinámicamente el catálogo de categorías desde `GET /api/v1/categorias-ensayo`.
+- **`/categoriaensayo` (`CategoriaEnsayoFluxView.buildCategoriasEnsayo`):** Nuevo formulario CRUD 100% JettraFlux accesible desde el menú lateral (**🏷️ Categorías de Ensayo**) para administrar las categorías de ensayo de las normas con diálogo modal estricto (`categoria-ensayo-form-modal`), tabla paginada (`categorias-ensayo-datatable`), búsqueda, confirmación de eliminación (`JettraConfirmDialog`), impresión (`/categoriaensayo/imprimir`) y exportación a Excel (`/categoriaensayo/exportar-xls`).
+
+---
+
+## 19. RF-16: Campo `email` en `/proyectos` y DV / Teléfono del Residente en Imprimir y Exportar XLS
+
+- **Formulario y directorio `/proyectos` (`ClientesProyectosFluxView.buildProyectos`):** Se reemplazó el campo `fax` por `email` (`pry-email`, `proyectos.field.email`) en el diálogo modal **Registro / Edición de Proyecto por Cliente**, en la columna de contacto de la tabla y en el payload enviado a `saseipback`.
+- **Imprimir (`/proyectos/imprimir`) y Exportar XLS (`/proyectos/exportar-xls`):** Ambos reportes (`toProyectoExportRows` en `App.java`) ahora incluyen las columnas **Email**, **DV Residente** y **Tel. Residente** junto a los datos del proyecto y del representante técnico en obra.

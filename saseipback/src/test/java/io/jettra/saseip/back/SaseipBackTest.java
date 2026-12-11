@@ -212,6 +212,7 @@ public class SaseipBackTest {
                                   "nombreProyecto":"Residencial Azuero Norte",
                                   "direccionUbicacion":"La Villa de Los Santos",
                                   "telefono":"6600-1122",
+                                  "email":"residencial@azuero.pa",
                                   "representante":{
                                     "identificacion":"7-700-1234",
                                     "digitoVerificador":"0",
@@ -225,6 +226,8 @@ public class SaseipBackTest {
         assertEquals(201, pryRes.statusCode());
         Map<?, ?> pry = JSON.fromJson(pryRes.body(), Map.class);
         String pryId = String.valueOf(pry.get("id"));
+        assertEquals("residencial@azuero.pa", pry.get("email"), "RF-16: Proyecto debe almacenar el campo email");
+        assertFalse(pry.containsKey("fax"), "RF-16: Proyecto ya no debe incluir el campo fax");
 
         // 4. Crear Cotización dinámica con 12 renglones (> límite legado de 10) en categoría SPT
         List<Map<String, Object>> twelveItems = new ArrayList<>();
@@ -240,7 +243,7 @@ public class SaseipBackTest {
         Map<String, Object> cotPayload = Map.of(
                 "clienteId", cliId,
                 "proyectoId", pryId,
-                "categoriaEnsayo", CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO.name(),
+                "categoriaEnsayo", CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO,
                 "lugarEnsayo", "La Villa de Los Santos",
                 "diasHabilesEntrega", 15,
                 "items", twelveItems
@@ -714,6 +717,124 @@ public class SaseipBackTest {
                 .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
         assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas/" + empId))
                 .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+    }
+
+    @Test
+    @DisplayName("SASEIP-9 (RF-15): Repositorios y endpoints CRUD de CategoriaEnsayo y NormaEnsayo con integridad referencial")
+    public void testCategoriaEnsayoYNormaEnsayoCrudRf15() throws Exception {
+        // 1. Listar categorías semilla precargadas
+        HttpResponse<String> listCats = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/categorias-ensayo")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, listCats.statusCode());
+        assertTrue(listCats.body().contains("CONCRETO") && listCats.body().contains("PERCOLACION"),
+                "Debe incluir las categorías semilla LSEMA");
+
+        // 2. Permisos administrativos: recepción recibe 403 al crear categoría; admin recibe 201
+        HttpResponse<String> forbCat = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/categorias-ensayo"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"codigo\":\"ASFALTO\",\"descripcion\":\"Ensayos de Asfalto\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, forbCat.statusCode());
+
+        HttpResponse<String> createCat = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/categorias-ensayo"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"codigo\":\"asfalto\",\"descripcion\":\"Ensayos de Asfalto\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createCat.statusCode(), "Respuesta inesperada: " + createCat.body());
+        Map<?, ?> cat = JSON.fromJson(createCat.body(), Map.class);
+        String catId = String.valueOf(cat.get("id"));
+        assertEquals("ASFALTO", cat.get("codigo"));
+
+        // 3. Consultar y actualizar categoría
+        HttpResponse<String> getCat = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/categorias-ensayo/" + catId)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, getCat.statusCode());
+
+        HttpResponse<String> updCat = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/categorias-ensayo/" + catId))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("{\"codigo\":\"ASFALTO\",\"descripcion\":\"Asfalto y Pavimentos\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, updCat.statusCode());
+        assertTrue(updCat.body().contains("Asfalto y Pavimentos"));
+
+        // 4. Crear norma vinculada a la nueva categoría y verificar enriquecimiento de categoriaDescripcion
+        HttpResponse<String> createNorma = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/normas"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "categoria":"ASFALTO",
+                                  "codigoNorma":"ASTM D6927",
+                                  "descripcion":"Estabilidad y Flujo Marshall",
+                                  "precioUnitario":125.50,
+                                  "activo":true
+                                }
+                                """))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createNorma.statusCode(), "Respuesta inesperada: " + createNorma.body());
+        Map<?, ?> norma = JSON.fromJson(createNorma.body(), Map.class);
+        String normaId = String.valueOf(norma.get("id"));
+        assertEquals("ASFALTO", norma.get("categoria"));
+        assertEquals("Asfalto y Pavimentos", norma.get("categoriaDescripcion"));
+
+        // 5. GET /api/v1/normas/{id}
+        HttpResponse<String> getNorma = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/normas/" + normaId)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, getNorma.statusCode());
+        assertTrue(getNorma.body().contains("ASTM D6927"));
+
+        // 6. Integridad referencial: no se debe eliminar categoría mientras existan normas asociadas
+        HttpResponse<String> blockedDelCat = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/categorias-ensayo/" + catId))
+                        .header("Authorization", "Bearer " + adminToken).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, blockedDelCat.statusCode());
+
+        // 7. Actualizar y eliminar la norma; luego eliminar la categoría limpia
+        HttpResponse<String> updNorma = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/normas/" + normaId))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "categoria":"ASFALTO",
+                                  "codigoNorma":"ASTM D6927",
+                                  "descripcion":"Ensayo Marshall Actualizado",
+                                  "precioUnitario":135.00,
+                                  "activo":true
+                                }
+                                """))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, updNorma.statusCode());
+        assertTrue(updNorma.body().contains("Ensayo Marshall Actualizado"));
+
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/normas/" + normaId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/categorias-ensayo/" + catId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+
+        // 8. Swagger-UI debe exponer /api/v1/categorias-ensayo y /api/v1/normas
+        HttpResponse<String> swg = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, swg.statusCode());
+        assertTrue(swg.body().contains("/api/v1/categorias-ensayo"));
+        assertTrue(swg.body().contains("/api/v1/normas"));
     }
 
     private static int findFreePort() {

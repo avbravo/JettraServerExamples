@@ -15,7 +15,7 @@ public record OrdenTrabajo(
         LocalDate fechaRegistro,
         String laboratorio,
         Departamento departamento,
-        CategoriaEnsayo categoriaEnsayo,
+        String categoriaEnsayo,
         String clienteId,
         String proyectoId,
         List<String> tecnicosAsignadosIds,

@@ -350,6 +350,42 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     }
 
     @Override
+    public List<Map<String, Object>> listCategoriasEnsayo(String query) {
+        return listCategoriasEnsayo(null, query);
+    }
+
+    public List<Map<String, Object>> listCategoriasEnsayo(String auth, String query) {
+        String path = (query != null && !query.isBlank())
+                ? "/api/v1/categorias-ensayo?q=" + enc(query)
+                : "/api/v1/categorias-ensayo";
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getCategoriaEnsayo(String id) {
+        return getCategoriaEnsayo(null, id);
+    }
+
+    public Map<String, Object> getCategoriaEnsayo(String auth, String id) {
+        return getMap("/api/v1/categorias-ensayo/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createCategoriaEnsayo(String auth, Map<String, Object> categoria) {
+        return postMap("/api/v1/categorias-ensayo", auth, categoria);
+    }
+
+    @Override
+    public Map<String, Object> updateCategoriaEnsayo(String auth, String id, Map<String, Object> categoria) {
+        return putMap("/api/v1/categorias-ensayo/" + enc(id), auth, categoria);
+    }
+
+    @Override
+    public Map<String, Object> deleteCategoriaEnsayo(String auth, String id) {
+        return deleteMap("/api/v1/categorias-ensayo/" + enc(id), auth);
+    }
+
+    @Override
     public List<Map<String, Object>> listNormas(String categoria) {
         return listNormas(null, categoria);
     }
@@ -357,6 +393,15 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     public List<Map<String, Object>> listNormas(String auth, String categoria) {
         String path = (categoria != null && !categoria.isBlank()) ? "/api/v1/normas?categoria=" + enc(categoria) : "/api/v1/normas";
         return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getNorma(String id) {
+        return getNorma(null, id);
+    }
+
+    public Map<String, Object> getNorma(String auth, String id) {
+        return getMap("/api/v1/normas/" + enc(id), auth);
     }
 
     @Override

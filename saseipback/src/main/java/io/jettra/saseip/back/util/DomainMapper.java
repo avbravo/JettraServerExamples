@@ -184,12 +184,47 @@ public final class DomainMapper {
         );
     }
 
-    public static Map<String, Object> toMap(NormaEnsayo n) {
+    public static Map<String, Object> toMap(CategoriaEnsayo c) {
         Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.id());
+        m.put("codigo", c.codigo());
+        m.put("descripcion", c.descripcion());
+        m.put("activo", c.activo());
+        return m;
+    }
+
+    public static CategoriaEnsayo toCategoriaEnsayo(Map<?, ?> m, String fallbackId) {
+        String id = strOr(m, "id", fallbackId);
+        String codigo = strOr(m, "codigo", "");
+        String desc = strOr(m, "descripcion", "");
+        if (codigo.isBlank() && !desc.isBlank()) {
+            codigo = CategoriaEnsayo.normalizeCodigo(desc);
+        }
+        if (desc.isBlank() && !codigo.isBlank()) {
+            desc = CategoriaEnsayo.defaultDescripcion(codigo);
+        }
+        return new CategoriaEnsayo(
+                id,
+                codigo,
+                desc,
+                bool(m, "activo", true)
+        );
+    }
+
+    public static Map<String, Object> toMap(NormaEnsayo n) {
+        return toMap(n, Map.of());
+    }
+
+    public static Map<String, Object> toMap(NormaEnsayo n, Map<String, String> categoriaDescripciones) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        String catCode = CategoriaEnsayo.normalizeCodigo(n.categoria());
+        String catDesc = (categoriaDescripciones != null && categoriaDescripciones.containsKey(catCode))
+                ? categoriaDescripciones.get(catCode)
+                : CategoriaEnsayo.defaultDescripcion(catCode);
         m.put("id", n.id());
         m.put("sucursalId", n.sucursalId());
-        m.put("categoria", n.categoria().name());
-        m.put("categoriaDescripcion", n.categoria().getDescripcion());
+        m.put("categoria", catCode);
+        m.put("categoriaDescripcion", catDesc);
         m.put("codigoNorma", n.codigoNorma());
         m.put("descripcion", n.descripcion());
         m.put("precioUnitario", n.precioUnitario().setScale(2, RoundingMode.HALF_UP).doubleValue());
@@ -199,7 +234,7 @@ public final class DomainMapper {
 
     public static NormaEnsayo toNormaEnsayo(Map<?, ?> m, String fallbackId) {
         String id = strOr(m, "id", fallbackId);
-        CategoriaEnsayo cat = parseEnum(CategoriaEnsayo.class, str(m, "categoria"), CategoriaEnsayo.OTROS);
+        String cat = CategoriaEnsayo.normalizeCodigo(str(m, "categoria"));
         return new NormaEnsayo(
                 id,
                 strOr(m, "sucursalId", DEFAULT_SUCURSAL),
@@ -217,14 +252,14 @@ public final class DomainMapper {
         m.put("orden", c.orden());
         m.put("texto", c.texto());
         m.put("esGeneral", c.esGeneral());
-        m.put("categoriaAsociada", c.categoriaAsociada() != null ? c.categoriaAsociada().name() : null);
+        m.put("categoriaAsociada", c.categoriaAsociada() != null && !c.categoriaAsociada().isBlank() ? c.categoriaAsociada() : null);
         return m;
     }
 
     public static ClausulaCotizacion toClausula(Map<?, ?> m, String fallbackId) {
         String catStr = str(m, "categoriaAsociada");
-        CategoriaEnsayo cat = (catStr != null && !catStr.isBlank())
-                ? parseEnum(CategoriaEnsayo.class, catStr, null)
+        String cat = (catStr != null && !catStr.isBlank())
+                ? CategoriaEnsayo.normalizeCodigo(catStr)
                 : null;
         return new ClausulaCotizacion(
                 strOr(m, "id", fallbackId),
@@ -285,7 +320,7 @@ public final class DomainMapper {
         m.put("nombreProyecto", p.nombreProyecto());
         m.put("direccionUbicacion", p.direccionUbicacion());
         m.put("telefono", p.telefono());
-        m.put("fax", p.fax());
+        m.put("email", p.email());
         if (p.representante() != null) {
             Map<String, Object> rep = new LinkedHashMap<>();
             rep.put("identificacion", p.representante().identificacion());
@@ -324,7 +359,7 @@ public final class DomainMapper {
                 strOr(m, "nombreProyecto", ""),
                 strOr(m, "direccionUbicacion", ""),
                 strOr(m, "telefono", ""),
-                strOr(m, "fax", ""),
+                strOr(m, "email", ""),
                 rep
         );
     }
@@ -367,8 +402,9 @@ public final class DomainMapper {
         m.put("codigoCotizacion", c.codigoCotizacion());
         m.put("fechaEmision", c.fechaEmision() != null ? c.fechaEmision().toString() : LocalDate.now().toString());
         m.put("laboratorio", c.laboratorio());
-        m.put("categoriaEnsayo", c.categoriaEnsayo() != null ? c.categoriaEnsayo().name() : CategoriaEnsayo.OTROS.name());
-        m.put("categoriaDescripcion", c.categoriaEnsayo() != null ? c.categoriaEnsayo().getDescripcion() : CategoriaEnsayo.OTROS.getDescripcion());
+        String cotCat = CategoriaEnsayo.normalizeCodigo(c.categoriaEnsayo());
+        m.put("categoriaEnsayo", cotCat);
+        m.put("categoriaDescripcion", CategoriaEnsayo.defaultDescripcion(cotCat));
         m.put("lugarEnsayo", c.lugarEnsayo());
         m.put("clienteId", c.clienteId());
         m.put("proyectoId", c.proyectoId());
@@ -399,7 +435,7 @@ public final class DomainMapper {
                 strOr(m, "codigoCotizacion", ""),
                 parseLocalDate(str(m, "fechaEmision")),
                 strOr(m, "laboratorio", "Lab. de Suelo y Ensayo de Materiales de Azuero"),
-                parseEnum(CategoriaEnsayo.class, str(m, "categoriaEnsayo"), CategoriaEnsayo.OTROS),
+                CategoriaEnsayo.normalizeCodigo(str(m, "categoriaEnsayo")),
                 strOr(m, "lugarEnsayo", "Prov. Los Santos"),
                 strOr(m, "clienteId", ""),
                 strOr(m, "proyectoId", ""),
@@ -435,7 +471,7 @@ public final class DomainMapper {
         m.put("fechaRegistro", o.fechaRegistro() != null ? o.fechaRegistro().toString() : LocalDate.now().toString());
         m.put("laboratorio", o.laboratorio());
         m.put("departamento", o.departamento() != null ? o.departamento().name() : Departamento.CENTRO_EXPERIMENTAL.name());
-        m.put("categoriaEnsayo", o.categoriaEnsayo() != null ? o.categoriaEnsayo().name() : CategoriaEnsayo.OTROS.name());
+        m.put("categoriaEnsayo", CategoriaEnsayo.normalizeCodigo(o.categoriaEnsayo()));
         m.put("clienteId", o.clienteId());
         m.put("proyectoId", o.proyectoId());
         m.put("tecnicosAsignadosIds", o.tecnicosAsignadosIds());
@@ -486,7 +522,7 @@ public final class DomainMapper {
                 parseLocalDate(str(m, "fechaRegistro")),
                 strOr(m, "laboratorio", "Lab. de Suelo y Ensayo de Materiales de Azuero"),
                 parseEnum(Departamento.class, str(m, "departamento"), Departamento.CENTRO_EXPERIMENTAL),
-                parseEnum(CategoriaEnsayo.class, str(m, "categoriaEnsayo"), CategoriaEnsayo.OTROS),
+                CategoriaEnsayo.normalizeCodigo(str(m, "categoriaEnsayo")),
                 strOr(m, "clienteId", ""),
                 strOr(m, "proyectoId", ""),
                 parseStringList(m.get("tecnicosAsignadosIds")),

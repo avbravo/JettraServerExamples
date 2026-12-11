@@ -357,54 +357,7 @@ public class SaseipCatalogResource {
         }
     }
 
-    // ================= NORMAS Y CLAUSULAS =================
-
-    @GET
-    @Path("/normas")
-    @PermitAll
-    @Operation(summary = "Listar normas ASTM/AASHTO y tarifas (filtrables por categoría)")
-    public void listNormas(HttpRequest req, HttpResponse res) {
-        String cat = req.getQueryParam("categoria");
-        res.json(service.listarNormas(cat).stream().map(DomainMapper::toMap).toList());
-    }
-
-    @POST
-    @Path("/normas")
-    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO"})
-    @Operation(summary = "Crear o actualizar norma de ensayo y tarifa (requiere rol administrativo)")
-    public void saveNorma(HttpRequest req, HttpResponse res) {
-        try {
-            Map<?, ?> payload = req.getBodyAsJson(Map.class);
-            NormaEnsayo saved = service.guardarNorma(payload, null);
-            res.status(201).json(DomainMapper.toMap(saved));
-        } catch (Exception e) {
-            res.status(400).json(Map.of("error", e.getMessage()));
-        }
-    }
-
-    @PUT
-    @Path("/normas/{id}")
-    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO"})
-    @Operation(summary = "Actualizar tarifa o descripción de norma existente")
-    public void updateNorma(HttpRequest req, HttpResponse res) {
-        try {
-            Map<?, ?> payload = req.getBodyAsJson(Map.class);
-            NormaEnsayo saved = service.guardarNorma(payload, req.getPathParam("id"));
-            res.json(DomainMapper.toMap(saved));
-        } catch (Exception e) {
-            res.status(400).json(Map.of("error", e.getMessage()));
-        }
-    }
-
-    @DELETE
-    @Path("/normas/{id}")
-    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO"})
-    @Operation(summary = "Eliminar norma del catálogo")
-    public void deleteNorma(HttpRequest req, HttpResponse res) {
-        boolean ok = service.getRepository().deleteNorma(req.getPathParam("id"));
-        if (ok) res.json(Map.of("deleted", true, "id", req.getPathParam("id")));
-        else res.status(404).json(Map.of("error", "Norma no encontrada"));
-    }
+    // ================= CLAUSULAS =================
 
     @GET
     @Path("/clausulas")

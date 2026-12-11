@@ -11,7 +11,7 @@ public record Proyecto(
         String nombreProyecto,
         String direccionUbicacion,
         String telefono,
-        String fax,
+        String email,
         RepresentanteProyecto representante
 ) {
     public Proyecto {

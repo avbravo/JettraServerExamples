@@ -249,3 +249,21 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
 - **`Cliente` (`io.jettra.saseip.domain.Cliente`):** Se incorporó el campo `empresaId` junto con `sucursalId` para vincular clientes de tipo `JURIDICO` con su empresa e institución y sucursal operativa.
 - **`DomainMapper`, `SaseipJettraRepository` y `SaseipService`:** Serializan, persisten y validan `empresaId` y `sucursalId` contra `BUCKET_EMPRESAS` y `BUCKET_SUCURSALES` cuando el cliente es `JURIDICO`, limpiando `empresaId` si el cliente es `NATURAL`.
 - **Depuración RF-11:** Se eliminaron los campos obsoletos `sedeInstitucional` y `fax` del record `Cliente`, de `DomainMapper` y de los datos semilla.
+
+---
+
+## 13. RF-15: Repositorios y Endpoints CRUD de `CategoriaEnsayo` y `NormaEnsayo`
+
+- **Entidad persistente `CategoriaEnsayo` (`io.jettra.saseip.domain.CategoriaEnsayo`):** Convertida a `record(id, codigo, descripcion, activo)` almacenado en el bucket `CategoriasEnsayo` (índice `idx_categorias_ensayo_codigo`), conservando las 8 constantes base LSEMA y precargándolas automáticamente en `DataInitializer.seedCategoriasEnsayo()`.
+- **Repositorios dedicados (`io.jettra.saseip.back.repository`):**
+  - `CategoriaEnsayoRepository` y `NormaEnsayoRepository`, implementados por `SaseipJettraRepository` con resolución por `_id` / `id` lógico.
+- **Recursos REST dedicados (`io.jettra.saseip.back.rest`, expuestos en Swagger-UI):**
+  - `CategoriaEnsayoResource`: `GET/POST /api/v1/categorias-ensayo` (`?q=`), `GET/PUT/DELETE /api/v1/categorias-ensayo/{id}`. Valida códigos únicos e integridad referencial (impide eliminar categorías en uso por normas).
+  - `NormaEnsayoResource`: `GET/POST /api/v1/normas` (`?categoria=`), `GET/PUT/DELETE /api/v1/normas/{id}`. Enriquece `categoriaDescripcion` dinámicamente desde el catálogo persistido `CategoriasEnsayo`.
+  - Seguridad JWT: lectura (`GET`) habilitada para consultas de catálogo; escritura (`POST`, `PUT`, `DELETE`) restringida a `ADMIN`, `ADMINISTRADOR` y `JEFE_LABORATORIO`.
+
+---
+
+## 14. RF-16: Reemplazo de `fax` por `email` en `Proyecto`
+
+- **`Proyecto` (`io.jettra.saseip.domain.Proyecto`):** Se reemplazó el atributo `String fax` por `String email` y se actualizó su mapeo y persistencia en `DomainMapper`, `SaseipJettraRepository` y los datos semilla en `DataInitializer`.

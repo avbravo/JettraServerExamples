@@ -215,8 +215,33 @@ public interface SaseipBackendRestClient extends AutoCloseable {
     Map<String, Object> deleteTecnico(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
 
     @GET
+    @Path("/categorias-ensayo")
+    List<Map<String, Object>> listCategoriasEnsayo(@QueryParam("q") String query);
+
+    @GET
+    @Path("/categorias-ensayo/{id}")
+    Map<String, Object> getCategoriaEnsayo(@PathParam("id") String id);
+
+    @POST
+    @Path("/categorias-ensayo")
+    Map<String, Object> createCategoriaEnsayo(@HeaderParam("Authorization") String auth, Map<String, Object> categoria);
+
+    @PUT
+    @Path("/categorias-ensayo/{id}")
+    Map<String, Object> updateCategoriaEnsayo(@HeaderParam("Authorization") String auth,
+                                              @PathParam("id") String id, Map<String, Object> categoria);
+
+    @DELETE
+    @Path("/categorias-ensayo/{id}")
+    Map<String, Object> deleteCategoriaEnsayo(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
     @Path("/normas")
     List<Map<String, Object>> listNormas(@QueryParam("categoria") String categoria);
+
+    @GET
+    @Path("/normas/{id}")
+    Map<String, Object> getNorma(@PathParam("id") String id);
 
     @POST
     @Path("/normas")

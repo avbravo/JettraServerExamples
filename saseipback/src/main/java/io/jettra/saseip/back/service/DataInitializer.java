@@ -33,6 +33,7 @@ public class DataInitializer {
         seedSecurityUsers();
         seedGeografia();
         seedOrganizacion();
+        seedCategoriasEnsayo();
         seedNormas();
         seedClausulas();
         seedTecnicos();
@@ -110,6 +111,26 @@ public class DataInitializer {
         }
     }
 
+    private void seedCategoriasEnsayo() {
+        if (!repo.findAllCategoriasEnsayo().isEmpty()) return;
+        repo.saveCategoriaEnsayo(new CategoriaEnsayo("CAT-01", CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO,
+                "Capacidad de Soporte de Suelo", true));
+        repo.saveCategoriaEnsayo(new CategoriaEnsayo("CAT-02", CategoriaEnsayo.COMPRESION_BLOQUES_CILINDROS_VIGUETAS,
+                "Compresión a bloques, cilindros y viguetas", true));
+        repo.saveCategoriaEnsayo(new CategoriaEnsayo("CAT-03", CategoriaEnsayo.SUELO_SUBRASANTES_SUB_BASE_BASE,
+                "Suelo, subrasantes, sub_base y base", true));
+        repo.saveCategoriaEnsayo(new CategoriaEnsayo("CAT-04", CategoriaEnsayo.PERCOLACION,
+                "Percolación", true));
+        repo.saveCategoriaEnsayo(new CategoriaEnsayo("CAT-05", CategoriaEnsayo.CONCRETO,
+                "Concreto", true));
+        repo.saveCategoriaEnsayo(new CategoriaEnsayo("CAT-06", CategoriaEnsayo.MATERIALES,
+                "Materiales", true));
+        repo.saveCategoriaEnsayo(new CategoriaEnsayo("CAT-07", CategoriaEnsayo.AGRIMENSURA,
+                "Agrimensura", true));
+        repo.saveCategoriaEnsayo(new CategoriaEnsayo("CAT-08", CategoriaEnsayo.OTROS,
+                "Otros", true));
+    }
+
     private void seedNormas() {
         if (!repo.findAllNormas().isEmpty()) return;
         String suc = DomainMapper.DEFAULT_SUCURSAL;
@@ -185,16 +206,16 @@ public class DataInitializer {
         Proyecto p1 = repo.saveProyecto(new Proyecto(
                 "PRY-01", c1.id(), DomainMapper.DEFAULT_SUCURSAL, 1, "PRY-0001",
                 "Ampliación Sub Estación Las Tablas", "Prov. Los Santos, Las Tablas Cabecera",
-                "6677-8375", "", new RepresentanteProyecto("7-711-2348", "0", "Ing. Sheila Vargas", "6677-8375")));
+                "6677-8375", "obras.lastablas@insteling.pa", new RepresentanteProyecto("7-711-2348", "0", "Ing. Sheila Vargas", "6677-8375")));
         Proyecto p2 = repo.saveProyecto(new Proyecto(
                 "PRY-02", c2.id(), DomainMapper.DEFAULT_SUCURSAL, 2, "PRY-0002",
                 "Ensayos de Resistencia Prefabricados", "Vía Pesé - Prefabricado de Concretos",
-                "6618-8146", "", new RepresentanteProyecto("6-701-4455", "0", "Ing. Randolph Mitre", "6430-1983")));
+                "6618-8146", "calidad.pese@grupocanal.pa", new RepresentanteProyecto("6-701-4455", "0", "Ing. Randolph Mitre", "6430-1983")));
 
         Cotizacion cot = service.crearCotizacion(Map.of(
                 "clienteId", c1.id(),
                 "proyectoId", p1.id(),
-                "categoriaEnsayo", CategoriaEnsayo.CONCRETO.name(),
+                "categoriaEnsayo", CategoriaEnsayo.CONCRETO,
                 "lugarEnsayo", "Las Tablas, Los Santos",
                 "diasHabilesEntrega", 15,
                 "observacion", "Extracción programada con equipo núcleo",
@@ -211,7 +232,7 @@ public class DataInitializer {
                 Map.entry("clienteId", c1.id()),
                 Map.entry("proyectoId", p1.id()),
                 Map.entry("departamento", Departamento.CENTRO_EXPERIMENTAL.name()),
-                Map.entry("categoriaEnsayo", CategoriaEnsayo.CONCRETO.name()),
+                Map.entry("categoriaEnsayo", CategoriaEnsayo.CONCRETO),
                 Map.entry("tecnicosAsignadosIds", List.of("TEC-01", "TEC-02")),
                 Map.entry("conductorAyudanteId", "TEC-03"),
                 Map.entry("tipoServicio", TipoServicioOrden.EXTERNA.name()),

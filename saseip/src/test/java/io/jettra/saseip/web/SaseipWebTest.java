@@ -47,6 +47,8 @@ public class SaseipWebTest {
                 java.util.Set.of("USER", "SECRETARIA_RECEPCION"));
         mockBackend.getSecurityService().registerUser("operador2", "op2025", "op2@utp.ac.pa", "926-0563",
                 java.util.Set.of("USER", "SECRETARIA_RECEPCION"));
+        mockBackend.getSecurityService().registerUser("saseip.admin", "pass123", "admin@utp.ac.pa", "926-0560",
+                java.util.Set.of("ADMIN", "ADMINISTRADOR"));
         mockBackend.get("/api/v1/system/ping", (req, res) -> res.json(Map.of(
                 "status", "UP", "database", "saseip_lsema_db", "serverTimeUtc5", "2026-12-09 14:45:00 UTC-5")));
         mockBackend.get("/api/v1/system/info", (req, res) -> res.json(Map.of(
@@ -363,7 +365,13 @@ public class SaseipWebTest {
         mockProyectos.put("PRY-01", new java.util.LinkedHashMap<>(Map.of(
                 "id", "PRY-01", "clienteId", "CLI-01", "numeroSecuencial", 1,
                 "codigoProyecto", "PRY-0001", "nombreProyecto", "Sub Estación Las Tablas",
-                "direccionUbicacion", "Las Tablas", "telefono", "994-1001")));
+                "direccionUbicacion", "Las Tablas", "telefono", "994-1001",
+                "email", "obra.lt@insteling.pa",
+                "representante", Map.of(
+                        "nombreCompleto", "Ing. Sheila Vargas",
+                        "identificacion", "7-711-2348",
+                        "digitoVerificador", "42",
+                        "telefono", "6677-8375"))));
         for (int i = 2; i <= 7; i++) {
             String pid = String.format("PRY-%02d", i);
             mockProyectos.put(pid, new java.util.LinkedHashMap<>(Map.of(
@@ -423,6 +431,54 @@ public class SaseipWebTest {
             else res.status(404).json(Map.of("error", "No encontrado"));
         });
 
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockCategoriasEnsayo = new java.util.concurrent.ConcurrentHashMap<>();
+        mockCategoriasEnsayo.put("CAT-01", new java.util.LinkedHashMap<>(Map.of(
+                "id", "CAT-01", "codigo", "CONCRETO", "descripcion", "Concreto", "activo", true)));
+        mockCategoriasEnsayo.put("CAT-02", new java.util.LinkedHashMap<>(Map.of(
+                "id", "CAT-02", "codigo", "PERCOLACION", "descripcion", "Percolación", "activo", true)));
+        for (int i = 3; i <= 7; i++) {
+            String cid = String.format("CAT-%02d", i);
+            mockCategoriasEnsayo.put(cid, new java.util.LinkedHashMap<>(Map.of(
+                    "id", cid, "codigo", "CATEGORIA_" + i, "descripcion", "Categoría Paginada " + i, "activo", true)));
+        }
+        mockBackend.get("/api/v1/categorias-ensayo", (req, res) -> {
+            String q = req.getQueryParam("q");
+            res.json(mockCategoriasEnsayo.values().stream()
+                    .filter(c -> q == null || q.isBlank()
+                            || String.valueOf(c.getOrDefault("codigo", "")).toLowerCase().contains(q.toLowerCase())
+                            || String.valueOf(c.getOrDefault("descripcion", "")).toLowerCase().contains(q.toLowerCase()))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList());
+        });
+        mockBackend.get("/api/v1/categorias-ensayo/{id}", (req, res) -> {
+            Map<String, Object> c = mockCategoriasEnsayo.get(req.getPathParam("id"));
+            if (c != null) res.json(c);
+            else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+        mockBackend.post("/api/v1/categorias-ensayo", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "CAT-NEW-" + (mockCategoriasEnsayo.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockCategoriasEnsayo.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.put("/api/v1/categorias-ensayo/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            mockCategoriasEnsayo.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/categorias-ensayo/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockCategoriasEnsayo.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrada"));
+        });
+
         java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockNormas = new java.util.concurrent.ConcurrentHashMap<>();
         mockNormas.put("NRM-01", new java.util.LinkedHashMap<>(Map.of(
                 "id", "NRM-01", "categoria", "CONCRETO", "codigoNorma", "ASTM C39",
@@ -441,6 +497,15 @@ public class SaseipWebTest {
                     .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
                     .toList();
             res.json(list);
+        });
+        mockBackend.post("/api/v1/normas", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "NRM-NEW-" + (mockNormas.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            mockNormas.put(id, created);
+            res.status(201).json(created);
         });
         mockBackend.put("/api/v1/normas/{id}", (req, res) -> {
             String id = req.getPathParam("id");
@@ -670,17 +735,38 @@ public class SaseipWebTest {
         assertEquals(200, pryEditView.statusCode());
         assertTrue(pryEditView.body().contains("id=\"proyecto-form-modal\"") && pryEditView.body().contains("display:flex;")
                 && pryEditView.body().contains("action=\"/proyectos/editar\""));
+        assertTrue(pryPage1.body().contains("id=\"pry-email\"") && pryPage1.body().contains("name=\"email\""),
+                "RF-16: /proyectos debe mostrar el campo email en lugar de fax");
+        assertFalse(pryPage1.body().contains("name=\"fax\""),
+                "RF-16: /proyectos no debe incluir el campo fax");
+        assertTrue(pryPage1.body().contains("obra.lt@insteling.pa"),
+                "RF-16: /proyectos debe mostrar el email del proyecto");
         assertTrue(pryPage1.body().contains("🖨️ Imprimir") && pryPage1.body().contains("📥 Exportar XLS"));
         HttpResponse<String> pryPrint = getWithCookie("/proyectos/imprimir?clienteId=CLI-01", cookieOp1);
         assertEquals(200, pryPrint.statusCode());
         assertTrue(pryPrint.body().contains("Sub Estación Las Tablas") && !pryPrint.body().contains("Obra Paginada 2"));
+        assertTrue(pryPrint.body().contains("Email")
+                        && pryPrint.body().contains("DV Residente")
+                        && pryPrint.body().contains("Tel. Residente")
+                        && pryPrint.body().contains("obra.lt@insteling.pa")
+                        && pryPrint.body().contains(">42<")
+                        && pryPrint.body().contains("6677-8375"),
+                "RF-16 Accion-3: /proyectos/imprimir debe incluir Email, DV y Teléfono del residente de obra");
         HttpResponse<String> pryXls = getWithCookie("/proyectos/exportar-xls?clienteId=CLI-01", cookieOp1);
         assertEquals(200, pryXls.statusCode());
         assertTrue(pryXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
         assertTrue(pryXls.body().contains("<Workbook") && pryXls.body().contains("Sub Estación Las Tablas"));
+        assertTrue(pryXls.body().contains("Email")
+                        && pryXls.body().contains("DV Residente")
+                        && pryXls.body().contains("Tel. Residente")
+                        && pryXls.body().contains("obra.lt@insteling.pa")
+                        && pryXls.body().contains(">42<")
+                        && pryXls.body().contains("6677-8375"),
+                "RF-16 Accion-4: /proyectos/exportar-xls debe incluir Email, DV y Teléfono del residente de obra");
         assertEquals(302, postFormWithCookie("/proyectos/editar", cookieOp1,
-                "proyectoId=PRY-01&clienteId=CLI-01&nombreProyecto=Sub+Estacion+Editada&representanteNombre=Ing+Test&representanteIdentificacion=7-1-1").statusCode());
-        assertTrue(getWithCookie("/proyectos?size=5&page=1", cookieOp1).body().contains("Sub Estacion Editada"));
+                "proyectoId=PRY-01&clienteId=CLI-01&nombreProyecto=Sub+Estacion+Editada&email=nuevo.proyecto@utp.ac.pa&representanteNombre=Ing+Test&representanteIdentificacion=7-1-1&representanteDv=19&representanteTelefono=6611-2233").statusCode());
+        HttpResponse<String> pryAfterEdit = getWithCookie("/proyectos?size=5&page=1", cookieOp1);
+        assertTrue(pryAfterEdit.body().contains("Sub Estacion Editada") && pryAfterEdit.body().contains("nuevo.proyecto@utp.ac.pa"));
         assertEquals(302, postFormWithCookie("/proyectos/eliminar", cookieOp1, "proyectoId=PRY-07").statusCode());
         assertFalse(getWithCookie("/proyectos?size=10&page=1", cookieOp1).body().contains("Obra Paginada 7"));
 
@@ -716,26 +802,72 @@ public class SaseipWebTest {
         assertEquals(302, postFormWithCookie("/tecnicos/eliminar", cookieOp1, "tecnicoId=TEC-07").statusCode());
         assertFalse(getWithCookie("/tecnicos?size=10&page=1", cookieOp1).body().contains("Técnico Paginado 7"));
 
-        // Accion-4: /normas con paginación, Editar, Eliminar (JettraConfirmDialog), Imprimir y Exportar XLS
-        HttpResponse<String> nrmPage1 = getWithCookie("/normas?size=5&page=1", cookieOp1);
+        // Accion-4 & RF-15 Accion-1: /normas con diálogo modal (Nuevo/Editar), paginación, Eliminar (JettraConfirmDialog), Imprimir y Exportar XLS
+        String cookieAdmin = loginAndGetCookie("saseip.admin", "pass123");
+        HttpResponse<String> nrmPage1 = getWithCookie("/normas?size=5&page=1", cookieAdmin);
         assertEquals(200, nrmPage1.statusCode());
         assertTrue(nrmPage1.body().contains("normas-datatable-pagination"), "/normas debe tener paginación");
         assertTrue(nrmPage1.body().contains("Página 1 de 2"));
+        assertTrue(nrmPage1.body().contains("id=\"norma-form-modal\"")
+                        && nrmPage1.body().contains("id=\"btn-nueva-norma\"")
+                        && nrmPage1.body().contains("saseipOpenNormaNuevo()")
+                        && nrmPage1.body().contains("saseipOpenNormaEditar(this)"),
+                "RF-15 Accion-1: /normas debe abrir Mantenimiento de Normas y Tarifas en JettraFluxModal desde Nuevo y Editar");
+        assertFalse(nrmPage1.body().contains("class=\"espresso-div saseip-split\""),
+                "RF-15 Accion-1: /normas no debe mostrar el formulario incrustado lateralmente");
+        assertTrue(nrmPage1.body().contains("action=\"/normas\"") && nrmPage1.body().contains("id=\"norma-modal-form\""));
+        HttpResponse<String> nrmEditView = getWithCookie("/normas?editId=NRM-01&size=5&page=1", cookieAdmin);
+        assertEquals(200, nrmEditView.statusCode());
+        assertTrue(nrmEditView.body().contains("id=\"norma-form-modal\"") && nrmEditView.body().contains("display:flex;")
+                && nrmEditView.body().contains("action=\"/normas/editar\""));
         assertTrue(nrmPage1.body().contains("✏️ Editar") && nrmPage1.body().contains("🗑️ Eliminar"));
         assertTrue(nrmPage1.body().contains("confirm-delete-norma"), "/normas debe usar JettraConfirmDialog");
         assertTrue(nrmPage1.body().contains("🖨️ Imprimir") && nrmPage1.body().contains("📥 Exportar XLS"));
-        HttpResponse<String> nrmPrint = getWithCookie("/normas/imprimir?categoria=PERCOLACION", cookieOp1);
+        HttpResponse<String> nrmPrint = getWithCookie("/normas/imprimir?categoria=PERCOLACION", cookieAdmin);
         assertEquals(200, nrmPrint.statusCode());
         assertTrue(nrmPrint.body().contains("Ensayo Norma 2") && !nrmPrint.body().contains("ASTM C39"));
-        HttpResponse<String> nrmXls = getWithCookie("/normas/exportar-xls?categoria=PERCOLACION", cookieOp1);
+        HttpResponse<String> nrmXls = getWithCookie("/normas/exportar-xls?categoria=PERCOLACION", cookieAdmin);
         assertEquals(200, nrmXls.statusCode());
         assertTrue(nrmXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
         assertTrue(nrmXls.body().contains("<Workbook") && nrmXls.body().contains("Ensayo Norma 2"));
-        assertEquals(302, postFormWithCookie("/normas/editar", cookieOp1,
+        assertEquals(302, postFormWithCookie("/normas/editar", cookieAdmin,
                 "normaId=NRM-01&categoria=CONCRETO&codigoNorma=ASTM+C39&descripcion=Cilindros+Editados&precioUnitario=15.00").statusCode());
-        assertTrue(getWithCookie("/normas?size=5&page=1", cookieOp1).body().contains("Cilindros Editados"));
-        assertEquals(302, postFormWithCookie("/normas/eliminar", cookieOp1, "normaId=NRM-07").statusCode());
-        assertFalse(getWithCookie("/normas?size=10&page=1", cookieOp1).body().contains("Ensayo Norma 7"));
+        assertTrue(getWithCookie("/normas?size=5&page=1", cookieAdmin).body().contains("Cilindros Editados"));
+        assertEquals(302, postFormWithCookie("/normas/eliminar", cookieAdmin, "normaId=NRM-07").statusCode());
+        assertFalse(getWithCookie("/normas?size=10&page=1", cookieAdmin).body().contains("Ensayo Norma 7"));
+
+        // RF-15 Accion-2: /categoriaensayo con CRUD modal JettraFlux, paginación, JettraConfirmDialog, Imprimir y Exportar XLS
+        assertTrue(dash1.body().contains("href=\"/categoriaensayo\""), "El menú lateral debe incluir el enlace /categoriaensayo");
+        HttpResponse<String> catPage1 = getWithCookie("/categoriaensayo?size=5&page=1", cookieAdmin);
+        assertEquals(200, catPage1.statusCode());
+        assertTrue(catPage1.body().contains("categorias-ensayo-datatable-pagination"), "/categoriaensayo debe tener paginación");
+        assertTrue(catPage1.body().contains("Página 1 de 2"));
+        assertTrue(catPage1.body().contains("id=\"categoria-ensayo-form-modal\"")
+                        && catPage1.body().contains("id=\"btn-nueva-categoria-ensayo\"")
+                        && catPage1.body().contains("saseipOpenCategoriaEnsayoNuevo()")
+                        && catPage1.body().contains("saseipOpenCategoriaEnsayoEditar(this)"),
+                "RF-15 Accion-2: /categoriaensayo debe abrir el formulario en JettraFluxModal desde Nuevo y Editar");
+        assertTrue(catPage1.body().contains("confirm-delete-categoria-ensayo") && !catPage1.body().contains("return confirm("));
+        assertTrue(catPage1.body().contains("🖨️ Imprimir") && catPage1.body().contains("📥 Exportar XLS"));
+        HttpResponse<String> catEditView = getWithCookie("/categoriaensayo?editId=CAT-01&size=5&page=1", cookieAdmin);
+        assertEquals(200, catEditView.statusCode());
+        assertTrue(catEditView.body().contains("id=\"categoria-ensayo-form-modal\"") && catEditView.body().contains("display:flex;")
+                && catEditView.body().contains("action=\"/categoriaensayo/editar\""));
+        assertEquals(302, postFormWithCookie("/categoriaensayo", cookieAdmin,
+                "codigo=ASFALTO&descripcion=Ensayos+de+Asfalto&activo=true").statusCode());
+        assertTrue(getWithCookie("/categoriaensayo?size=25&page=1", cookieAdmin).body().contains("Ensayos de Asfalto"));
+        assertEquals(302, postFormWithCookie("/categoriaensayo/editar", cookieAdmin,
+                "categoriaId=CAT-01&codigo=CONCRETO&descripcion=Concreto+Actualizado&activo=true").statusCode());
+        assertTrue(getWithCookie("/categoriaensayo?size=5&page=1", cookieAdmin).body().contains("Concreto Actualizado"));
+        assertEquals(302, postFormWithCookie("/categoriaensayo/eliminar", cookieAdmin, "categoriaId=CAT-07").statusCode());
+        assertFalse(getWithCookie("/categoriaensayo?size=25&page=1", cookieAdmin).body().contains("Categoría Paginada 7"));
+        HttpResponse<String> catPrint = getWithCookie("/categoriaensayo/imprimir?q=Asfalto", cookieAdmin);
+        assertEquals(200, catPrint.statusCode());
+        assertTrue(catPrint.body().contains("Ensayos de Asfalto"));
+        HttpResponse<String> catXls = getWithCookie("/categoriaensayo/exportar-xls?q=Asfalto", cookieAdmin);
+        assertEquals(200, catXls.statusCode());
+        assertTrue(catXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
+        assertTrue(catXls.body().contains("<Workbook") && catXls.body().contains("Ensayos de Asfalto"));
 
         // RF-02 Accion-0: /empresas y /sucursales (asociadas a empresas) con JettraFlux CRUD, paginación, JettraConfirmDialog, Imprimir y Exportar XLS
         HttpResponse<String> empPage1 = getWithCookie("/empresas?size=5&page=1", cookieOp1);
@@ -939,7 +1071,7 @@ public class SaseipWebTest {
                 "clientes.dir.title", "proyectos.list.title", "empresas.dir.title",
                 "sucursales.dir.title", "paises.dir.title", "provincias.dir.title",
                 "distritos.dir.title", "corregimientos.dir.title",
-                "tecnicos.list.title", "normas.catalog.title",
+                "tecnicos.list.title", "categoriaensayo.dir.title", "normas.catalog.title",
                 "cotizaciones.title", "ordenes.title", "facturas.title", "informes.title")) {
             assertTrue(SaseipMessages.containsKey(key), "message.properties debe contener la clave " + key);
             assertFalse(SaseipMessages.get(key).equals(key), "La clave " + key + " debe resolver a un texto válido");
@@ -974,7 +1106,7 @@ public class SaseipWebTest {
         assertTrue(dash1.body().contains("RF-12: Diálogos estrictamente modales")
                         && dash1.body().contains("window.JettraFluxModal ="),
                 "RF-12: SaseipLayoutView debe preinicializar JettraFluxModal en modo modal estricto sin listener Escape");
-        for (HttpResponse<String> modalPage : List.of(empPage1, sucPage1, cliPage1, pryPage1, tecPage1, paisesPage, provPage, distPage, corrPage)) {
+        for (HttpResponse<String> modalPage : List.of(empPage1, sucPage1, cliPage1, pryPage1, tecPage1, nrmPage1, catPage1, paisesPage, provPage, distPage, corrPage)) {
             assertFalse(modalPage.body().contains("if(event.target===this){JettraFluxModal.close("),
                     "RF-12: Ningún diálogo modal debe cerrarse al hacer clic fuera del cuadro de diálogo");
         }

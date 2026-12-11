@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * Implementa además {@link TecnicoRepository} para respaldar {@code TecnicoRestRepository}.
  */
 public class SaseipJettraRepository implements TecnicoRepository, EmpresaRepository, SucursalRepository,
-        PaisRepository, ProvinciaRepository, DistritoRepository, CorregimientoRepository {
+        PaisRepository, ProvinciaRepository, DistritoRepository, CorregimientoRepository,
+        CategoriaEnsayoRepository, NormaEnsayoRepository {
 
     public static final String ENGINE = "DOCUMENT";
 
@@ -26,6 +27,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     public static final String BUCKET_EMPRESAS = "Empresas";
     public static final String BUCKET_SUCURSALES = "Sucursales";
     public static final String BUCKET_TECNICOS = "Tecnicos";
+    public static final String BUCKET_CATEGORIAS_ENSAYO = "CategoriasEnsayo";
     public static final String BUCKET_NORMAS = "NormasEnsayo";
     public static final String BUCKET_CLAUSULAS = "Clausulas";
     public static final String BUCKET_CLIENTES = "Clientes";
@@ -56,6 +58,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         createDynamicBucket(BUCKET_EMPRESAS);
         createDynamicBucket(BUCKET_SUCURSALES);
         createDynamicBucket(BUCKET_TECNICOS);
+        createDynamicBucket(BUCKET_CATEGORIAS_ENSAYO);
         createDynamicBucket(BUCKET_NORMAS);
         createDynamicBucket(BUCKET_CLAUSULAS);
         createDynamicBucket(BUCKET_CLIENTES);
@@ -69,6 +72,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         ensureIndex("idx_corregimientos_distrito", BUCKET_CORREGIMIENTOS, "distritoId", false);
         ensureIndex("idx_clientes_identificacion", BUCKET_CLIENTES, "identificacion", false);
         ensureIndex("idx_proyectos_cliente", BUCKET_PROYECTOS, "clienteId", false);
+        ensureIndex("idx_categorias_ensayo_codigo", BUCKET_CATEGORIAS_ENSAYO, "codigo", false);
         ensureIndex("idx_normas_codigo", BUCKET_NORMAS, "codigoNorma", false);
         ensureIndex("idx_cotizaciones_numero", BUCKET_COTIZACIONES, "numeroCotizacion", false);
         ensureIndex("idx_ordenes_numero", BUCKET_ORDENES, "numeroOrden", false);
@@ -151,6 +155,18 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
             return client.deleteBucketRecord(database, ENGINE, bucket, String.valueOf(doc.get("_id")));
         }
         return false;
+    }
+
+    private void upsertByIdOrLogicalId(String bucket, String logicalId, Map<String, Object> doc) {
+        String targetId = logicalId;
+        Map<String, Object> existing = findDocByIdOrLogicalId(bucket, logicalId);
+        if (existing != null && existing.get("_id") != null) {
+            String internalId = String.valueOf(existing.get("_id")).trim();
+            if (!internalId.isBlank()) {
+                targetId = internalId;
+            }
+        }
+        client.upsertBucketRecord(database, ENGINE, bucket, targetId, doc);
     }
 
     public EmpresaInstitucion findEmpresaById(String id) {
@@ -403,21 +419,63 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         return findAll().size();
     }
 
-    // ================= NORMAS DE ENSAYO =================
+    // ================= CATEGORIAS DE ENSAYO =================
 
-    public NormaEnsayo saveNorma(NormaEnsayo n) {
-        String id = (n.id() != null && !n.id().isBlank()) ? n.id().trim() : nextId(BUCKET_NORMAS);
-        NormaEnsayo saved = new NormaEnsayo(id, n.sucursalId(), n.categoria(), n.codigoNorma(), n.descripcion(), n.precioUnitario(), n.activo());
-        client.upsertBucketRecord(database, ENGINE, BUCKET_NORMAS, id, DomainMapper.toMap(saved));
+    @Override
+    public CategoriaEnsayo saveCategoriaEnsayo(CategoriaEnsayo c) {
+        String id = (c.id() != null && !c.id().isBlank()) ? c.id().trim() : nextId(BUCKET_CATEGORIAS_ENSAYO);
+        CategoriaEnsayo saved = new CategoriaEnsayo(id, c.codigo(), c.descripcion(), c.activo());
+        upsertByIdOrLogicalId(BUCKET_CATEGORIAS_ENSAYO, id, DomainMapper.toMap(saved));
         return saved;
     }
 
+    @Override
+    public CategoriaEnsayo findCategoriaEnsayoById(String id) {
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_CATEGORIAS_ENSAYO, id);
+        return doc != null ? DomainMapper.toCategoriaEnsayo(doc, id) : null;
+    }
+
+    @Override
+    public CategoriaEnsayo findCategoriaEnsayoByCodigo(String codigo) {
+        if (codigo == null || codigo.isBlank()) return null;
+        String norm = CategoriaEnsayo.normalizeCodigo(codigo);
+        return findAllCategoriasEnsayo().stream()
+                .filter(c -> norm.equalsIgnoreCase(c.codigo()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    @Override
+    public List<CategoriaEnsayo> findAllCategoriasEnsayo() {
+        return client.findAllBucketRecords(database, BUCKET_CATEGORIAS_ENSAYO).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toCategoriaEnsayo(d, ""))
+                .sorted(Comparator.comparing(CategoriaEnsayo::descripcion, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public boolean deleteCategoriaEnsayo(String id) {
+        return deleteDocByIdOrLogicalId(BUCKET_CATEGORIAS_ENSAYO, id);
+    }
+
+    // ================= NORMAS DE ENSAYO =================
+
+    @Override
+    public NormaEnsayo saveNorma(NormaEnsayo n) {
+        String id = (n.id() != null && !n.id().isBlank()) ? n.id().trim() : nextId(BUCKET_NORMAS);
+        NormaEnsayo saved = new NormaEnsayo(id, n.sucursalId(), n.categoria(), n.codigoNorma(), n.descripcion(), n.precioUnitario(), n.activo());
+        upsertByIdOrLogicalId(BUCKET_NORMAS, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    @Override
     public NormaEnsayo findNormaById(String id) {
-        if (id == null || id.isBlank()) return null;
-        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_NORMAS, id.trim());
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_NORMAS, id);
         return doc != null ? DomainMapper.toNormaEnsayo(doc, id) : null;
     }
 
+    @Override
     public List<NormaEnsayo> findAllNormas() {
         return client.findAllBucketRecords(database, BUCKET_NORMAS).stream()
                 .filter(Objects::nonNull)
@@ -426,8 +484,9 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
                 .toList();
     }
 
+    @Override
     public boolean deleteNorma(String id) {
-        return id != null && !id.isBlank() && client.deleteBucketRecord(database, ENGINE, BUCKET_NORMAS, id.trim());
+        return deleteDocByIdOrLogicalId(BUCKET_NORMAS, id);
     }
 
     // ================= CLAUSULAS =================
@@ -507,7 +566,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
                 ? p.codigoProyecto() : String.format("PRY-%04d", num);
         Proyecto saved = new Proyecto(
                 id, p.clienteId(), p.sucursalId(), num, codigo, p.nombreProyecto(),
-                p.direccionUbicacion(), p.telefono(), p.fax(), p.representante());
+                p.direccionUbicacion(), p.telefono(), p.email(), p.representante());
         client.upsertBucketRecord(database, ENGINE, BUCKET_PROYECTOS, id, DomainMapper.toMap(saved));
         seqProyecto.accumulateAndGet(num, Math::max);
         return saved;

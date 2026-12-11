@@ -202,6 +202,7 @@ public class SaseipLayoutView extends FluxView {
         Div navCentro = Div.of(
                 navLink("/centro-ei/cotizaciones", SaseipMessages.get("layout.menu.cotizaciones"), isActive("cotizaciones")),
                 navLink("/centro-ei/ordenes", SaseipMessages.get("layout.menu.ordenes"), isActive("ordenes")),
+                navLink("/categoriaensayo", SaseipMessages.get("layout.menu.categoriaensayo"), isActive("categoriaensayo")),
                 navLink("/normas", SaseipMessages.get("layout.menu.normas"), isActive("normas")),
                 navLink("/centro-ei/facturas", SaseipMessages.get("layout.menu.facturas"), isActive("facturas"))
         );

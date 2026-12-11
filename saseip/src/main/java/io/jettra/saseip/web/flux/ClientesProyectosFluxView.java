@@ -378,7 +378,7 @@ public final class ClientesProyectosFluxView {
         String editNombre = isEditing ? str(editingProyecto.get("nombreProyecto")) : "";
         String editUbicacion = isEditing ? str(editingProyecto.get("direccionUbicacion")) : "";
         String editTel = isEditing ? str(editingProyecto.get("telefono")) : "";
-        String editFax = isEditing ? str(editingProyecto.get("fax")) : "";
+        String editEmail = isEditing ? str(editingProyecto.get("email")) : "";
         @SuppressWarnings("unchecked")
         Map<String, Object> editRep = (isEditing && editingProyecto.get("representante") instanceof Map<?, ?> m)
                 ? (Map<String, Object>) m : Map.of();
@@ -419,13 +419,14 @@ public final class ClientesProyectosFluxView {
                 isEditing,
                 isEditing ? SaseipMessages.format("proyectos.editing.alert", editNombre, str(editingProyecto.get("codigoProyecto"))) : "");
 
-        Div rowTelFax = Div.of(
+        Div rowTelEmail = Div.of(
                 SaseipFluxUi.field(SaseipMessages.get("proyectos.field.telefono"),
                         SaseipFluxUi.textInputWithId("pry-telefono", "telefono", "", editTel, false)),
-                SaseipFluxUi.field(SaseipMessages.get("proyectos.field.fax"),
-                        SaseipFluxUi.textInputWithId("pry-fax", "fax", "", editFax, false))
+                SaseipFluxUi.field(SaseipMessages.get("proyectos.field.email"),
+                        SaseipFluxUi.emailInputWithId("pry-email", "email",
+                                SaseipMessages.get("proyectos.field.email.placeholder"), editEmail, false))
         );
-        rowTelFax.modifier(new Modifier().cssClass("saseip-grid-2"));
+        rowTelEmail.modifier(new Modifier().cssClass("saseip-grid-2"));
 
         Div repRow1 = Div.of(
                 SaseipFluxUi.field(SaseipMessages.get("proyectos.rep.nombre"),
@@ -465,7 +466,7 @@ public final class ClientesProyectosFluxView {
                 SaseipFluxUi.field(SaseipMessages.get("proyectos.field.ubicacion"),
                         SaseipFluxUi.textInputWithId("pry-ubicacion", "direccionUbicacion",
                                 SaseipMessages.get("proyectos.field.ubicacion.placeholder"), editUbicacion, false)),
-                rowTelFax,
+                rowTelEmail,
                 repSection,
                 modalActions
         ).action(isEditing ? "/proyectos/editar" : "/proyectos").method("POST");
@@ -531,7 +532,7 @@ public final class ClientesProyectosFluxView {
             String nombrePry = str(p.get("nombreProyecto"));
             String ubicacion = str(p.get("direccionUbicacion"));
             String tel = str(p.get("telefono"));
-            String fax = str(p.get("fax"));
+            String email = str(p.get("email"));
             @SuppressWarnings("unchecked")
             Map<String, Object> rep = p.get("representante") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
             String repNombre = str(rep.get("nombreCompleto"));
@@ -544,9 +545,11 @@ public final class ClientesProyectosFluxView {
                     SaseipFluxUi.mutedInline(" (#" + str(p.get("numeroSecuencial")) + ")")
             ).modifier(new Modifier().style("display: flex; align-items: baseline; gap: 0.25rem;"));
 
+            String contactLine = "Tel: " + (tel.isBlank() ? "—" : tel)
+                    + (email.isBlank() ? "" : " | Email: " + email);
             Widget locCell = Column.of(
                     Text.of(ubicacion),
-                    SaseipFluxUi.muted("Tel: " + tel)
+                    SaseipFluxUi.muted(contactLine)
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
             Widget repCell = Column.of(
@@ -566,7 +569,7 @@ public final class ClientesProyectosFluxView {
                     .attribute("data-nombre", SaseipLayoutView.esc(nombrePry))
                     .attribute("data-ubicacion", SaseipLayoutView.esc(ubicacion))
                     .attribute("data-telefono", SaseipLayoutView.esc(tel))
-                    .attribute("data-fax", SaseipLayoutView.esc(fax))
+                    .attribute("data-email", SaseipLayoutView.esc(email))
                     .attribute("data-rep-nombre", SaseipLayoutView.esc(repNombre))
                     .attribute("data-rep-ident", SaseipLayoutView.esc(repIdent))
                     .attribute("data-rep-dv", SaseipLayoutView.esc(repDv))
@@ -817,7 +820,7 @@ public final class ClientesProyectosFluxView {
                 if (defaultClienteId) cliSel.value = defaultClienteId;
                 else if (cliSel.options.length > 0) cliSel.selectedIndex = 0;
               }
-              ['pry-nombre', 'pry-ubicacion', 'pry-telefono', 'pry-fax', 'pry-rep-nombre', 'rep-ident', 'pry-rep-telefono'].forEach(function(fid) {
+              ['pry-nombre', 'pry-ubicacion', 'pry-telefono', 'pry-email', 'pry-rep-nombre', 'rep-ident', 'pry-rep-telefono'].forEach(function(fid) {
                 var el = document.getElementById(fid);
                 if (el) el.value = '';
               });
@@ -854,7 +857,7 @@ public final class ClientesProyectosFluxView {
                 'pry-nombre': d.nombre || '',
                 'pry-ubicacion': d.ubicacion || '',
                 'pry-telefono': d.telefono || '',
-                'pry-fax': d.fax || '',
+                'pry-email': d.email || '',
                 'pry-rep-nombre': d.repNombre || '',
                 'rep-ident': d.repIdent || '',
                 'pry-rep-dv': d.repDv || '0',

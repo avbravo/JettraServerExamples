@@ -1,30 +1,31 @@
 {
   "databaseName": "saseip_lsema_db",
   "storageMode": "OFF-HEAP",
-  "savedAt": 1796937692425,
+  "savedAt": 1796998058664,
   "memTableUsedBytes": 1152,
-  "buckets": ["Clausulas", "Clientes", "Corregimientos", "Cotizaciones", "Distritos", "Empresas", "Facturas", "NormasEnsayo", "OrdenesTrabajo", "Paises", "Provincias", "Proyectos", "Sucursales", "Tecnicos"],
+  "buckets": ["CategoriasEnsayo", "Clausulas", "Clientes", "Corregimientos", "Cotizaciones", "Distritos", "Empresas", "Facturas", "NormasEnsayo", "OrdenesTrabajo", "Paises", "Provincias", "Proyectos", "Sucursales", "Tecnicos"],
   "bucketSchemas": [
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Proyectos","structureType":"NONE","createdAt":1796936058445,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Cotizaciones","structureType":"NONE","createdAt":1796936058462,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Distritos","structureType":"NONE","createdAt":1796936058279,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Tecnicos","structureType":"NONE","createdAt":1796936058369,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Paises","structureType":"NONE","createdAt":1796936058235,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clausulas","structureType":"NONE","createdAt":1796936058409,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Corregimientos","structureType":"NONE","createdAt":1796936058298,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Empresas","structureType":"NONE","createdAt":1796936058319,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clientes","structureType":"NONE","createdAt":1796936058427,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Provincias","structureType":"NONE","createdAt":1796936058259,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Sucursales","structureType":"NONE","createdAt":1796936058341,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"OrdenesTrabajo","structureType":"NONE","createdAt":1796936058481,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"NormasEnsayo","structureType":"NONE","createdAt":1796936058388,"attributes":[]},
-  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Facturas","structureType":"NONE","createdAt":1796936058499,"attributes":[]}
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Proyectos","structureType":"NONE","createdAt":1796997990804,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Cotizaciones","structureType":"NONE","createdAt":1796997990830,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Distritos","structureType":"NONE","createdAt":1796997990586,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Tecnicos","structureType":"NONE","createdAt":1796997990687,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Paises","structureType":"NONE","createdAt":1796997990537,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clausulas","structureType":"NONE","createdAt":1796997990756,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Corregimientos","structureType":"NONE","createdAt":1796997990612,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Empresas","structureType":"NONE","createdAt":1796997990639,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Clientes","structureType":"NONE","createdAt":1796997990779,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"CategoriasEnsayo","structureType":"NONE","createdAt":1796997990711,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Provincias","structureType":"NONE","createdAt":1796997990561,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Sucursales","structureType":"NONE","createdAt":1796997990663,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"OrdenesTrabajo","structureType":"NONE","createdAt":1796997990851,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"NormasEnsayo","structureType":"NONE","createdAt":1796997990734,"attributes":[]},
+  {"databaseName":"saseip_lsema_db","engineType":"DOCUMENT","bucketName":"Facturas","structureType":"NONE","createdAt":1796997990872,"attributes":[]}
 ],
   "documentEngines": {
     "Sucursales": [
-      {"_updatedAt":"2026-12-10T21:21:32.419752656Z","direccion":"AD","id":"6b1b17dc14a4212b3761ea8dd85bff0c","_version":1,"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","nombreSede":"SDAD","codigoCentro":"LV","provincia":"SDD","telefono":"AD","_id":"6b1b17dc14a4212b3761ea8dd85bff0c"},
-      {"_id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","direccion":"La villa","_updatedAt":"2026-12-10T21:21:20.218333657Z","id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","_version":3,"codigoCentro":"LV","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"Los Santos","telefono":"954755","nombreSede":"La Villa"},
-      {"_id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","direccion":"Herrera chitre","_updatedAt":"2026-12-10T21:20:49.732238211Z","id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","nombreSede":"CHITRE","_version":4,"codigoCentro":"CH","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"Herrera","telefono":"968566"}
+      {"_id":"6b1b17dc14a4212b3761ea8dd85bff0c","direccion":"AD","_updatedAt":"2026-12-10T21:21:32.436990201Z","id":"6b1b17dc14a4212b3761ea8dd85bff0c","_version":1,"codigoCentro":"LV","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","provincia":"SDD","telefono":"AD","nombreSede":"SDAD"},
+      {"provincia":"Los Santos","direccion":"La villa","_updatedAt":"2026-12-10T21:21:20.218333657Z","id":"6b1aebcb4ab9aedc2661ea8dd8a5f531","nombreSede":"La Villa","_version":3,"telefono":"954755","codigoCentro":"LV","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","_id":"6b1aebcb4ab9aedc2661ea8dd8a5f531"},
+      {"empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","direccion":"Herrera chitre","_updatedAt":"2026-12-10T21:20:49.732238211Z","id":"6b1adfd34ab9aedc2661ea8dd8a5f52e","nombreSede":"CHITRE","_version":4,"provincia":"Herrera","telefono":"968566","codigoCentro":"CH","_id":"6b1adfd34ab9aedc2661ea8dd8a5f52e"}
     ],
     "Facturas": [
 
@@ -40,22 +41,33 @@
       {"activo":true,"codigoTelefonico":"506","codigoIso":"CO","id":"6b1af3683126229ed8e6c2d4c92ea489","_version":1,"_updatedAt":"2026-12-10T18:46:00.577253639Z","nombre":"COLOMBIA","_id":"6b1af3683126229ed8e6c2d4c92ea489"}
     ],
     "Clientes": [
-      {"direccionCompleta":"Los Santos, La Villa, Los Santos","identificacion":"7-117-816","digitoVerificador":"0","id":"6b19b1f289454b7d0d93235e5d46d105","_updatedAt":"2026-12-10T20:43:17.200151013Z","sucursalId":"UTP-AZUERO","sedeInstitucional":"Centro Regional de Azuero","_id":"6b19b1f289454b7d0d93235e5d46d105","tipoCliente":"NATURAL","apellido":"Villarreal BRAVO a","fax":"","fechaRegistro":"2026-12-10T15:11:45.233237395Z","_version":4,"empresaId":"","telefono":"65277389","nombreORazonSocial":"Aristides","correoElectronico":"avbravo@gmaiL.com","observacion":""}
+      {"correoElectronico":"avbravo@gmaiL.com","identificacion":"7-117-816","digitoVerificador":"0","id":"6b19b1f289454b7d0d93235e5d46d105","_updatedAt":"2026-12-10T20:43:17.200151013Z","sucursalId":"UTP-AZUERO","sedeInstitucional":"Centro Regional de Azuero","_id":"6b19b1f289454b7d0d93235e5d46d105","tipoCliente":"NATURAL","apellido":"Villarreal BRAVO a","fax":"","fechaRegistro":"2026-12-10T15:11:45.233237395Z","_version":4,"empresaId":"","direccionCompleta":"Los Santos, La Villa, Los Santos","nombreORazonSocial":"Aristides","observacion":"","telefono":"65277389"},
+      {"observacion":"grupo","identificacion":"1855","digitoVerificador":"15","id":"6b1bff017c1502db9b93235e5da019bd","_updatedAt":"2026-12-11T13:47:45.480172717Z","sucursalId":"6b1aebcb4ab9aedc2661ea8dd8a5f531","_id":"6b1bff017c1502db9b93235e5da019bd","tipoCliente":"JURIDICO","apellido":"","fechaRegistro":"2026-12-11T13:47:45.326964202Z","empresaId":"6b1adff04ab9aedc2653d193b2a5f52f","_version":1,"direccionCompleta":"Los santos","telefono":"844","nombreORazonSocial":"GRUPO MORENO","correoElectronico":"gr@gmail.com"}
+    ],
+    "CategoriasEnsayo": [
+      {"descripcion":"Percolación","activo":true,"id":"CAT-04","_version":1,"_updatedAt":"2026-12-11T13:42:32.813974239Z","codigo":"PERCOLACION","_id":"CAT-04"},
+      {"descripcion":"Concreto","activo":true,"id":"CAT-05","_version":1,"_updatedAt":"2026-12-11T13:42:32.986905640Z","codigo":"CONCRETO","_id":"CAT-05"},
+      {"descripcion":"Compresión a bloques, cilindros y viguetas","activo":true,"id":"CAT-02","_version":1,"_updatedAt":"2026-12-11T13:42:32.497331425Z","codigo":"COMPRESION_BLOQUES_CILINDROS_VIGUETAS","_id":"CAT-02"},
+      {"descripcion":"Materiales","activo":true,"id":"CAT-06","_version":1,"_updatedAt":"2026-12-11T13:42:33.157711280Z","codigo":"MATERIALES","_id":"CAT-06"},
+      {"descripcion":"Otros","activo":true,"id":"CAT-08","_version":1,"_updatedAt":"2026-12-11T13:42:33.482850087Z","codigo":"OTROS","_id":"CAT-08"},
+      {"descripcion":"Suelo, subrasantes, sub_base y base","activo":true,"id":"CAT-03","_version":1,"_updatedAt":"2026-12-11T13:42:32.649088654Z","codigo":"SUELO_SUBRASANTES_SUB_BASE_BASE","_id":"CAT-03"},
+      {"descripcion":"Capacidad de Soporte de Suelo","activo":true,"id":"CAT-01","_version":1,"_updatedAt":"2026-12-11T13:42:32.320993159Z","codigo":"CAPACIDAD_SOPORTE_SUELO","_id":"CAT-01"},
+      {"descripcion":"Agrimensura","activo":true,"id":"CAT-07","_version":1,"_updatedAt":"2026-12-11T13:42:33.318516053Z","codigo":"AGRIMENSURA","_id":"CAT-07"}
     ],
     "Empresas": [
       {"dv":"0","direccionSedeCentral":"La Villa de Los Santos","id":"6b1adff04ab9aedc2653d193b2a5f52f","ruc":"174252262","_version":2,"_updatedAt":"2026-12-10T21:16:06.175153017Z","nombre":"GRUPO MORENO","siglas":"GM","_id":"6b1adff04ab9aedc2653d193b2a5f52f"}
     ],
     "Clausulas": [
-      {"_id":"CL-09","esGeneral":true,"id":"CL-09","_version":1,"_updatedAt":"2026-12-10T18:41:58.854048829Z","categoriaAsociada":null,"orden":9,"texto":"Los resultados de las pruebas se entregarán en Caja."},
-      {"_id":"CL-02","esGeneral":true,"id":"CL-02","_version":1,"_updatedAt":"2026-12-10T18:41:57.923685456Z","categoriaAsociada":null,"orden":2,"texto":"Para que se proceda a efectuar el trabajo solicitado deberá abonar como mínimo el 50% del costo total y el resto a la entrega del informe total."},
-      {"_id":"CL-08","esGeneral":false,"id":"CL-08","_version":1,"_updatedAt":"2026-12-10T18:41:58.736379981Z","categoriaAsociada":"CAPACIDAD_SOPORTE_SUELO","orden":8,"texto":"El costo de la prueba de soporte de suelos (SPT) es hasta 4m o rechazo (ASTM D1586); a mayores profundidades tienen un costo adicional. No incluye análisis de plasticidad ni clasificación de suelo."},
-      {"_id":"CL-05","esGeneral":true,"id":"CL-05","_version":1,"_updatedAt":"2026-12-10T18:41:58.318812226Z","categoriaAsociada":null,"orden":5,"texto":"Si la dirección del proyecto es complicada y pudiera dificultar su ubicación por el personal del laboratorio, el cliente deberá presentar un croquis."},
-      {"_id":"CL-04","esGeneral":true,"id":"CL-04","_version":1,"_updatedAt":"2026-12-10T18:41:58.180069227Z","categoriaAsociada":null,"orden":4,"texto":"Tiempo de entrega del informe: 15 días laborables a partir de la fecha de realización del ensayo."},
-      {"_id":"CL-10","esGeneral":true,"id":"CL-10","_version":1,"_updatedAt":"2026-12-10T18:41:58.971855657Z","categoriaAsociada":null,"orden":10,"texto":"Si el cliente no cumple con las fechas programadas para la realización de los ensayos, o no lo notifica con antelación para evitar el traslado del técnico al lugar, deberá pagar un monto adicional al facturado por el cambio de fecha sin notificación."},
-      {"_id":"CL-03","esGeneral":true,"id":"CL-03","_version":1,"_updatedAt":"2026-12-10T18:41:58.045429395Z","categoriaAsociada":null,"orden":3,"texto":"Condiciones de pago: Efectivo o cheque certificado a nombre de Universidad Tecnológica de Panamá."},
-      {"_id":"CL-07","esGeneral":false,"id":"CL-07","_version":1,"_updatedAt":"2026-12-10T18:41:58.604884678Z","categoriaAsociada":"PERCOLACION","orden":7,"texto":"Este costo de la prueba de percolación solo incluye el cálculo del tiempo de percolación, no incluye diseño sanitario."},
-      {"_id":"CL-06","esGeneral":true,"id":"CL-06","_version":1,"_updatedAt":"2026-12-10T18:41:58.458461257Z","categoriaAsociada":null,"orden":6,"texto":"Esta cotización es válida por 30 días."},
-      {"_id":"CL-01","esGeneral":true,"id":"CL-01","_version":1,"_updatedAt":"2026-12-10T18:41:57.805171213Z","categoriaAsociada":null,"orden":1,"texto":"Presentar esta cotización al momento de la apertura de la orden de trabajo."}
+      {"_id":"CL-09","texto":"Los resultados de las pruebas se entregarán en Caja.","id":"CL-09","_version":1,"_updatedAt":"2026-12-10T18:41:58.854048829Z","categoriaAsociada":null,"orden":9,"esGeneral":true},
+      {"_id":"CL-02","texto":"Para que se proceda a efectuar el trabajo solicitado deberá abonar como mínimo el 50% del costo total y el resto a la entrega del informe total.","id":"CL-02","_version":1,"_updatedAt":"2026-12-10T18:41:57.923685456Z","categoriaAsociada":null,"orden":2,"esGeneral":true},
+      {"_id":"CL-08","texto":"El costo de la prueba de soporte de suelos (SPT) es hasta 4m o rechazo (ASTM D1586); a mayores profundidades tienen un costo adicional. No incluye análisis de plasticidad ni clasificación de suelo.","id":"CL-08","_version":1,"_updatedAt":"2026-12-10T18:41:58.736379981Z","categoriaAsociada":"CAPACIDAD_SOPORTE_SUELO","orden":8,"esGeneral":false},
+      {"_id":"CL-05","texto":"Si la dirección del proyecto es complicada y pudiera dificultar su ubicación por el personal del laboratorio, el cliente deberá presentar un croquis.","id":"CL-05","_version":1,"_updatedAt":"2026-12-10T18:41:58.318812226Z","categoriaAsociada":null,"orden":5,"esGeneral":true},
+      {"_id":"CL-04","texto":"Tiempo de entrega del informe: 15 días laborables a partir de la fecha de realización del ensayo.","id":"CL-04","_version":1,"_updatedAt":"2026-12-10T18:41:58.180069227Z","categoriaAsociada":null,"orden":4,"esGeneral":true},
+      {"_id":"CL-10","texto":"Si el cliente no cumple con las fechas programadas para la realización de los ensayos, o no lo notifica con antelación para evitar el traslado del técnico al lugar, deberá pagar un monto adicional al facturado por el cambio de fecha sin notificación.","id":"CL-10","_version":1,"_updatedAt":"2026-12-10T18:41:58.971855657Z","categoriaAsociada":null,"orden":10,"esGeneral":true},
+      {"_id":"CL-03","texto":"Condiciones de pago: Efectivo o cheque certificado a nombre de Universidad Tecnológica de Panamá.","id":"CL-03","_version":1,"_updatedAt":"2026-12-10T18:41:58.045429395Z","categoriaAsociada":null,"orden":3,"esGeneral":true},
+      {"_id":"CL-07","texto":"Este costo de la prueba de percolación solo incluye el cálculo del tiempo de percolación, no incluye diseño sanitario.","id":"CL-07","_version":1,"_updatedAt":"2026-12-10T18:41:58.604884678Z","categoriaAsociada":"PERCOLACION","orden":7,"esGeneral":false},
+      {"_id":"CL-06","texto":"Esta cotización es válida por 30 días.","id":"CL-06","_version":1,"_updatedAt":"2026-12-10T18:41:58.458461257Z","categoriaAsociada":null,"orden":6,"esGeneral":true},
+      {"_id":"CL-01","texto":"Presentar esta cotización al momento de la apertura de la orden de trabajo.","id":"CL-01","_version":1,"_updatedAt":"2026-12-10T18:41:57.805171213Z","categoriaAsociada":null,"orden":1,"esGeneral":true}
     ],
     "Cotizaciones": [
 
@@ -76,6 +88,7 @@
       {"categoriaDescripcion":"Capacidad de Soporte de Suelo","descripcion":"Penetración Estándar (SPT) y Muestreo con Caña Partida","precioUnitario":180.0,"categoria":"CAPACIDAD_SOPORTE_SUELO","activo":true,"id":"NRM-D1586","_version":1,"sucursalId":"UTP-AZUERO","codigoNorma":"ASTM D1586","_updatedAt":"2026-12-10T18:41:56.834660803Z","_id":"NRM-D1586"}
     ],
     "Proyectos": [
+      {"clienteId":"6b1bff017c1502db9b93235e5da019bd","codigoProyecto":"PRY-0002","direccionUbicacion":"Pedasi los santos","id":"6b1c03aa6147f4752b548693ca84fc08","_updatedAt":"2026-12-11T14:07:38.650437078Z","sucursalId":"UTP-AZUERO","nombreProyecto":"PRUEBAS EN PEDASI","_id":"6b1c03aa6147f4752b548693ca84fc08","email":"d@gmail.com","numeroSecuencial":2,"representante":{"identificacion":"75845-2752","digitoVerificador":"25","nombreCompleto":"Juan perez","telefono":"96755"},"_version":1,"telefono":"958525"},
       {"clienteId":"6b19b1f289454b7d0d93235e5d46d105","codigoProyecto":"PRY-0001","direccionUbicacion":"Prov. Los Santos, Las Tablas Cabecera","id":"PRY-01","_updatedAt":"2026-12-10T16:19:25.552911261Z","sucursalId":"UTP-AZUERO","nombreProyecto":"Ampliación Sub Estación Las Tablas","_id":"PRY-01","representante":{"identificacion":"7-711-2348","digitoVerificador":"0","nombreCompleto":"Ing. Sheila Vargas","telefono":"6677-8375"},"numeroSecuencial":1,"fax":"","_version":2,"telefono":"6677-83756"}
     ],
     "Corregimientos": [
@@ -120,7 +133,8 @@
 
   },
   "indexes": [
-    {"name": "idx_clientes_identificacion", "bucket": "Clientes", "field": "identificacion", "type": "BTREE", "unique": false, "entriesCount": 1},
+    {"name": "idx_categorias_ensayo_codigo", "bucket": "CategoriasEnsayo", "field": "codigo", "type": "BTREE", "unique": false, "entriesCount": 8},
+    {"name": "idx_clientes_identificacion", "bucket": "Clientes", "field": "identificacion", "type": "BTREE", "unique": false, "entriesCount": 2},
     {"name": "idx_corregimientos_distrito", "bucket": "Corregimientos", "field": "distritoId", "type": "BTREE", "unique": false, "entriesCount": 5},
     {"name": "idx_cotizaciones_numero", "bucket": "Cotizaciones", "field": "numeroCotizacion", "type": "BTREE", "unique": false, "entriesCount": 0},
     {"name": "idx_distritos_provincia", "bucket": "Distritos", "field": "provinciaId", "type": "BTREE", "unique": false, "entriesCount": 4},
@@ -128,11 +142,12 @@
     {"name": "idx_normas_codigo", "bucket": "NormasEnsayo", "field": "codigoNorma", "type": "BTREE", "unique": false, "entriesCount": 10},
     {"name": "idx_ordenes_numero", "bucket": "OrdenesTrabajo", "field": "numeroOrden", "type": "BTREE", "unique": false, "entriesCount": 0},
     {"name": "idx_provincias_pais", "bucket": "Provincias", "field": "paisId", "type": "BTREE", "unique": false, "entriesCount": 4},
-    {"name": "idx_proyectos_cliente", "bucket": "Proyectos", "field": "clienteId", "type": "BTREE", "unique": false, "entriesCount": 1}
+    {"name": "idx_proyectos_cliente", "bucket": "Proyectos", "field": "clienteId", "type": "BTREE", "unique": false, "entriesCount": 2}
   ],
   "bucketPageStats": [
+    {"bucketName": "CategoriasEnsayo", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/CategoriasEnsayo", "pageCount": 1, "recordCount": 8, "totalPageBytes": 1515, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Clausulas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Clausulas", "pageCount": 1, "recordCount": 10, "totalPageBytes": 2956, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
-    {"bucketName": "Clientes", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Clientes", "pageCount": 1, "recordCount": 1, "totalPageBytes": 654, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
+    {"bucketName": "Clientes", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Clientes", "pageCount": 1, "recordCount": 2, "totalPageBytes": 1210, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Corregimientos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Corregimientos", "pageCount": 1, "recordCount": 5, "totalPageBytes": 1080, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Cotizaciones", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Cotizaciones", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
     {"bucketName": "Distritos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Distritos", "pageCount": 1, "recordCount": 4, "totalPageBytes": 773, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
@@ -142,7 +157,7 @@
     {"bucketName": "OrdenesTrabajo", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/OrdenesTrabajo", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
     {"bucketName": "Paises", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Paises", "pageCount": 1, "recordCount": 2, "totalPageBytes": 487, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Provincias", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Provincias", "pageCount": 1, "recordCount": 4, "totalPageBytes": 817, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
-    {"bucketName": "Proyectos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Proyectos", "pageCount": 1, "recordCount": 1, "totalPageBytes": 559, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
+    {"bucketName": "Proyectos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Proyectos", "pageCount": 1, "recordCount": 2, "totalPageBytes": 1104, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Sucursales", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Sucursales", "pageCount": 1, "recordCount": 3, "totalPageBytes": 1052, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Tecnicos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Tecnicos", "pageCount": 1, "recordCount": 4, "totalPageBytes": 1160, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]}
   ]

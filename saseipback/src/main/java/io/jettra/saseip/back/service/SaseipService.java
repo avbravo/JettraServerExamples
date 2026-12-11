@@ -361,6 +361,63 @@ public class SaseipService {
         return repo.saveProyecto(p);
     }
 
+    // ================= CATEGORIAS DE ENSAYO =================
+
+    public CategoriaEnsayo crearOActualizarCategoriaEnsayo(Map<?, ?> payload, String idOverride) {
+        String id = (idOverride != null && !idOverride.isBlank())
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_CATEGORIAS_ENSAYO));
+        String codigoRaw = DomainMapper.strOr(payload, "codigo", "");
+        String descripcion = DomainMapper.strOr(payload, "descripcion", "");
+        if (descripcion.isBlank()) {
+            throw new IllegalArgumentException("La descripción de la categoría de ensayo es obligatoria.");
+        }
+        String codigo = codigoRaw.isBlank()
+                ? CategoriaEnsayo.normalizeCodigo(descripcion)
+                : CategoriaEnsayo.normalizeCodigo(codigoRaw);
+        boolean activo = DomainMapper.bool(payload, "activo", true);
+
+        CategoriaEnsayo existente = repo.findCategoriaEnsayoByCodigo(codigo);
+        if (existente != null && !existente.id().equalsIgnoreCase(id)) {
+            throw new IllegalArgumentException("Ya existe otra categoría de ensayo con el código: " + codigo);
+        }
+
+        CategoriaEnsayo cat = new CategoriaEnsayo(id, codigo, descripcion, activo);
+        return repo.saveCategoriaEnsayo(cat);
+    }
+
+    public List<CategoriaEnsayo> buscarCategoriasEnsayo(String query) {
+        List<CategoriaEnsayo> all = repo.findAllCategoriasEnsayo();
+        if (query == null || query.isBlank()) {
+            return all;
+        }
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return all.stream()
+                .filter(c -> c.codigo().toLowerCase(Locale.ROOT).contains(q)
+                        || c.descripcion().toLowerCase(Locale.ROOT).contains(q))
+                .toList();
+    }
+
+    public boolean eliminarCategoriaEnsayo(String id) {
+        CategoriaEnsayo cat = repo.findCategoriaEnsayoById(id);
+        if (cat == null) return false;
+        boolean inUse = repo.findAllNormas().stream()
+                .anyMatch(n -> cat.codigo().equalsIgnoreCase(n.categoria()));
+        if (inUse) {
+            throw new IllegalStateException(
+                    "No se puede eliminar la categoría '" + cat.descripcion() + "' porque tiene normas de ensayo asociadas.");
+        }
+        return repo.deleteCategoriaEnsayo(cat.id());
+    }
+
+    public Map<String, String> mapaDescripcionesCategoriasEnsayo() {
+        Map<String, String> map = new LinkedHashMap<>();
+        for (CategoriaEnsayo c : repo.findAllCategoriasEnsayo()) {
+            map.put(c.codigo(), c.descripcion());
+        }
+        return map;
+    }
+
     // ================= NORMAS Y CLAUSULAS =================
 
     public NormaEnsayo guardarNorma(Map<?, ?> payload, String idOverride) {
@@ -371,6 +428,9 @@ public class SaseipService {
         if (n.codigoNorma().isBlank()) {
             throw new IllegalArgumentException("El código de norma ASTM/AASHTO es obligatorio.");
         }
+        if (n.descripcion().isBlank()) {
+            throw new IllegalArgumentException("La descripción del ensayo es obligatoria.");
+        }
         return repo.saveNorma(n);
     }
 
@@ -379,10 +439,10 @@ public class SaseipService {
         if (categoriaFilter == null || categoriaFilter.isBlank()) return all;
         Set<String> allowed = new HashSet<>();
         for (String part : categoriaFilter.split(",")) {
-            if (!part.isBlank()) allowed.add(part.trim().toUpperCase(Locale.ROOT));
+            if (!part.isBlank()) allowed.add(CategoriaEnsayo.normalizeCodigo(part));
         }
         return all.stream()
-                .filter(n -> allowed.contains(n.categoria().name()))
+                .filter(n -> allowed.contains(CategoriaEnsayo.normalizeCodigo(n.categoria())))
                 .toList();
     }
 
@@ -411,8 +471,7 @@ public class SaseipService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        CategoriaEnsayo categoria = DomainMapper.parseEnum(
-                CategoriaEnsayo.class, DomainMapper.str(payload, "categoriaEnsayo"), CategoriaEnsayo.OTROS);
+        String categoria = CategoriaEnsayo.normalizeCodigo(DomainMapper.str(payload, "categoriaEnsayo"));
 
         // Adjuntar cláusulas obligatorias (1..6, 9..10) + cláusulas específicas de la categoría (ej. Percolación / SPT)
         List<String> clausulasIds = resolverClausulasAplicables(categoria, calculatedItems);
@@ -475,10 +534,11 @@ public class SaseipService {
         }
     }
 
-    public List<String> resolverClausulasAplicables(CategoriaEnsayo categoria, List<DetalleItemServicio> items) {
-        boolean hasPercolacion = categoria == CategoriaEnsayo.PERCOLACION || items.stream().anyMatch(i ->
+    public List<String> resolverClausulasAplicables(String categoria, List<DetalleItemServicio> items) {
+        String catNorm = CategoriaEnsayo.normalizeCodigo(categoria);
+        boolean hasPercolacion = CategoriaEnsayo.PERCOLACION.equals(catNorm) || items.stream().anyMatch(i ->
                 (i.codigoNorma() + " " + i.descripcion()).toLowerCase(Locale.ROOT).contains("percolac"));
-        boolean hasSpt = categoria == CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO || items.stream().anyMatch(i ->
+        boolean hasSpt = CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO.equals(catNorm) || items.stream().anyMatch(i ->
                 (i.codigoNorma() + " " + i.descripcion()).toLowerCase(Locale.ROOT).contains("d1586")
                         || (i.codigoNorma() + " " + i.descripcion()).toLowerCase(Locale.ROOT).contains("spt"));
 
@@ -486,11 +546,11 @@ public class SaseipService {
         for (ClausulaCotizacion cl : repo.findAllClausulas()) {
             if (cl.esGeneral()) {
                 ids.add(cl.id());
-            } else if (cl.categoriaAsociada() == CategoriaEnsayo.PERCOLACION && hasPercolacion) {
+            } else if (CategoriaEnsayo.PERCOLACION.equals(cl.categoriaAsociada()) && hasPercolacion) {
                 ids.add(cl.id());
-            } else if (cl.categoriaAsociada() == CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO && hasSpt) {
+            } else if (CategoriaEnsayo.CAPACIDAD_SOPORTE_SUELO.equals(cl.categoriaAsociada()) && hasSpt) {
                 ids.add(cl.id());
-            } else if (cl.categoriaAsociada() == categoria) {
+            } else if (cl.categoriaAsociada() != null && cl.categoriaAsociada().equalsIgnoreCase(catNorm)) {
                 ids.add(cl.id());
             }
         }
@@ -564,9 +624,10 @@ public class SaseipService {
 
         Departamento depto = DomainMapper.parseEnum(
                 Departamento.class, DomainMapper.str(payload, "departamento"), Departamento.CENTRO_EXPERIMENTAL);
-        CategoriaEnsayo cat = DomainMapper.parseEnum(
-                CategoriaEnsayo.class, DomainMapper.str(payload, "categoriaEnsayo"),
-                cot != null ? cot.categoriaEnsayo() : CategoriaEnsayo.OTROS);
+        String catRaw = DomainMapper.str(payload, "categoriaEnsayo");
+        String cat = (catRaw != null && !catRaw.isBlank())
+                ? CategoriaEnsayo.normalizeCodigo(catRaw)
+                : (cot != null ? cot.categoriaEnsayo() : CategoriaEnsayo.OTROS);
 
         OrdenTrabajo orden = new OrdenTrabajo(
                 repo.nextId(SaseipJettraRepository.BUCKET_ORDENES),

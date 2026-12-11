@@ -13,7 +13,7 @@ public record Cotizacion(
         String codigoCotizacion,
         LocalDate fechaEmision,
         String laboratorio,
-        CategoriaEnsayo categoriaEnsayo,
+        String categoriaEnsayo,
         String lugarEnsayo,
         String clienteId,
         String proyectoId,

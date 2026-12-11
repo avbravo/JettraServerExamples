@@ -327,6 +327,7 @@ public final class TecnicosNormasFluxView {
     }
 
     public static Widget buildNormas(List<Map<String, Object>> normas,
+                                     List<Map<String, Object>> categorias,
                                      List<Map<String, Object>> clausulas,
                                      UserSession session,
                                      Map<String, Object> editingNorma,
@@ -334,90 +335,101 @@ public final class TecnicosNormasFluxView {
                                      String searchQuery,
                                      int page,
                                      int pageSize) {
+        List<String[]> categoriaOptions = resolveCategoriaOptions(categorias);
         boolean isEditing = editingNorma != null && !str(editingNorma.get("id")).isBlank();
         String editId = isEditing ? str(editingNorma.get("id")) : "";
-        String editCat = isEditing ? str(editingNorma.get("categoria")) : CATEGORIAS[0][0];
+        String defaultCat = categoriaOptions.isEmpty() ? CATEGORIAS[0][0] : categoriaOptions.get(0)[0];
+        String editCat = isEditing ? str(editingNorma.get("categoria")) : defaultCat;
         String editCod = isEditing ? str(editingNorma.get("codigoNorma")) : "";
         String editDesc = isEditing ? str(editingNorma.get("descripcion")) : "";
         String editPrecio = isEditing && editingNorma.get("precioUnitario") != null
                 ? String.valueOf(editingNorma.get("precioUnitario")) : "50.00";
 
-        Widget formOrNotice;
+        // ---- Diálogo Modal JettraFlux: Mantenimiento de Normas y Tarifas (RF-15 Acción-1) ----
+        String modalId = "norma-form-modal";
+        String titleCreate = SaseipMessages.get("normas.title.create");
+        String titleEdit = SaseipMessages.get("normas.title.edit");
+        String subCreate = SaseipMessages.get("normas.sub.create");
+        String subEdit = SaseipMessages.get("normas.sub.edit");
+        String badgeCreate = SaseipMessages.get("sucursales.modal.badge.create");
+        String badgeEdit = SaseipMessages.get("sucursales.modal.badge.edit");
+        String btnSave = SaseipMessages.get("normas.btn.save");
+        String btnSaveChanges = SaseipMessages.get("common.btn.save_changes");
+        String alertEditPrefix = SaseipMessages.format("normas.editing.alert", "").trim();
+
+        Widget modalBody;
         if (session.isAdminOrLabChef()) {
+            InputHidden hiddenNormaId = InputHidden.of("normaId", editId);
+            hiddenNormaId.id("norma-modal-id");
+
+            Alert editingAlert = SaseipFluxUi.modalEditingAlert(
+                    "norma-editing-alert",
+                    "norma-editing-alert-text",
+                    isEditing,
+                    isEditing ? SaseipMessages.format("normas.editing.alert", editCod) : "");
+
             JettraFluxSelect catSelect = SaseipFluxUi.select("norma-cat", "categoria");
-            for (String[] c : CATEGORIAS) {
-                catSelect.addOption(c[0], c[1], c[0].equalsIgnoreCase(editCat));
+            boolean matchedCat = false;
+            for (String[] c : categoriaOptions) {
+                boolean selected = c[0].equalsIgnoreCase(editCat);
+                if (selected) matchedCat = true;
+                catSelect.addOption(c[0], c[1], selected);
+            }
+            if (isEditing && !editCat.isBlank() && !matchedCat) {
+                catSelect.addOption(editCat, editCat, true);
             }
 
             Div rowCodPrecio = Div.of(
                     SaseipFluxUi.field(SaseipMessages.get("normas.field.codigo"),
-                            SaseipFluxUi.textInput("codigoNorma", "ASTM D1586", editCod, true)),
+                            SaseipFluxUi.textInputWithId("norma-codigo", "codigoNorma", "ASTM D1586", editCod, true)),
                     SaseipFluxUi.field(SaseipMessages.get("normas.field.precio"),
-                            SaseipFluxUi.numberInput(null, "precioUnitario", "50.00", editPrecio, "0", null, "0.01", true, "mono"))
+                            SaseipFluxUi.numberInput("norma-precio", "precioUnitario", "50.00", editPrecio, "0", null, "0.01", true, "mono"))
             );
             rowCodPrecio.modifier(new Modifier().cssClass("saseip-grid-2"));
 
-            List<Widget> formChildren = new ArrayList<>();
-            if (isEditing) {
-                formChildren.add(InputHidden.of("normaId", editId));
-                formChildren.add(SaseipFluxUi.infoAlert(SaseipMessages.format("normas.editing.alert", editCod)));
-            }
-            formChildren.add(SaseipFluxUi.field(SaseipMessages.get("normas.field.categoria"), catSelect));
-            formChildren.add(rowCodPrecio);
-            formChildren.add(SaseipFluxUi.field(SaseipMessages.get("normas.field.descripcion"),
-                    SaseipFluxUi.textInput("descripcion", "", editDesc, true)));
-            if (isEditing) {
-                Row editActions = Row.of(
-                        SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.save_changes"), "app-btn-warning"),
-                        SaseipFluxUi.linkButton("/normas", SaseipMessages.get("common.btn.cancel"), "app-btn-secondary", false)
-                );
-                editActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
-                formChildren.add(editActions);
-            } else {
-                formChildren.add(SaseipFluxUi.submitButton(SaseipMessages.get("normas.btn.save"), "app-btn-primary btn-full"));
-            }
+            Row modalActions = SaseipFluxUi.modalActions(
+                    modalId, "norma-modal-submit", "norma-modal-cancel",
+                    isEditing, btnSave, "app-btn-primary", btnSaveChanges);
 
-            formOrNotice = Form.of(formChildren.toArray(new Widget[0]))
-                    .action(isEditing ? "/normas/editar" : "/normas")
-                    .method("POST");
+            Form form = Form.of(
+                    hiddenNormaId,
+                    editingAlert,
+                    SaseipFluxUi.field(SaseipMessages.get("normas.field.categoria"), catSelect),
+                    rowCodPrecio,
+                    SaseipFluxUi.field(SaseipMessages.get("normas.field.descripcion"),
+                            SaseipFluxUi.textInputWithId("norma-descripcion", "descripcion", "", editDesc, true)),
+                    modalActions
+            ).action(isEditing ? "/normas/editar" : "/normas").method("POST");
+            form.id("norma-modal-form");
+            modalBody = form;
         } else {
-            formOrNotice = SaseipFluxUi.infoAlert(SaseipMessages.get("normas.restricted.notice"));
+            Button closeBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.cancel"),
+                    "JettraFluxModal.close('" + modalId + "')",
+                    "app-btn-secondary");
+            Row closeRow = Row.of(closeBtn);
+            closeRow.modifier(new Modifier().style("display: flex; justify-content: flex-end; margin-top: 1rem;"));
+            modalBody = Column.of(
+                    SaseipFluxUi.infoAlert(SaseipMessages.get("normas.restricted.notice")),
+                    closeRow
+            ).modifier(new Modifier().style("display: flex; flex-direction: column; gap: 0.75rem;"));
         }
 
-        Widget maintCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle(isEditing ? SaseipMessages.get("normas.title.edit") : SaseipMessages.get("normas.title.create")),
-                formOrNotice
-        );
+        JettraFluxModal normaModal = JettraFluxModal.of(modalId)
+                .header(SaseipFluxUi.modalHeader("📐", modalId,
+                        "norma-modal-title", "norma-modal-badge", "norma-modal-subtitle",
+                        isEditing ? titleEdit : titleCreate,
+                        isEditing ? badgeEdit : badgeCreate,
+                        isEditing ? subEdit : subCreate,
+                        isEditing))
+                .maxWidth("640px")
+                .borderColor("rgba(139, 92, 246, 0.45)")
+                .glowColor("rgba(139, 92, 246, 0.18)")
+                .closeOnClickOutside(false)
+                .closeOnEsc(false)
+                .open(isEditing)
+                .addBody(modalBody);
 
-        List<Widget> clauseItems = new ArrayList<>();
-        for (Map<String, Object> cl : clausulas) {
-            boolean gen = Boolean.TRUE.equals(cl.get("esGeneral"));
-            Widget badge = gen
-                    ? SaseipFluxUi.pill(SaseipMessages.get("normas.clausulas.general"), "pill-success")
-                    : SaseipFluxUi.pill(SaseipMessages.format("normas.clausulas.especifica", str(cl.get("categoriaAsociada"))), "pill-warning");
-
-            Div item = Div.of(
-                    Span.of("#" + str(cl.get("orden")) + " ").modifier(new Modifier().style("color: var(--primary); font-weight: 800;")),
-                    badge,
-                    Span.of(" " + str(cl.get("texto")))
-            );
-            item.modifier(new Modifier().style(
-                    "font-size: 0.78rem; padding: 0.45rem 0; border-bottom: 1px solid var(--border-subtle); line-height: 1.45;"));
-            clauseItems.add(item);
-        }
-
-        Div clausesBox = Div.of(clauseItems.toArray(new Widget[0]));
-        clausesBox.modifier(new Modifier().style("max-height: 290px; overflow-y: auto; display: flex; flex-direction: column;"));
-
-        Widget clausesCard = SaseipFluxUi.card(
-                SaseipFluxUi.sectionTitle(SaseipMessages.get("normas.clausulas.title")),
-                clausesBox
-        );
-
-        Widget leftCol = Column.of(maintCard, clausesCard)
-                .modifier(new Modifier().style("display: flex; flex-direction: column; gap: 1rem;"));
-
-        int safePage = Math.max(1, page);
         int safeSize = SaseipFluxUi.normalizePageSize(pageSize);
 
         List<String> exportQueryPairs = new ArrayList<>();
@@ -428,11 +440,10 @@ public final class TecnicosNormasFluxView {
             exportQueryPairs.add("q=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8));
         }
         String exportQuery = exportQueryPairs.isEmpty() ? "" : "?" + String.join("&", exportQueryPairs);
-        String extraParams = exportQueryPairs.isEmpty() ? "" : "&" + String.join("&", exportQueryPairs);
 
         JettraFluxSelect filterCatSelect = SaseipFluxUi.selectCompact("categoria", "min-width: 170px; width: auto;");
         filterCatSelect.addOption("", SaseipMessages.get("normas.filter.all_cats"), selectedCategoria == null || selectedCategoria.isBlank());
-        for (String[] c : CATEGORIAS) {
+        for (String[] c : categoriaOptions) {
             filterCatSelect.addOption(c[0], c[1], c[0].equalsIgnoreCase(selectedCategoria));
         }
 
@@ -449,9 +460,16 @@ public final class TecnicosNormasFluxView {
                 filterSearchInput,
                 SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.filter"), "app-btn-secondary")
         ).action("/normas").method("GET");
-        filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
+        filterForm.modifier(new Modifier().cssClass("input-row search-form-row").style("flex-wrap: wrap;"));
+
+        Button newBtn = SaseipFluxUi.actionButton(
+                SaseipMessages.get("common.btn.new"),
+                "saseipOpenNormaNuevo()",
+                "app-btn-primary app-btn-sm");
+        newBtn.id("btn-nueva-norma");
 
         Row exportActions = Row.of(
+                newBtn,
                 SaseipFluxUi.linkButton("/normas/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
                 SaseipFluxUi.linkButton("/normas/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
         );
@@ -464,24 +482,42 @@ public final class TecnicosNormasFluxView {
                 SaseipFluxUi.sectionTitleNoMargin(SaseipMessages.get("normas.catalog.title")),
                 toolbar
         );
-        catalogHeader.modifier(new Modifier().style(
-                "display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.85rem;"));
+        catalogHeader.modifier(new Modifier().cssClass("section-header-bar"));
+
+        Map<String, String> catDescMap = new LinkedHashMap<>();
+        for (String[] c : categoriaOptions) {
+            catDescMap.put(c[0], c[1]);
+        }
 
         List<List<Widget>> normaRows = new ArrayList<>();
         for (Map<String, Object> n : normas) {
             String nid = str(n.get("id"));
+            String catCode = str(n.get("categoria"));
+            String catLabel = str(n.get("categoriaDescripcion"));
+            if (catLabel.isBlank()) {
+                catLabel = catDescMap.getOrDefault(catCode, catCode);
+            }
             String cod = str(n.get("codigoNorma"));
             String desc = str(n.get("descripcion"));
-            String editUrl = "/normas?editId=" + URLEncoder.encode(nid, StandardCharsets.UTF_8)
-                    + "&page=" + safePage + "&size=" + safeSize + extraParams;
-            Widget editBtn = SaseipFluxUi.linkButton(editUrl, SaseipMessages.get("common.btn.edit"), "app-btn-primary app-btn-sm", false);
+            String precio = n.get("precioUnitario") != null ? String.valueOf(n.get("precioUnitario")) : "0.00";
+
+            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+            editBtn.modifier(new Modifier()
+                    .attribute("type", "button")
+                    .attribute("onclick", "saseipOpenNormaEditar(this)")
+                    .attribute("data-id", SaseipLayoutView.esc(nid))
+                    .attribute("data-categoria", SaseipLayoutView.esc(catCode))
+                    .attribute("data-codigo", SaseipLayoutView.esc(cod))
+                    .attribute("data-descripcion", SaseipLayoutView.esc(desc))
+                    .attribute("data-precio", SaseipLayoutView.esc(precio))
+                    .cssClass("app-btn-primary app-btn-sm"));
             Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-norma", nid, cod + " — " + desc);
             Widget actionsCell = Row.of(editBtn, delBtn)
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             normaRows.add(List.of(
                     SaseipFluxUi.monoBold(cod),
-                    SaseipFluxUi.pill(str(n.getOrDefault("categoriaDescripcion", n.get("categoria"))), "pill-primary"),
+                    SaseipFluxUi.pill(catLabel, "pill-primary"),
                     Text.of(desc),
                     Div.of(SaseipFluxUi.monoColored(SaseipLayoutView.money(n.get("precioUnitario")), "var(--success)"))
                             .modifier(new Modifier().cssClass("text-right")),
@@ -515,6 +551,34 @@ public final class TecnicosNormasFluxView {
                         SaseipMessages.get("normas.item.label"))
         );
 
+        List<Widget> clauseItems = new ArrayList<>();
+        for (Map<String, Object> cl : clausulas) {
+            boolean gen = Boolean.TRUE.equals(cl.get("esGeneral"));
+            Widget badge = gen
+                    ? SaseipFluxUi.pill(SaseipMessages.get("normas.clausulas.general"), "pill-success")
+                    : SaseipFluxUi.pill(SaseipMessages.format("normas.clausulas.especifica", str(cl.get("categoriaAsociada"))), "pill-warning");
+
+            Div item = Div.of(
+                    Span.of("#" + str(cl.get("orden")) + " ").modifier(new Modifier().style("color: var(--primary); font-weight: 800;")),
+                    badge,
+                    Span.of(" " + str(cl.get("texto")))
+            );
+            item.modifier(new Modifier().style(
+                    "font-size: 0.78rem; padding: 0.45rem 0; border-bottom: 1px solid var(--border-subtle); line-height: 1.45;"));
+            clauseItems.add(item);
+        }
+
+        Div clausesBox = Div.of(clauseItems.toArray(new Widget[0]));
+        clausesBox.modifier(new Modifier().style("max-height: 290px; overflow-y: auto; display: flex; flex-direction: column;"));
+
+        Widget clausesCard = SaseipFluxUi.card(
+                SaseipFluxUi.sectionTitle(SaseipMessages.get("normas.clausulas.title")),
+                clausesBox
+        );
+
+        Widget mainCol = Column.of(catalogCard, clausesCard)
+                .modifier(new Modifier().style("display: flex; flex-direction: column; gap: 1rem;"));
+
         Widget deleteDialog = SaseipFluxUi.confirmDeleteDialog(
                 "confirm-delete-norma",
                 SaseipMessages.get("normas.confirm.delete.title"),
@@ -523,9 +587,121 @@ public final class TecnicosNormasFluxView {
                 "/normas/eliminar",
                 "normaId");
 
-        Div split = Div.of(leftCol, catalogCard);
-        split.modifier(new Modifier().cssClass("saseip-split"));
-        return Div.of(split, deleteDialog);
+        RawScript modalScript = RawScript.of(buildNormaModalScript(
+                modalId, defaultCat, titleCreate, titleEdit, subCreate, subEdit,
+                badgeCreate, badgeEdit, btnSave, btnSaveChanges, alertEditPrefix));
+
+        return Div.of(mainCol, normaModal, deleteDialog, modalScript);
+    }
+
+    private static List<String[]> resolveCategoriaOptions(List<Map<String, Object>> categorias) {
+        List<String[]> out = new ArrayList<>();
+        if (categorias != null && !categorias.isEmpty()) {
+            for (Map<String, Object> c : categorias) {
+                if (c == null) continue;
+                String cod = str(c.get("codigo"));
+                String desc = str(c.get("descripcion"));
+                if (!cod.isBlank()) {
+                    out.add(new String[]{cod, desc.isBlank() ? cod : desc});
+                }
+            }
+        }
+        if (out.isEmpty()) {
+            for (String[] def : CATEGORIAS) {
+                out.add(def);
+            }
+        }
+        return out;
+    }
+
+    private static String buildNormaModalScript(String modalId,
+                                                String defaultCat,
+                                                String titleCreate,
+                                                String titleEdit,
+                                                String subCreate,
+                                                String subEdit,
+                                                String badgeCreate,
+                                                String badgeEdit,
+                                                String btnSave,
+                                                String btnSaveChanges,
+                                                String alertEditPrefix) {
+        return """
+            function saseipOpenNormaNuevo() {
+              var form = document.getElementById('norma-modal-form');
+              if (form) form.action = '/normas';
+              var idField = document.getElementById('norma-modal-id');
+              if (idField) idField.value = '';
+              var alertBox = document.getElementById('norma-editing-alert');
+              if (alertBox) alertBox.style.display = 'none';
+              var titleEl = document.getElementById('norma-modal-title');
+              if (titleEl) titleEl.textContent = '%s';
+              var subEl = document.getElementById('norma-modal-subtitle');
+              if (subEl) subEl.textContent = '%s';
+              var badgeEl = document.getElementById('norma-modal-badge');
+              if (badgeEl) { badgeEl.textContent = '%s'; badgeEl.className = 'pill pill-primary'; }
+              var submitBtn = document.getElementById('norma-modal-submit');
+              if (submitBtn) {
+                submitBtn.textContent = '%s';
+                submitBtn.className = 'espresso-button btn btn-primary app-btn-primary';
+              }
+              var cat = document.getElementById('norma-cat');
+              if (cat) cat.value = '%s';
+              var cod = document.getElementById('norma-codigo');
+              if (cod) cod.value = '';
+              var pre = document.getElementById('norma-precio');
+              if (pre) pre.value = '50.00';
+              var des = document.getElementById('norma-descripcion');
+              if (des) des.value = '';
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+
+            function saseipOpenNormaEditar(btn) {
+              if (!btn) return;
+              var d = btn.dataset || {};
+              var form = document.getElementById('norma-modal-form');
+              if (form) form.action = '/normas/editar';
+              var idField = document.getElementById('norma-modal-id');
+              if (idField) idField.value = d.id || '';
+              var alertBox = document.getElementById('norma-editing-alert');
+              var alertTxt = document.getElementById('norma-editing-alert-text');
+              if (alertTxt) alertTxt.textContent = '%s ' + (d.codigo || '');
+              if (alertBox) alertBox.style.display = 'flex';
+              var titleEl = document.getElementById('norma-modal-title');
+              if (titleEl) titleEl.textContent = '%s';
+              var subEl = document.getElementById('norma-modal-subtitle');
+              if (subEl) subEl.textContent = '%s';
+              var badgeEl = document.getElementById('norma-modal-badge');
+              if (badgeEl) { badgeEl.textContent = '%s'; badgeEl.className = 'pill pill-warning'; }
+              var submitBtn = document.getElementById('norma-modal-submit');
+              if (submitBtn) {
+                submitBtn.textContent = '%s';
+                submitBtn.className = 'espresso-button btn btn-primary app-btn-warning';
+              }
+              var cat = document.getElementById('norma-cat');
+              if (cat && d.categoria) {
+                var found = false;
+                for (var i = 0; i < cat.options.length; i++) {
+                  if (cat.options[i].value === d.categoria) { found = true; break; }
+                }
+                if (!found) {
+                  var opt = document.createElement('option');
+                  opt.value = d.categoria;
+                  opt.textContent = d.categoria;
+                  cat.appendChild(opt);
+                }
+                cat.value = d.categoria;
+              }
+              var cod = document.getElementById('norma-codigo'); if (cod) cod.value = d.codigo || '';
+              var pre = document.getElementById('norma-precio'); if (pre) pre.value = d.precio || '0.00';
+              var des = document.getElementById('norma-descripcion'); if (des) des.value = d.descripcion || '';
+              if (window.JettraFluxModal) JettraFluxModal.open('%s');
+            }
+            """.formatted(
+                escapeJs(titleCreate), escapeJs(subCreate), escapeJs(badgeCreate), escapeJs(btnSave),
+                escapeJs(defaultCat), escapeJs(modalId),
+                escapeJs(alertEditPrefix), escapeJs(titleEdit), escapeJs(subEdit), escapeJs(badgeEdit),
+                escapeJs(btnSaveChanges), escapeJs(modalId)
+        );
     }
 
     private static String str(Object o) {

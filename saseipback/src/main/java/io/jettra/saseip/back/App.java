@@ -5,8 +5,10 @@ import io.jettra.driver.config.JettraClientConfig;
 import io.jettra.saseip.back.config.ClusterConfigLoader;
 import io.jettra.saseip.back.repository.SaseipJettraRepository;
 import io.jettra.saseip.back.repository.TecnicoRestRepository;
+import io.jettra.saseip.back.rest.CategoriaEnsayoResource;
 import io.jettra.saseip.back.rest.CorregimientoResource;
 import io.jettra.saseip.back.rest.DistritoResource;
+import io.jettra.saseip.back.rest.NormaEnsayoResource;
 import io.jettra.saseip.back.rest.PaisResource;
 import io.jettra.saseip.back.rest.ProvinciaResource;
 import io.jettra.saseip.back.rest.SaseipCatalogResource;
@@ -93,11 +95,14 @@ public class App {
         ProvinciaResource provinciaResource = new ProvinciaResource(saseipService);
         DistritoResource distritoResource = new DistritoResource(saseipService);
         CorregimientoResource corregimientoResource = new CorregimientoResource(saseipService);
+        CategoriaEnsayoResource categoriaEnsayoResource = new CategoriaEnsayoResource(saseipService);
+        NormaEnsayoResource normaEnsayoResource = new NormaEnsayoResource(saseipService);
 
         // 5. Configurar seguridad JWT y registrar rutas
         setupSecurityFilter();
         server.registerRestResource(tecnicoRestRepository);
-        registerRoutes(catalogResource, opsResource, paisResource, provinciaResource, distritoResource, corregimientoResource);
+        registerRoutes(catalogResource, opsResource, paisResource, provinciaResource, distritoResource,
+                corregimientoResource, categoriaEnsayoResource, normaEnsayoResource);
 
         // 6. Habilitar Swagger-UI interactivo con JettraFlux y OpenAPI 3.0.0
         List<Class<?>> controllers = List.of(
@@ -107,7 +112,9 @@ public class App {
                 PaisResource.class,
                 ProvinciaResource.class,
                 DistritoResource.class,
-                CorregimientoResource.class
+                CorregimientoResource.class,
+                CategoriaEnsayoResource.class,
+                NormaEnsayoResource.class
         );
         FluxModule.attach(server)
                 .swagger("/swagger-ui", "SASEIP / LSEMA API (UTP Azuero - saseip_lsema_db)", controllers);
@@ -132,7 +139,12 @@ public class App {
             boolean isPublic = !path.startsWith("/api/v1/")
                     || path.startsWith("/api/v1/system/")
                     || path.startsWith("/api/v1/tecnicos")
-                    || ("GET".equalsIgnoreCase(method) && ("/api/v1/normas".equals(path) || "/api/v1/clausulas".equals(path)));
+                    || ("GET".equalsIgnoreCase(method) && (
+                            path.equals("/api/v1/normas")
+                            || path.startsWith("/api/v1/normas/")
+                            || path.equals("/api/v1/categorias-ensayo")
+                            || path.startsWith("/api/v1/categorias-ensayo/")
+                            || "/api/v1/clausulas".equals(path)));
 
             if (isPublic) {
                 chain.doFilter(req, res);
@@ -157,8 +169,9 @@ public class App {
             JUser user = userOpt.get();
             req.setAttribute("currentUser", user);
 
-            // Privilegios administrativos estrictos: Normas (POST/PUT/DELETE), Ajuste y Anulación de Orden
-            boolean requiresAdminOrLab = (path.startsWith("/api/v1/normas") && !"GET".equalsIgnoreCase(method))
+            // Privilegios administrativos estrictos: Normas y Categorías de Ensayo (POST/PUT/DELETE), Ajuste y Anulación de Orden
+            boolean requiresAdminOrLab = ((path.startsWith("/api/v1/normas") || path.startsWith("/api/v1/categorias-ensayo"))
+                            && !"GET".equalsIgnoreCase(method))
                     || path.endsWith("/ajuste")
                     || path.endsWith("/anular");
             if (requiresAdminOrLab && !hasAnyRole(user, ADMIN_OR_LAB_ROLES)) {
@@ -187,7 +200,8 @@ public class App {
 
     private void registerRoutes(SaseipCatalogResource cat, SaseipOperacionesResource ops,
                                 PaisResource pais, ProvinciaResource provincia,
-                                DistritoResource distrito, CorregimientoResource corregimiento) {
+                                DistritoResource distrito, CorregimientoResource corregimiento,
+                                CategoriaEnsayoResource categoriaEnsayo, NormaEnsayoResource normaEnsayo) {
         // Sistema
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
@@ -246,11 +260,18 @@ public class App {
         server.put("/api/v1/proyectos/{id}", cat::updateProyecto);
         server.delete("/api/v1/proyectos/{id}", cat::deleteProyecto);
 
-        // Normas y Cláusulas
-        server.get("/api/v1/normas", cat::listNormas);
-        server.post("/api/v1/normas", cat::saveNorma);
-        server.put("/api/v1/normas/{id}", cat::updateNorma);
-        server.delete("/api/v1/normas/{id}", cat::deleteNorma);
+        // Categorías de Ensayo, Normas y Cláusulas
+        server.get("/api/v1/categorias-ensayo", categoriaEnsayo::list);
+        server.post("/api/v1/categorias-ensayo", categoriaEnsayo::create);
+        server.get("/api/v1/categorias-ensayo/{id}", categoriaEnsayo::getById);
+        server.put("/api/v1/categorias-ensayo/{id}", categoriaEnsayo::update);
+        server.delete("/api/v1/categorias-ensayo/{id}", categoriaEnsayo::delete);
+
+        server.get("/api/v1/normas", normaEnsayo::list);
+        server.post("/api/v1/normas", normaEnsayo::create);
+        server.get("/api/v1/normas/{id}", normaEnsayo::getById);
+        server.put("/api/v1/normas/{id}", normaEnsayo::update);
+        server.delete("/api/v1/normas/{id}", normaEnsayo::delete);
         server.get("/api/v1/clausulas", cat::listClausulas);
 
         // Cotizaciones (RC-LSEMA-001 / DG-LSEMA-003)
@@ -287,7 +308,7 @@ public class App {
         System.out.println(" -> Empresas & Sucursales       : http://localhost:" + port + "/api/v1/empresas | /api/v1/sucursales");
         System.out.println(" -> Clientes (DG-LSEMA-013)     : http://localhost:" + port + "/api/v1/clientes");
         System.out.println(" -> Proyectos                   : http://localhost:" + port + "/api/v1/proyectos");
-        System.out.println(" -> Normas ASTM / Cláusulas     : http://localhost:" + port + "/api/v1/normas");
+        System.out.println(" -> Categorías & Normas ASTM    : http://localhost:" + port + "/api/v1/categorias-ensayo | /api/v1/normas");
         System.out.println(" -> Cotizaciones (RC-LSEMA-001) : http://localhost:" + port + "/api/v1/cotizaciones");
         System.out.println(" -> Órdenes (RA-LSEMA-018)      : http://localhost:" + port + "/api/v1/ordenes");
         System.out.println(" -> Facturas / Reimpresión      : http://localhost:" + port + "/api/v1/facturas");

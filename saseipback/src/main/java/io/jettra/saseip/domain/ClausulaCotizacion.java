@@ -7,7 +7,7 @@ public record ClausulaCotizacion(
         int orden,
         String texto,
         boolean esGeneral,
-        CategoriaEnsayo categoriaAsociada
+        String categoriaAsociada
 ) {
     public ClausulaCotizacion {
         Objects.requireNonNull(id, "El ID de cláusula es requerido");
