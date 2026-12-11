@@ -292,3 +292,10 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
 - **Eliminación de botón Filtrar (`ClientesProyectosFluxView.buildProyectos`):** Se retiró el botón redundante **Filtrar** en `/proyectos`, conservando el filtrado inmediato al seleccionar un elemento en el `SelectOne` de Clientes.
 - **Columna consolidada de Residente en `/proyectos/imprimir` (`PrintableDocumentViews.buildCatalogPrintViewWidgets`, `App.toProyectoPrintRows`):** El nombre del residente de obra, su cédula/ID, DV y teléfono se muestran apilados por filas dentro de una sola columna **Residente de Obra** (`print-cell-stack`) para lograr una impresión más limpia y organizada.
 - **Fecha y hora de emisión en `/proyectos/exportar-xls` (`SaseipFluxUi.exportToXlsBytes`):** El archivo Excel generado añade una fila de encabezado `Fecha y Hora: dd/MM/yyyy HH:mm:ss` debajo del criterio `Cliente:`, conservando las columnas `Email`, `DV Residente` y `Tel. Residente`.
+
+---
+
+## 21. RF-19: Nombre Completo del Usuario en Todos los Reportes y Auto-filtrado en SelectOne
+
+- **Nombre completo del usuario autenticado (`UserSession.displayName()`, `SaseipApiClient.authenticate`):** Al iniciar sesión se consulta `GET /api/v1/usuario/actual` para obtener el `nombreCompleto` del operador y se utiliza en todos los reportes imprimibles (`/proyectos/imprimir`, `/clientes/imprimir`, `/empresas/imprimir`, `/sucursales/imprimir`, `/tecnicos/imprimir`, `/normas/imprimir`, `/categoriaensayo/imprimir`, `/paises/imprimir`, `/provincias/imprimir`, `/distritos/imprimir`, `/corregimientos/imprimir`, cotizaciones, órdenes, facturas, reimpresiones e `/informes`) en lugar del `username`.
+- **Filtrado automático por `SelectOne`:** Se habilitó `onChange("this.form.submit()")` con reinicio a `page=1` en los selectores de filtro de `/sucursales` (`empresaId`), `/provincias` (`paisId`) y `/normas` (`categoria`).

@@ -56,6 +56,20 @@ public class DataInitializer {
                 Set.of("MANAGER", "JEFE_LABORATORIO"));
         registerIfMissing("operador2", "op2025", "operador2.lsema@utp.ac.pa", "926-0563",
                 Set.of("USER", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"));
+
+        seedUsuarioPerfil("USR-ADMIN", "admin", "Administrador del Sistema", "admin@utp.ac.pa", RolUsuario.ADMINISTRADOR);
+        seedUsuarioPerfil("USR-SASEIP-ADMIN", "saseip.admin", "Administrador SASEIP", "auditor@utp.ac.pa", RolUsuario.ADMINISTRADOR);
+        seedUsuarioPerfil("USR-RECEPCION", "lsema.recepcion", "Cindy Santamaría", "cindy.santamaria@utp.ac.pa", RolUsuario.SECRETARIA_RECEPCION);
+        seedUsuarioPerfil("USR-JEFE-LAB", "ing.lab", "Ing. Jefe de Laboratorio LSEMA", "jefe.lsema@utp.ac.pa", RolUsuario.JEFE_LABORATORIO);
+        seedUsuarioPerfil("USR-OPERADOR2", "operador2", "Roger Rodríguez", "operador2.lsema@utp.ac.pa", RolUsuario.TECNICO_ANALISTA);
+    }
+
+    private void seedUsuarioPerfil(String id, String login, String nombreCompleto, String email, RolUsuario rol) {
+        if (repo.findUsuarioByLogin(login) == null) {
+            repo.saveUsuarioSistema(new UsuarioSistema(
+                    id, DomainMapper.DEFAULT_SUCURSAL, login, "managed-by-jwt",
+                    nombreCompleto, email, rol, true, Instant.now()));
+        }
     }
 
     private void registerIfMissing(String user, String pass, String email, String phone, Set<String> roles) {

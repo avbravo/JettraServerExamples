@@ -20,6 +20,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     public static final String ENGINE = "DOCUMENT";
 
+    public static final String BUCKET_USUARIOS = "Usuarios";
     public static final String BUCKET_PAISES = "Paises";
     public static final String BUCKET_PROVINCIAS = "Provincias";
     public static final String BUCKET_DISTRITOS = "Distritos";
@@ -51,6 +52,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     }
 
     public void initBucketsAndIndexes() {
+        createDynamicBucket(BUCKET_USUARIOS);
         createDynamicBucket(BUCKET_PAISES);
         createDynamicBucket(BUCKET_PROVINCIAS);
         createDynamicBucket(BUCKET_DISTRITOS);
@@ -67,6 +69,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         createDynamicBucket(BUCKET_ORDENES);
         createDynamicBucket(BUCKET_FACTURAS);
 
+        ensureIndex("idx_usuarios_login", BUCKET_USUARIOS, "login", false);
         ensureIndex("idx_provincias_pais", BUCKET_PROVINCIAS, "paisId", false);
         ensureIndex("idx_distritos_provincia", BUCKET_DISTRITOS, "provinciaId", false);
         ensureIndex("idx_corregimientos_distrito", BUCKET_CORREGIMIENTOS, "distritoId", false);
@@ -119,6 +122,33 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     public long nextNumeroOrden() { return seqOrden.incrementAndGet(); }
     public long nextNumeroFactura() { return seqFactura.incrementAndGet(); }
     public long nextNumeroInformeCei() { return seqInformeCei.incrementAndGet(); }
+
+    // ================= USUARIOS DEL SISTEMA =================
+
+    public UsuarioSistema saveUsuarioSistema(UsuarioSistema u) {
+        String id = (u.id() != null && !u.id().isBlank()) ? u.id().trim() : nextId(BUCKET_USUARIOS);
+        UsuarioSistema saved = new UsuarioSistema(
+                id, u.sucursalId(), u.login(), u.passwordHash(), u.nombreCompleto(),
+                u.correoElectronico(), u.rol(), u.activo(), u.fechaCreacion());
+        upsertByIdOrLogicalId(BUCKET_USUARIOS, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    public UsuarioSistema findUsuarioByLogin(String login) {
+        if (login == null || login.isBlank()) return null;
+        String clean = login.trim();
+        return findAllUsuarios().stream()
+                .filter(u -> clean.equalsIgnoreCase(u.login()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    public List<UsuarioSistema> findAllUsuarios() {
+        return client.findAllBucketRecords(database, BUCKET_USUARIOS).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toUsuarioSistema(d, ""))
+                .toList();
+    }
 
     // ================= EMPRESA & SUCURSAL =================
 

@@ -199,7 +199,13 @@ public final class FacturasInformesFluxView {
         }
 
         String totalAnual = fmtMetric(matrizResp.getOrDefault("totalAnual", 0), esCant);
-        String firmadoPor = str(matrizResp.getOrDefault("emitidoPor", session.username()));
+        String firmadoPor = str(matrizResp.get("emitidoPorNombre"));
+        if (firmadoPor.isBlank()) {
+            String rawEmitido = str(matrizResp.get("emitidoPor"));
+            firmadoPor = rawEmitido.isBlank() || rawEmitido.equalsIgnoreCase(session.username())
+                    ? session.displayName()
+                    : UserSession.resolveDisplayName(rawEmitido, null);
+        }
 
         Widget matrixTable = SaseipFluxUi.datatable(
                 "matriz-ra0002-datatable",

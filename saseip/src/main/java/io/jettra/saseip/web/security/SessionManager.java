@@ -20,8 +20,12 @@ public class SessionManager {
     private final Map<String, UserSession> sessions = new ConcurrentHashMap<>();
 
     public UserSession createSession(String username, String sucursal, List<String> roles, String jwtToken) {
+        return createSession(username, null, sucursal, roles, jwtToken);
+    }
+
+    public UserSession createSession(String username, String fullName, String sucursal, List<String> roles, String jwtToken) {
         String id = UUID.randomUUID().toString();
-        UserSession session = new UserSession(id, username, sucursal, roles, jwtToken, Instant.now());
+        UserSession session = new UserSession(id, username, fullName, sucursal, roles, jwtToken, Instant.now());
         sessions.put(id, session);
         return session;
     }

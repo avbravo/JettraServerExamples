@@ -46,6 +46,34 @@ public final class DomainMapper {
         return clean;
     }
 
+    public static Map<String, Object> toMap(UsuarioSistema u) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", u.id());
+        m.put("sucursalId", u.sucursalId());
+        m.put("login", u.login());
+        m.put("passwordHash", u.passwordHash());
+        m.put("nombreCompleto", u.nombreCompleto());
+        m.put("correoElectronico", u.correoElectronico());
+        m.put("rol", u.rol() != null ? u.rol().name() : RolUsuario.SECRETARIA_RECEPCION.name());
+        m.put("activo", u.activo());
+        m.put("fechaCreacion", u.fechaCreacion() != null ? u.fechaCreacion().toString() : Instant.now().toString());
+        return m;
+    }
+
+    public static UsuarioSistema toUsuarioSistema(Map<?, ?> m, String fallbackId) {
+        return new UsuarioSistema(
+                strOr(m, "id", fallbackId),
+                strOr(m, "sucursalId", DEFAULT_SUCURSAL),
+                strOr(m, "login", ""),
+                strOr(m, "passwordHash", "managed-by-jwt"),
+                strOr(m, "nombreCompleto", strOr(m, "login", "")),
+                strOr(m, "correoElectronico", ""),
+                parseEnum(RolUsuario.class, str(m, "rol"), RolUsuario.SECRETARIA_RECEPCION),
+                bool(m, "activo", true),
+                parseInstant(str(m, "fechaCreacion"))
+        );
+    }
+
     public static Map<String, Object> toMap(EmpresaInstitucion e) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", e.id());

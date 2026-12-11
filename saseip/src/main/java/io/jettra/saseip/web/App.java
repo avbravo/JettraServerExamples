@@ -105,7 +105,8 @@ public class App {
                 redirect(res, "/login?err=" + enc(login.error()));
                 return;
             }
-            UserSession session = sessionManager.createSession(login.username(), sucursal, login.roles(), login.jwtToken());
+            UserSession session = sessionManager.createSession(
+                    login.username(), login.fullName(), sucursal, login.roles(), login.jwtToken());
             sessionManager.attachCookie(res, session);
             redirect(res, "/dashboard");
         });
@@ -143,6 +144,7 @@ public class App {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("backendUrl", apiClient.getBaseUrl());
             payload.put("username", session.username());
+            payload.put("fullName", session.displayName());
             payload.put("roles", session.roles());
             payload.put("activeSessions", sessionManager.activeSessionCount());
             payload.put("ping", ping);
@@ -212,7 +214,7 @@ public class App {
             List<List<String>> rows = toPaisExportRows(paises);
             String filterSummary = (q != null && !q.isBlank()) ? "Filtro aplicado — Búsqueda: " + q : "Listado completo de países";
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
-                    "CATÁLOGO DE PAÍSES", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
+                    "CATÁLOGO DE PAÍSES", "División Territorial SASEIP", filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Países"));
         }));
 
@@ -286,7 +288,7 @@ public class App {
             List<List<String>> rows = toProvinciaExportRows(paises, provincias);
             String filterSummary = buildGeoFilterSummary("País ID", paisId, q, "Listado completo de provincias");
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
-                    "CATÁLOGO DE PROVINCIAS", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
+                    "CATÁLOGO DE PROVINCIAS", "División Territorial SASEIP", filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Provincias"));
         }));
 
@@ -392,7 +394,7 @@ public class App {
             List<List<String>> rows = toDistritoExportRows(provincias, distritos);
             String filterSummary = buildGeoMultiFilterSummary(paisId, provinciaId, distritoId, null, q, "Listado completo de distritos");
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
-                    "CATÁLOGO DE DISTRITOS", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
+                    "CATÁLOGO DE DISTRITOS", "División Territorial SASEIP", filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Distritos"));
         }));
 
@@ -514,7 +516,7 @@ public class App {
             List<List<String>> rows = toCorregimientoExportRows(distritos, corregimientos);
             String filterSummary = buildGeoMultiFilterSummary(paisId, provinciaId, distritoId, corregimientoId, q, "Listado completo de corregimientos");
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
-                    "CATÁLOGO DE CORREGIMIENTOS", "División Territorial SASEIP", filterSummary, headers, rows, session.username());
+                    "CATÁLOGO DE CORREGIMIENTOS", "División Territorial SASEIP", filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Corregimientos"));
         }));
 
@@ -585,7 +587,7 @@ public class App {
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
                     "DIRECTORIO DE EMPRESAS E INSTITUCIONES",
                     "Catálogo Maestro de Empresas SASEIP",
-                    filterSummary, headers, rows, session.username());
+                    filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Empresas"));
         }));
 
@@ -652,7 +654,7 @@ public class App {
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
                     "DIRECTORIO DE SUCURSALES POR EMPRESA",
                     "Catálogo Maestro de Sucursales SASEIP",
-                    filterSummary, headers, rows, session.username());
+                    filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Sucursales"));
         }));
 
@@ -729,7 +731,7 @@ public class App {
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
                     "DIRECTORIO DE CLIENTES",
                     "Catálogo Maestro de Clientes LSEMA",
-                    filterSummary, headers, rows, session.username());
+                    filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Clientes"));
         }));
 
@@ -802,7 +804,7 @@ public class App {
                     "HISTORIAL DE PROYECTOS POR CLIENTE",
                     "Catálogo Maestro de Proyectos de Obra",
                     "Cliente: ",
-                    clienteSummary, headers, rows, session.username());
+                    clienteSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Proyectos"));
         }));
 
@@ -866,7 +868,7 @@ public class App {
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
                     "PERSONAL TÉCNICO Y LOGÍSTICA ACTIVO",
                     "Catálogo de Técnicos LSEMA",
-                    filterSummary, headers, rows, session.username());
+                    filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Técnicos"));
         }));
 
@@ -926,7 +928,7 @@ public class App {
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
                     "CATÁLOGO DE CATEGORÍAS DE ENSAYO",
                     "Clasificación de Normas ASTM / AASHTO — LSEMA",
-                    filterSummary, headers, rows, session.username());
+                    filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Categorías de Ensayo"));
         }));
 
@@ -991,7 +993,7 @@ public class App {
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
                     "CATÁLOGO VIGENTE DE NORMAS ASTM / AASHTO",
                     "Tarifario Oficial de Ensayos LSEMA",
-                    filterSummary, headers, rows, session.username());
+                    filterSummary, headers, rows, session.displayName());
             res.html(fluxRenderer.render(doc, "SASEIP — Catálogo de Normas"));
         }));
 
@@ -1045,7 +1047,7 @@ public class App {
         server.get("/centro-ei/cotizaciones/{id}/preview", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> cot = apiClient.getCotizacion(session.jwtToken(), req.getPathParam("id"));
             String title = "Cotización #" + cot.getOrDefault("codigoCotizacion", "");
-            res.html(fluxRenderer.render(PrintableDocumentViews.buildCotizacionDg003(cot, session.username()), title));
+            res.html(fluxRenderer.render(PrintableDocumentViews.buildCotizacionDg003(cot, session.displayName()), title));
         }));
 
         // ---- Centro E. I.: Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018) ----
@@ -1099,7 +1101,7 @@ public class App {
         server.get("/centro-ei/ordenes/{id}/preview", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> ord = apiClient.getOrden(session.jwtToken(), req.getPathParam("id"));
             String title = "Orden de Trabajo " + ord.getOrDefault("codigoOrden", "");
-            res.html(fluxRenderer.render(PrintableDocumentViews.buildOrdenRa018(ord, session.username()), title));
+            res.html(fluxRenderer.render(PrintableDocumentViews.buildOrdenRa018(ord, session.displayName()), title));
         }));
 
         // ---- Facturación Externa & Reimpresión Universal ----
@@ -1126,7 +1128,7 @@ public class App {
         server.get("/centro-ei/facturas/{id}/preview", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> fac = apiClient.getFactura(session.jwtToken(), req.getPathParam("id"));
             String title = "Factura #" + fac.getOrDefault("numeroFacturaFiscal", "");
-            res.html(fluxRenderer.render(PrintableDocumentViews.buildFactura(fac, session.username()), title));
+            res.html(fluxRenderer.render(PrintableDocumentViews.buildFactura(fac, session.displayName()), title));
         }));
 
         server.get("/centro-ei/reimprimir", (req, res) -> withSession(req, res, session -> {
@@ -1139,15 +1141,15 @@ public class App {
             }
             if ("COTIZACION".equalsIgnoreCase(tipo)) {
                 res.html(fluxRenderer.render(
-                        PrintableDocumentViews.buildCotizacionDg003(doc, session.username()),
+                        PrintableDocumentViews.buildCotizacionDg003(doc, session.displayName()),
                         "Cotización #" + numero));
             } else if ("ORDEN".equalsIgnoreCase(tipo)) {
                 res.html(fluxRenderer.render(
-                        PrintableDocumentViews.buildOrdenRa018(doc, session.username()),
+                        PrintableDocumentViews.buildOrdenRa018(doc, session.displayName()),
                         "Orden de Trabajo " + numero));
             } else {
                 res.html(fluxRenderer.render(
-                        PrintableDocumentViews.buildFactura(doc, session.username()),
+                        PrintableDocumentViews.buildFactura(doc, session.displayName()),
                         "Factura #" + numero));
             }
         }));

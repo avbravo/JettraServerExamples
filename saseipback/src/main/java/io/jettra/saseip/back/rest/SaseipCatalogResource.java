@@ -53,6 +53,27 @@ public class SaseipCatalogResource {
     }
 
     @GET
+    @Path("/usuario/actual")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
+    @Operation(summary = "Obtener perfil y nombre completo del usuario autenticado")
+    public void currentUserProfile(HttpRequest req, HttpResponse res) {
+        Object attr = req.getAttribute("currentUser");
+        if (attr instanceof io.jettra.server.core.security.entity.JUser u) {
+            List<String> roles = u.jRoles() != null
+                    ? u.jRoles().stream().filter(Objects::nonNull).map(r -> r.name()).toList()
+                    : List.of();
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("username", u.username());
+            body.put("nombreCompleto", service.resolverNombreUsuario(u));
+            body.put("email", u.email() != null ? u.email() : "");
+            body.put("roles", roles);
+            res.json(body);
+        } else {
+            res.status(401).json(Map.of("error", "Usuario no autenticado"));
+        }
+    }
+
+    @GET
     @Path("/system/info")
     @PermitAll
     @Operation(summary = "Resumen institucional y contadores de SASEIP / LSEMA")

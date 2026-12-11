@@ -54,7 +54,7 @@ public class SaseipApiClient implements SaseipBackendRestClient {
         return baseUrl;
     }
 
-    public record LoginResult(boolean ok, String username, String jwtToken, List<String> roles, String error) {
+    public record LoginResult(boolean ok, String username, String fullName, String jwtToken, List<String> roles, String error) {
     }
 
     public LoginResult authenticate(String username, String password) {
@@ -70,12 +70,42 @@ public class SaseipApiClient implements SaseipBackendRestClient {
                 for (Object r : asList(body.get("roles"))) {
                     if (r != null) roles.add(String.valueOf(r));
                 }
-                return new LoginResult(true, String.valueOf(body.getOrDefault("username", username)), rawToken, roles, null);
+                String resolvedUsername = String.valueOf(body.getOrDefault("username", username));
+                String fullName = extractFullName(body);
+                if (fullName.isBlank() && rawToken != null && !rawToken.isBlank()) {
+                    Map<String, Object> profile = getCurrentUserProfile(rawToken);
+                    fullName = extractFullName(profile);
+                }
+                if (fullName.isBlank() && rawToken != null && !rawToken.isBlank()) {
+                    Map<String, Object> me = verifyJwtToken(rawToken);
+                    fullName = extractFullName(me);
+                }
+                String displayName = io.jettra.saseip.web.security.UserSession.resolveDisplayName(resolvedUsername, fullName);
+                return new LoginResult(true, resolvedUsername, displayName, rawToken, roles, null);
             }
-            return new LoginResult(false, username, null, List.of(), extractError(res.body(), "Credenciales inválidas"));
+            return new LoginResult(false, username, null, null, List.of(), extractError(res.body(), "Credenciales inválidas"));
         } catch (Exception e) {
-            return new LoginResult(false, username, null, List.of(), "No se pudo conectar con SASEIPBACK (" + baseUrl + "): " + e.getMessage());
+            return new LoginResult(false, username, null, null, List.of(), "No se pudo conectar con SASEIPBACK (" + baseUrl + "): " + e.getMessage());
         }
+    }
+
+    public Map<String, Object> getCurrentUserProfile(String auth) {
+        return getMap("/api/v1/usuario/actual", auth);
+    }
+
+    private static String extractFullName(Map<String, Object> map) {
+        if (map == null || map.isEmpty() || map.containsKey("error")) {
+            return "";
+        }
+        for (String key : List.of("nombreCompleto", "fullName", "displayName")) {
+            Object val = map.get(key);
+            if (val != null && !String.valueOf(val).isBlank()) {
+                return String.valueOf(val).trim();
+            }
+        }
+        String fn = map.get("firstName") != null ? String.valueOf(map.get("firstName")).trim() : "";
+        String ln = map.get("lastName") != null ? String.valueOf(map.get("lastName")).trim() : "";
+        return (fn + " " + ln).trim();
     }
 
     @Override

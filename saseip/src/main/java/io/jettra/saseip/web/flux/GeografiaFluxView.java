@@ -987,6 +987,7 @@ public final class GeografiaFluxView {
                 .build();
 
         Form filterForm = Form.of(
+                InputHidden.of("page", "1"),
                 InputHidden.of("size", String.valueOf(safeSize)),
                 filterParentSelect,
                 searchInput,

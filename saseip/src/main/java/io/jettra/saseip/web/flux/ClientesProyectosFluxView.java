@@ -1,4 +1,4 @@
-package io.jettra.saseip.web.flux;
+        package io.jettra.saseip.web.flux;
 
 import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.flux.core.Modifier;
@@ -495,6 +495,7 @@ public final class ClientesProyectosFluxView {
                 : "";
 
         Form filterForm = Form.of(
+                InputHidden.of("page", "1"),
                 InputHidden.of("size", String.valueOf(safeSize)),
                 filterClientSelect
         ).action("/proyectos").method("GET");

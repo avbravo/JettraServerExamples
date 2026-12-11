@@ -51,6 +51,18 @@ public class SaseipWebTest {
                 java.util.Set.of("ADMIN", "ADMINISTRADOR"));
         mockBackend.get("/api/v1/system/ping", (req, res) -> res.json(Map.of(
                 "status", "UP", "database", "saseip_lsema_db", "serverTimeUtc5", "2026-12-09 14:45:00 UTC-5")));
+        mockBackend.get("/api/v1/usuario/actual", (req, res) -> {
+            String auth = req.getHeader("Authorization");
+            String uname = mockBackend.getSecurityService().validateTokenAndGetUser(auth)
+                    .map(u -> u.username()).orElse("operador");
+            String full = switch (uname) {
+                case "saseip.admin" -> "Administrador SASEIP";
+                case "lsema.recepcion" -> "Cindy Santamaría";
+                case "operador2" -> "Roger Rodríguez";
+                default -> uname;
+            };
+            res.json(Map.of("username", uname, "nombreCompleto", full));
+        });
         mockBackend.get("/api/v1/system/info", (req, res) -> res.json(Map.of(
                 "clientesCount", 2, "proyectosCount", 2, "tecnicosCount", 4,
                 "normasCount", 10, "cotizacionesCount", 1, "ordenesCount", 1, "facturasCount", 1)));
@@ -757,6 +769,10 @@ public class SaseipWebTest {
                         && pryPrintAll.body().contains("counter(page)")
                         && pryPrintAll.body().contains("break-inside: avoid;"),
                 "RF-16 Accion-1: /proyectos/imprimir debe incluir Fecha y Hora y estilos de paginación multipágina");
+        assertTrue(pryPrintAll.body().contains("Emitido por: ")
+                        && pryPrintAll.body().contains("Cindy Santamaría")
+                        && !pryPrintAll.body().contains("lsema.recepcion"),
+                "RF-19 Accion-0: /proyectos/imprimir debe imprimir el nombre completo del usuario logueado y no el username");
         HttpResponse<String> pryPrint = getWithCookie("/proyectos/imprimir?clienteId=CLI-01", cookieOp1);
         assertEquals(200, pryPrint.statusCode());
         assertTrue(pryPrint.body().contains("Sub Estación Las Tablas") && !pryPrint.body().contains("Obra Paginada 2"));
@@ -852,6 +868,8 @@ public class SaseipWebTest {
         HttpResponse<String> nrmPage1 = getWithCookie("/normas?size=5&page=1", cookieAdmin);
         assertEquals(200, nrmPage1.statusCode());
         assertTrue(nrmPage1.body().contains("normas-datatable-pagination"), "/normas debe tener paginación");
+        assertTrue(nrmPage1.body().contains("name=\"categoria\"") && nrmPage1.body().contains("onchange=\"this.form.submit()\""),
+                "RF-19 Accion-3: /normas debe actualizar el datatable automáticamente al cambiar el SelectOne");
         assertTrue(nrmPage1.body().contains("Página 1 de 2"));
         assertTrue(nrmPage1.body().contains("id=\"norma-form-modal\"")
                         && nrmPage1.body().contains("id=\"btn-nueva-norma\"")
@@ -871,6 +889,8 @@ public class SaseipWebTest {
         HttpResponse<String> nrmPrint = getWithCookie("/normas/imprimir?categoria=PERCOLACION", cookieAdmin);
         assertEquals(200, nrmPrint.statusCode());
         assertTrue(nrmPrint.body().contains("Ensayo Norma 2") && !nrmPrint.body().contains("ASTM C39"));
+        assertTrue(nrmPrint.body().contains("Administrador SASEIP") && !nrmPrint.body().contains("saseip.admin"),
+                "RF-19 Accion-0: /normas/imprimir debe mostrar el nombre completo del usuario logueado");
         HttpResponse<String> nrmXls = getWithCookie("/normas/exportar-xls?categoria=PERCOLACION", cookieAdmin);
         assertEquals(200, nrmXls.statusCode());
         assertTrue(nrmXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
@@ -909,6 +929,8 @@ public class SaseipWebTest {
         HttpResponse<String> catPrint = getWithCookie("/categoriaensayo/imprimir?q=Asfalto", cookieAdmin);
         assertEquals(200, catPrint.statusCode());
         assertTrue(catPrint.body().contains("Ensayos de Asfalto"));
+        assertTrue(catPrint.body().contains("Administrador SASEIP") && !catPrint.body().contains("saseip.admin"),
+                "RF-19 Accion-0: /categoriaensayo/imprimir debe mostrar el nombre completo del usuario logueado");
         HttpResponse<String> catXls = getWithCookie("/categoriaensayo/exportar-xls?q=Asfalto", cookieAdmin);
         assertEquals(200, catXls.statusCode());
         assertTrue(catXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
@@ -1109,6 +1131,22 @@ public class SaseipWebTest {
         assertTrue(infOp2.body().contains("Reporte Anual de Producción y Servicios"));
         assertFalse(infOp2.body().contains("RA-LSEMA-0002"), "No debe mostrar código de documento en informes");
         assertTrue(infOp2.body().contains("operador2"), "La firma del informe debe pertenecer al operador2 autenticado");
+        assertTrue(infOp2.body().contains("Roger Rodríguez"),
+                "RF-19 Accion-0: /informes debe mostrar el nombre completo del operador autenticado");
+
+        // RF-19 Accion-1 y Accion-2: auto-filtrado en SelectOne de /sucursales y /provincias
+        assertTrue(sucPage1.body().contains("name=\"empresaId\"") && sucPage1.body().contains("onchange=\"this.form.submit()\""),
+                "RF-19 Accion-1: /sucursales debe actualizar el datatable automáticamente al cambiar el SelectOne de empresas");
+        assertTrue(provPage.body().contains("name=\"paisId\"") && provPage.body().contains("onchange=\"this.form.submit()\""),
+                "RF-19 Accion-2: /provincias debe actualizar el datatable automáticamente al cambiar el SelectOne de país");
+        // RF-19 Accion-0: verificar nombre completo del usuario logueado en otros reportes imprimibles
+        for (String printPath : List.of("/empresas/imprimir", "/sucursales/imprimir", "/clientes/imprimir",
+                "/tecnicos/imprimir", "/paises/imprimir", "/provincias/imprimir")) {
+            HttpResponse<String> pr = getWithCookie(printPath, cookieAdmin);
+            assertEquals(200, pr.statusCode(), "Debe cargar " + printPath);
+            assertTrue(pr.body().contains("Administrador SASEIP") && !pr.body().contains("saseip.admin"),
+                    "RF-19 Accion-0: " + printPath + " debe imprimir el nombre completo del usuario logueado");
+        }
 
         // RF-03: Verificar carga de message.properties y renderizado de etiquetas externalizadas
         for (String key : List.of(

@@ -86,7 +86,12 @@ public final class PrintableDocumentViews {
         );
         totalBar.modifier(new Modifier().cssClass("total-bar"));
 
-        String emisor = str(cot.getOrDefault("usuarioEmisorId", operadorActual));
+        String emisorRaw = str(cot.get("usuarioEmisorId"));
+        String emisor = !str(cot.get("usuarioEmisorNombre")).isBlank()
+                ? str(cot.get("usuarioEmisorNombre"))
+                : (operadorActual != null && !operadorActual.isBlank()
+                        ? operadorActual
+                        : io.jettra.saseip.web.security.UserSession.resolveDisplayName(emisorRaw, null));
         Div sigGrid = Div.of(
                 signatureBlock(emisor, "Cotizador (Operador Autenticado)"),
                 signatureBlock(str(rep.getOrDefault("nombreCompleto", "Solicitante")), "Solicitante / Representante"),
@@ -166,7 +171,12 @@ public final class PrintableDocumentViews {
 
         String tecStr = tecnicos.isEmpty() ? "Por asignar" : String.join(", ", tecnicos.stream().map(String::valueOf).toList());
         String cond = str(ord.getOrDefault("conductorNombre", "N/A"));
-        String operador = str(ord.getOrDefault("usuarioRegistroId", operadorActual));
+        String operadorRaw = str(ord.get("usuarioRegistroId"));
+        String operador = !str(ord.get("usuarioRegistroNombre")).isBlank()
+                ? str(ord.get("usuarioRegistroNombre"))
+                : (operadorActual != null && !operadorActual.isBlank()
+                        ? operadorActual
+                        : io.jettra.saseip.web.security.UserSession.resolveDisplayName(operadorRaw, null));
 
         Div infoBox = Div.of(
                 kv("Abono Registrado: ", SaseipLayoutView.money(ord.get("abonoRegistrado"))
@@ -234,8 +244,14 @@ public final class PrintableDocumentViews {
         );
         grandTotalBar.modifier(new Modifier().cssClass("grand-total-bar"));
 
+        String facturadorRaw = str(fac.get("usuarioFacturadorId"));
+        String facturador = !str(fac.get("usuarioFacturadorNombre")).isBlank()
+                ? str(fac.get("usuarioFacturadorNombre"))
+                : (operadorActual != null && !operadorActual.isBlank()
+                        ? operadorActual
+                        : io.jettra.saseip.web.security.UserSession.resolveDisplayName(facturadorRaw, null));
         Row footerSig = Row.of(
-                kv("Emitida por: ", str(fac.getOrDefault("usuarioFacturadorId", operadorActual))),
+                kv("Emitida por: ", facturador),
                 Div.of(Text.of("Recibido por: ____________________________"))
         );
         footerSig.modifier(new Modifier().style("display: flex; justify-content: space-between; margin-top: 32px; font-size: 12px;"));
@@ -302,11 +318,14 @@ public final class PrintableDocumentViews {
         String effectiveLabel = (filterLabel != null && !filterLabel.isBlank()) ? filterLabel : "Filtro aplicado: ";
         String fechaHora = LocalDateTime.now().format(PRINT_DATE_TIME_FMT);
 
+        String emitidoPor = (operadorActual != null && !operadorActual.isBlank())
+                ? io.jettra.saseip.web.security.UserSession.resolveDisplayName(operadorActual, operadorActual)
+                : "—";
         Div metaBar = Div.of(
                 kv(effectiveLabel, filterSummary != null && !filterSummary.isBlank() ? filterSummary : "Listado completo"),
                 kv("Fecha y Hora: ", fechaHora),
                 kv("Total de registros: ", String.valueOf(widgetRows != null ? widgetRows.size() : 0)),
-                kv("Emitido por: ", operadorActual != null ? operadorActual : "—")
+                kv("Emitido por: ", emitidoPor)
         );
         metaBar.modifier(new Modifier().cssClass("meta-grid-2 catalog-meta-grid"));
 

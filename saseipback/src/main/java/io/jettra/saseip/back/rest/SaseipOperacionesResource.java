@@ -33,12 +33,22 @@ public class SaseipOperacionesResource {
         this.informeService = informeService;
     }
 
-    private static String currentUsername(HttpRequest req) {
+    private static JUser currentUser(HttpRequest req) {
         Object attr = req.getAttribute("currentUser");
-        if (attr instanceof JUser u && u.username() != null && !u.username().isBlank()) {
+        return (attr instanceof JUser u) ? u : null;
+    }
+
+    private static String currentUsername(HttpRequest req) {
+        JUser u = currentUser(req);
+        if (u != null && u.username() != null && !u.username().isBlank()) {
             return u.username();
         }
         return "operador";
+    }
+
+    private String currentDisplayName(HttpRequest req) {
+        JUser u = currentUser(req);
+        return u != null ? service.resolverNombreUsuario(u) : "Operador LSEMA";
     }
 
     // ================= COTIZACIONES =================
@@ -229,6 +239,7 @@ public class SaseipOperacionesResource {
         resp.put("metrica", metrica.toUpperCase(Locale.ROOT));
         resp.put("segmentacion", seg.toUpperCase(Locale.ROOT));
         resp.put("emitidoPor", currentUsername(req));
+        resp.put("emitidoPorNombre", currentDisplayName(req));
         resp.put("totalAnual", totalAnual.doubleValue());
         resp.put("filas", filas.stream().map(DomainMapper::toMap).toList());
         res.json(resp);
@@ -248,6 +259,7 @@ public class SaseipOperacionesResource {
                 "mes", mes,
                 "tipo", tipo.toUpperCase(Locale.ROOT),
                 "emitidoPor", currentUsername(req),
+                "emitidoPorNombre", currentDisplayName(req),
                 "filas", filas.stream().map(DomainMapper::toMap).toList()
         ));
     }
@@ -260,7 +272,7 @@ public class SaseipOperacionesResource {
         int anio = parseIntOr(req.getQueryParam("anio"), LocalDate.now().getYear());
         int mes = parseIntOr(req.getQueryParam("mes"), LocalDate.now().getMonthValue());
         String tipo = req.getQueryParam("tipo") != null ? req.getQueryParam("tipo") : "COTIZACION";
-        String operador = currentUsername(req);
+        String operador = currentDisplayName(req);
 
         byte[] xlsx = informeService.exportarReporteMensualXlsx(anio, mes, tipo, operador);
         String filename = String.format("SASEIP_%s_%d_%02d.xlsx", tipo.toUpperCase(Locale.ROOT), anio, Math.max(0, mes));

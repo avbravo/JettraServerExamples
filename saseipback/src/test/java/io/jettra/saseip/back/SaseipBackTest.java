@@ -835,6 +835,23 @@ public class SaseipBackTest {
         assertEquals(200, swg.statusCode());
         assertTrue(swg.body().contains("/api/v1/categorias-ensayo"));
         assertTrue(swg.body().contains("/api/v1/normas"));
+
+        // 9. RF-19: Perfil de usuario autenticado (/api/v1/usuario/actual) devuelve nombreCompleto
+        HttpResponse<String> meAdmin = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/usuario/actual"))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, meAdmin.statusCode());
+        assertTrue(meAdmin.body().contains("Administrador SASEIP"),
+                "RF-19: /api/v1/usuario/actual debe retornar el nombre completo del administrador");
+
+        HttpResponse<String> meRec = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/usuario/actual"))
+                        .header("Authorization", "Bearer " + recepcionToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, meRec.statusCode());
+        assertTrue(meRec.body().contains("Cindy Santamaría"),
+                "RF-19: /api/v1/usuario/actual debe retornar el nombre completo del operador autenticado");
     }
 
     private static int findFreePort() {

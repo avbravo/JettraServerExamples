@@ -202,9 +202,10 @@ public class App {
                                 PaisResource pais, ProvinciaResource provincia,
                                 DistritoResource distrito, CorregimientoResource corregimiento,
                                 CategoriaEnsayoResource categoriaEnsayo, NormaEnsayoResource normaEnsayo) {
-        // Sistema
+        // Sistema y perfil del usuario autenticado
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
+        server.get("/api/v1/usuario/actual", cat::currentUserProfile);
 
         // División Territorial: Países, Provincias, Distritos y Corregimientos
         server.get("/api/v1/paises", pais::list);

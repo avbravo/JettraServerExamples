@@ -441,7 +441,8 @@ public final class TecnicosNormasFluxView {
         }
         String exportQuery = exportQueryPairs.isEmpty() ? "" : "?" + String.join("&", exportQueryPairs);
 
-        JettraFluxSelect filterCatSelect = SaseipFluxUi.selectCompact("categoria", "min-width: 170px; width: auto;");
+        JettraFluxSelect filterCatSelect = SaseipFluxUi.selectCompact("categoria", "min-width: 170px; width: auto;")
+                .onChange("this.form.submit()");
         filterCatSelect.addOption("", SaseipMessages.get("normas.filter.all_cats"), selectedCategoria == null || selectedCategoria.isBlank());
         for (String[] c : categoriaOptions) {
             filterCatSelect.addOption(c[0], c[1], c[0].equalsIgnoreCase(selectedCategoria));
@@ -455,6 +456,7 @@ public final class TecnicosNormasFluxView {
                 .build();
 
         Form filterForm = Form.of(
+                InputHidden.of("page", "1"),
                 InputHidden.of("size", String.valueOf(safeSize)),
                 filterCatSelect,
                 filterSearchInput,

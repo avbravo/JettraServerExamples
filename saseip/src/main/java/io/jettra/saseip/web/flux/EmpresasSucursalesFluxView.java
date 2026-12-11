@@ -353,7 +353,8 @@ public final class EmpresasSucursalesFluxView {
 
         Map<String, String> empresaLabelById = new LinkedHashMap<>();
         JettraFluxSelect createEmpresaSelect = SaseipFluxUi.select("suc-empresa-create", "empresaId").required(true);
-        JettraFluxSelect filterEmpresaSelect = SaseipFluxUi.selectCompact("empresaId", "min-width: 185px; width: auto;");
+        JettraFluxSelect filterEmpresaSelect = SaseipFluxUi.selectCompact("empresaId", "min-width: 185px; width: auto;")
+                .onChange("this.form.submit()");
         filterEmpresaSelect.addOption("", SaseipMessages.get("sucursales.filter.all"), selectedEmpresaId == null || selectedEmpresaId.isBlank());
 
         for (Map<String, Object> e : empresas) {
@@ -496,6 +497,7 @@ public final class EmpresasSucursalesFluxView {
                 .build();
 
         Form filterForm = Form.of(
+                InputHidden.of("page", "1"),
                 InputHidden.of("size", String.valueOf(safeSize)),
                 filterEmpresaSelect,
                 searchInput,

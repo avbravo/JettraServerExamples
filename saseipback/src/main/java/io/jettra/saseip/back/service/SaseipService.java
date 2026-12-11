@@ -29,6 +29,48 @@ public class SaseipService {
         return repo;
     }
 
+    public String resolverNombreUsuario(io.jettra.server.core.security.entity.JUser user) {
+        if (user == null) {
+            return "Operador LSEMA";
+        }
+        UsuarioSistema perfil = repo.findUsuarioByLogin(user.username());
+        if (perfil != null && perfil.nombreCompleto() != null && !perfil.nombreCompleto().isBlank()) {
+            return perfil.nombreCompleto().trim();
+        }
+        String fn = user.firstName() != null ? user.firstName().trim() : "";
+        String ln = user.lastName() != null ? user.lastName().trim() : "";
+        if ("*".equals(ln)) {
+            ln = "";
+        }
+        if (!fn.isBlank() && !fn.equalsIgnoreCase(user.username())) {
+            String joined = (fn + " " + ln).trim();
+            if (!joined.isBlank()) {
+                return joined;
+            }
+        }
+        return resolverNombrePorLogin(user.username());
+    }
+
+    public String resolverNombrePorLogin(String login) {
+        if (login == null || login.isBlank()) {
+            return "Operador LSEMA";
+        }
+        String clean = login.trim();
+        UsuarioSistema perfil = repo.findUsuarioByLogin(clean);
+        if (perfil != null && perfil.nombreCompleto() != null && !perfil.nombreCompleto().isBlank()) {
+            return perfil.nombreCompleto().trim();
+        }
+        String[] tokens = clean.split("[._\\-\\s]+");
+        StringBuilder sb = new StringBuilder();
+        for (String t : tokens) {
+            if (t.isBlank()) continue;
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(Character.toUpperCase(t.charAt(0)));
+            if (t.length() > 1) sb.append(t.substring(1).toLowerCase(Locale.ROOT));
+        }
+        return sb.isEmpty() ? clean : sb.toString();
+    }
+
     // ================= CLIENTES (DG-LSEMA-013) =================
 
     public Cliente crearOActualizarCliente(Map<?, ?> payload, String idOverride) {

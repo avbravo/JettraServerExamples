@@ -267,3 +267,11 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
 ## 14. RF-16: Reemplazo de `fax` por `email` en `Proyecto`
 
 - **`Proyecto` (`io.jettra.saseip.domain.Proyecto`):** Se reemplazó el atributo `String fax` por `String email` y se actualizó su mapeo y persistencia en `DomainMapper`, `SaseipJettraRepository` y los datos semilla en `DataInitializer`.
+
+---
+
+## 15. RF-19: Perfil de Usuario Autenticado y Nombre Completo en Informes
+
+- **Bucket `Usuarios` (`SaseipJettraRepository.BUCKET_USUARIOS`):** Persiste los perfiles `UsuarioSistema` (`nombreCompleto`, `login`, `correoElectronico`, `rol`) precargados por `DataInitializer.seedSecurityUsers()`.
+- **Endpoint `GET /api/v1/usuario/actual` (`SaseipCatalogResource.currentUserProfile`):** Devuelve el `username`, `nombreCompleto`, `email` y `roles` del usuario autenticado por JWT, resolviendo primero `JUser.firstName()/lastName()` y luego el perfil persistido en `Usuarios`.
+- **Informes (`SaseipOperacionesResource`):** Incluye `emitidoPorNombre` en `/api/v1/informes/matriz-anual` y `/api/v1/informes/mensual`, y firma la planilla `.xlsx` en `/api/v1/informes/exportar-xlsx` con el nombre completo del operador autenticado.
