@@ -662,6 +662,18 @@ public class SaseipWebTest {
         assertTrue(dash1.body().contains("lsema.recepcion"), "Dashboard debe mostrar el operador autenticado");
         assertTrue(dash1.body().contains("SIPAF"), "Dashboard debe indicar módulos excluidos/delegados a SIPAF");
         assertTrue(dash1.body().contains("toggleSidebar()"), "Debe incluir el botón hamburguesa responsivo");
+        // RF-21: Menú izquierdo colapsable por categorías (expandidas de manera predeterminada)
+        for (String group : List.of("general", "geografia", "centro", "reportes", "backend")) {
+            assertTrue(dash1.body().contains("id=\"nav-section-" + group + "\"")
+                            && dash1.body().contains("id=\"nav-toggle-" + group + "\"")
+                            && dash1.body().contains("id=\"nav-group-" + group + "\"")
+                            && dash1.body().contains("toggleMenuCategory('" + group + "')"),
+                    "RF-21: Categoría '" + group + "' del menú izquierdo debe ser colapsable");
+        }
+        assertTrue(dash1.body().contains("aria-expanded=\"true\"")
+                        && !dash1.body().contains("flux-menu-section collapsed")
+                        && dash1.body().contains("function toggleMenuCategory("),
+                "RF-21: Las categorías del menú izquierdo deben iniciar expandidas por defecto");
         assertTrue(dash1.body().contains("sidebarBackdrop"), "Debe incluir el drawer móvil con backdrop");
         assertTrue(dash1.body().contains("btnThemeToggle"), "Debe incluir el selector de tema Claro/Oscuro");
         assertTrue(dash1.body().contains("flux-layout-left"), "Debe usar la plantilla JettraFlux responsiva");

@@ -174,9 +174,8 @@ public class SaseipLayoutView extends FluxView {
         );
         banner.modifier(new Modifier().cssClass("flux-sidebar-banner"));
 
-        // Grupo 1: Operación General
-        Widget hGeneral = Div.of(Text.of(SaseipMessages.get("layout.menu.group.general"))).modifier(new Modifier().cssClass("flux-menu-heading"));
-        Div navGeneral = Div.of(
+        // RF-21: Menú izquierdo colapsable por categorías (expandidas de manera predeterminada)
+        Widget secGeneral = collapsibleMenuCategory("general", SaseipMessages.get("layout.menu.group.general"),
                 navLink("/dashboard", SaseipMessages.get("layout.menu.dashboard"), isActive("dashboard")),
                 navLink("/empresas", SaseipMessages.get("layout.menu.empresas"), isActive("empresas")),
                 navLink("/sucursales", SaseipMessages.get("layout.menu.sucursales"), isActive("sucursales")),
@@ -186,44 +185,31 @@ public class SaseipLayoutView extends FluxView {
                 navLink("/acuerdos", SaseipMessages.get("layout.menu.acuerdos"), isActive("acuerdos")),
                 navLink("/tecnicos", SaseipMessages.get("layout.menu.tecnicos"), isActive("tecnicos"))
         );
-        navGeneral.modifier(new Modifier().cssClass("flux-nav-group"));
 
-        // Grupo 2: División Territorial (País, Provincia, Distrito, Corregimiento)
-        Widget hGeo = Div.of(Text.of(SaseipMessages.get("layout.menu.group.geografia"))).modifier(new Modifier().cssClass("flux-menu-heading"));
-        Div navGeo = Div.of(
+        Widget secGeo = collapsibleMenuCategory("geografia", SaseipMessages.get("layout.menu.group.geografia"),
                 navLink("/paises", SaseipMessages.get("layout.menu.paises"), isActive("paises")),
                 navLink("/provincias", SaseipMessages.get("layout.menu.provincias"), isActive("provincias")),
                 navLink("/distritos", SaseipMessages.get("layout.menu.distritos"), isActive("distritos")),
                 navLink("/corregimientos", SaseipMessages.get("layout.menu.corregimientos"), isActive("corregimientos"))
         );
-        navGeo.modifier(new Modifier().cssClass("flux-nav-group"));
 
-        // Grupo 3: Centro Experimental de Ingeniería (LSEMA)
-        Widget hCentro = Div.of(Text.of(SaseipMessages.get("layout.menu.group.centro"))).modifier(new Modifier().cssClass("flux-menu-heading"));
-        Div navCentro = Div.of(
+        Widget secCentro = collapsibleMenuCategory("centro", SaseipMessages.get("layout.menu.group.centro"),
                 navLink("/centro-ei/cotizaciones", SaseipMessages.get("layout.menu.cotizaciones"), isActive("cotizaciones")),
                 navLink("/centro-ei/ordenes", SaseipMessages.get("layout.menu.ordenes"), isActive("ordenes")),
                 navLink("/categoriaensayo", SaseipMessages.get("layout.menu.categoriaensayo"), isActive("categoriaensayo")),
                 navLink("/normas", SaseipMessages.get("layout.menu.normas"), isActive("normas")),
                 navLink("/centro-ei/facturas", SaseipMessages.get("layout.menu.facturas"), isActive("facturas"))
         );
-        navCentro.modifier(new Modifier().cssClass("flux-nav-group"));
 
-        // Grupo 3: Informes & Unidades
-        Widget hReportes = Div.of(Text.of(SaseipMessages.get("layout.menu.group.reportes"))).modifier(new Modifier().cssClass("flux-menu-heading"));
-        Div navReportes = Div.of(
+        Widget secReportes = collapsibleMenuCategory("reportes", SaseipMessages.get("layout.menu.group.reportes"),
                 navLink("/informes", SaseipMessages.get("layout.menu.informes"), isActive("informes")),
                 navLink("/agrimensura", SaseipMessages.get("layout.menu.agrimensura"), isActive("agrimensura"))
         );
-        navReportes.modifier(new Modifier().cssClass("flux-nav-group"));
 
-        // Grupo 4: Integración Backend JWT
-        Widget hBackend = Div.of(Text.of(SaseipMessages.get("layout.menu.group.backend"))).modifier(new Modifier().cssClass("flux-menu-heading"));
-        Div navBackend = Div.of(
+        Widget secBackend = collapsibleMenuCategory("backend", SaseipMessages.get("layout.menu.group.backend"),
                 navLink("/jwt-status", SaseipMessages.get("layout.menu.jwt_status"), isActive("jwt-status")),
                 externalNavLink(backendUrl + "/swagger-ui", SaseipMessages.get("layout.menu.swagger"))
         );
-        navBackend.modifier(new Modifier().cssClass("flux-nav-group"));
 
         Div sipafNote = Div.of(
                 Div.of(Text.of(SaseipMessages.get("layout.sipaf.acuerdo"))),
@@ -231,10 +217,38 @@ public class SaseipLayoutView extends FluxView {
         );
         sipafNote.modifier(new Modifier().cssClass("flux-sipaf-note"));
 
-        Div sidebar = Div.of(banner, hGeneral, navGeneral, hGeo, navGeo, hCentro, navCentro, hReportes, navReportes, hBackend, navBackend, sipafNote);
+        Div sidebar = Div.of(banner, secGeneral, secGeo, secCentro, secReportes, secBackend, sipafNote);
         sidebar.id("appSidebar");
         sidebar.modifier(new Modifier().cssClass("ui-layout-left flux-layout-left"));
         return sidebar;
+    }
+
+    private Widget collapsibleMenuCategory(String groupId, String headingText, Widget... links) {
+        Span label = Span.of(headingText);
+        label.modifier(new Modifier().cssClass("flux-menu-heading-label"));
+
+        Span chevron = Span.of("▾");
+        chevron.modifier(new Modifier().cssClass("flux-menu-chevron").attribute("aria-hidden", "true"));
+
+        Div header = Div.of(label, chevron);
+        header.id("nav-toggle-" + groupId);
+        header.modifier(new Modifier()
+                .cssClass("flux-menu-heading flux-menu-toggle")
+                .attribute("role", "button")
+                .attribute("tabindex", "0")
+                .attribute("aria-expanded", "true")
+                .attribute("aria-controls", "nav-group-" + groupId)
+                .attribute("onclick", "toggleMenuCategory('" + groupId + "')")
+                .attribute("onkeydown", "if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMenuCategory('" + groupId + "');}"));
+
+        Div navGroup = Div.of(links);
+        navGroup.id("nav-group-" + groupId);
+        navGroup.modifier(new Modifier().cssClass("flux-nav-group"));
+
+        Div section = Div.of(header, navGroup);
+        section.id("nav-section-" + groupId);
+        section.modifier(new Modifier().cssClass("flux-menu-section").attribute("data-menu-group", groupId));
+        return section;
     }
 
     private Widget buildCenter() {
@@ -495,11 +509,25 @@ public class SaseipLayoutView extends FluxView {
               border: 1px solid rgba(139, 92, 246, 0.35);
               border-radius: 10px; padding: 0.7rem 0.85rem; margin-bottom: 1.1rem;
             }
+            .flux-menu-section { margin-bottom: 0.85rem; }
             .flux-menu-heading {
               font-size: 0.71rem; text-transform: uppercase; font-weight: 800;
-              color: var(--text-light); margin-bottom: 0.45rem; letter-spacing: 0.06em;
+              color: var(--text-light); margin-bottom: 0.35rem; letter-spacing: 0.06em;
             }
-            .flux-nav-group { display: flex; flex-direction: column; gap: 0.22rem; margin-bottom: 1.2rem; }
+            .flux-menu-toggle {
+              display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;
+              padding: 0.34rem 0.45rem; border-radius: 6px; cursor: pointer; user-select: none;
+              transition: background 0.15s ease, color 0.15s ease;
+            }
+            .flux-menu-toggle:hover { background: var(--bg-subtle); color: var(--text-main); }
+            .flux-menu-heading-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .flux-menu-chevron {
+              font-size: 0.8rem; line-height: 1; flex-shrink: 0;
+              transition: transform 0.2s ease; color: var(--text-muted);
+            }
+            .flux-menu-section.collapsed .flux-menu-chevron { transform: rotate(-90deg); }
+            .flux-menu-section.collapsed .flux-nav-group { display: none; }
+            .flux-nav-group { display: flex; flex-direction: column; gap: 0.22rem; margin-bottom: 0.25rem; }
             .flux-sipaf-note {
               border-top: 1px solid var(--border-subtle); padding-top: 0.75rem; margin-top: 0.5rem;
               font-size: 0.72rem; color: var(--text-muted); opacity: 0.75; display: flex; flex-direction: column; gap: 0.25rem;
@@ -839,6 +867,41 @@ public class SaseipLayoutView extends FluxView {
               }
             }
 
+            // RF-21: Colapsar / expandir categorías del menú izquierdo (expandidas por defecto)
+            function getCollapsedMenuGroups() {
+              try {
+                var raw = localStorage.getItem('saseip_collapsed_menu_groups');
+                return raw ? JSON.parse(raw) : {};
+              } catch (e) { return {}; }
+            }
+
+            function toggleMenuCategory(groupId) {
+              var section = document.getElementById('nav-section-' + groupId);
+              var toggle = document.getElementById('nav-toggle-' + groupId);
+              if (!section) return;
+              var isCollapsed = section.classList.toggle('collapsed');
+              if (toggle) toggle.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+              var state = getCollapsedMenuGroups();
+              if (isCollapsed) state[groupId] = true;
+              else delete state[groupId];
+              try { localStorage.setItem('saseip_collapsed_menu_groups', JSON.stringify(state)); } catch (e) {}
+            }
+
+            function restoreMenuCategories() {
+              var state = getCollapsedMenuGroups();
+              document.querySelectorAll('.flux-menu-section[data-menu-group]').forEach(function(section) {
+                var gid = section.getAttribute('data-menu-group');
+                var toggle = document.getElementById('nav-toggle-' + gid);
+                if (state && state[gid] === true) {
+                  section.classList.add('collapsed');
+                  if (toggle) toggle.setAttribute('aria-expanded', 'false');
+                } else {
+                  section.classList.remove('collapsed');
+                  if (toggle) toggle.setAttribute('aria-expanded', 'true');
+                }
+              });
+            }
+
             function formatCedulaInput(id) {
               const el = document.getElementById(id);
               if (!el) return;
@@ -857,6 +920,7 @@ public class SaseipLayoutView extends FluxView {
               if (window.innerWidth > 900 && localStorage.getItem('jettra_sidebar_collapsed') === 'true') {
                 document.body.classList.add('sidebar-collapsed');
               }
+              restoreMenuCategories();
             });
         """;
     }

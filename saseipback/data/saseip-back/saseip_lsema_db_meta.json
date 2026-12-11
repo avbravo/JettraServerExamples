@@ -1,7 +1,7 @@
 {
   "databaseName": "saseip_lsema_db",
   "storageMode": "OFF-HEAP",
-  "savedAt": 1797017942376,
+  "savedAt": 1797019828949,
   "memTableUsedBytes": 1152,
   "buckets": ["Acuerdos", "CategoriasEnsayo", "Clausulas", "Clientes", "Corregimientos", "Cotizaciones", "Distritos", "Empresas", "Facturas", "NormasEnsayo", "OrdenesTrabajo", "Paises", "Provincias", "Proyectos", "Sucursales", "Tecnicos", "Usuarios"],
   "bucketSchemas": [
@@ -68,7 +68,7 @@
       {"dv":"2","direccionSedeCentral":"3ASD","id":"6b1c0a5f6147f4752b53d193b284fc09","ruc":"ADº","_version":1,"_updatedAt":"2026-12-11T14:36:15.256898175Z","nombre":"REPSU","siglas":"EDS","_id":"6b1c0a5f6147f4752b53d193b284fc09"}
     ],
     "Acuerdos": [
-      {"clienteId":"6b19b1f289454b7d0d93235e5d46d105","cliente":{"id":"6b19b1f289454b7d0d93235e5d46d105","empresaId":"","sucursalId":"UTP-AZUERO","tipoCliente":"NATURAL","identificacion":"7-117-816","digitoVerificador":"0","nombreORazonSocial":"Aristides","apellido":"Villarreal BRAVO a","direccionCompleta":"Los Santos, La Villa, Los Santos","telefono":"65277389","correoElectronico":"avbravo@gmaiL.com","observacion":"","fechaRegistro":"2026-12-10T15:11:45.233237395Z"},"descripcion":"acuerdo por tal cosa","acuerdo":"acu-8952","id":"6b1c51563c9e6a1496c60cc9d486b895","fechafin":"2027-12-11","fechainicio":"2026-12-11","_version":1,"monto":285.0,"_updatedAt":"2026-12-11T19:39:02.362288299Z","_id":"6b1c51563c9e6a1496c60cc9d486b895"}
+      {"clienteId":"6b19b1f289454b7d0d93235e5d46d105","cliente":{"id":"6b19b1f289454b7d0d93235e5d46d105","empresaId":"","sucursalId":"UTP-AZUERO","tipoCliente":"NATURAL","identificacion":"7-117-816","digitoVerificador":"0","nombreORazonSocial":"Aristides","apellido":"Villarreal BRAVO a","direccionCompleta":"Los Santos, La Villa, Los Santos","telefono":"65277389","correoElectronico":"avbravo@gmaiL.com","observacion":"","fechaRegistro":"2026-12-10T15:11:45.233237395Z"},"descripcion":"acuerdo por tal cosa","acuerdo":"acu-8952","id":"6b1c51563c9e6a1496c60cc9d486b895","fechafin":"2027-12-11","fechainicio":"2026-12-11","_version":1,"monto":285.0,"_updatedAt":"2026-12-11T19:39:02.407168592Z","_id":"6b1c51563c9e6a1496c60cc9d486b895"}
     ],
     "Clausulas": [
       {"_id":"CL-09","esGeneral":true,"id":"CL-09","_version":1,"_updatedAt":"2026-12-10T18:41:58.854048829Z","categoriaAsociada":null,"orden":9,"texto":"Los resultados de las pruebas se entregarán en Caja."},
@@ -83,7 +83,7 @@
       {"_id":"CL-01","esGeneral":true,"id":"CL-01","_version":1,"_updatedAt":"2026-12-10T18:41:57.805171213Z","categoriaAsociada":null,"orden":1,"texto":"Presentar esta cotización al momento de la apertura de la orden de trabajo."}
     ],
     "Cotizaciones": [
-
+      {"clienteId":"6b19b1f289454b7d0d93235e5d46d105","_version":1,"clausulasIds":["CL-01","CL-02","CL-03","CL-04","CL-05","CL-06","CL-08","CL-09","CL-10"],"id":"6b1c58b43c9e6a149694fb9b8b86b896","_updatedAt":"2026-12-11T20:10:28.933969238Z","sucursalId":"UTP-AZUERO","codigoCotizacion":"1971-2026","timestampCreacion":"2026-12-11T20:10:28.758465900Z","_id":"6b1c58b43c9e6a149694fb9b8b86b896","fechaEmision":"2026-12-11","categoriaDescripcion":"Capacidad de Soporte de Suelo","costoTotal":210.0,"diasHabilesEntrega":15,"estado":"EMITIDO","categoriaEnsayo":"CAPACIDAD_SOPORTE_SUELO","lugarEnsayo":"Prov. Los Santos, Las Tablas","proyectoId":"PRY-01","laboratorio":"Lab. de Suelo y Ensayo de Materiales de Azuero","numeroCotizacion":1971,"items":[{"id":"ITEM-1","normaEnsayoId":"NRM-C143","codigoNorma":"ASTM C143","descripcion":"Revenimiento del Concreto de Cemento Hidráulico","cantidad":14.0,"precioUnitario":15.0,"totalRenglon":210.0}],"observacion":"","usuarioEmisorId":"saseip.admin"}
     ],
     "OrdenesTrabajo": [
 
@@ -151,7 +151,7 @@
     {"name": "idx_categorias_ensayo_codigo", "bucket": "CategoriasEnsayo", "field": "codigo", "type": "BTREE", "unique": false, "entriesCount": 8},
     {"name": "idx_clientes_identificacion", "bucket": "Clientes", "field": "identificacion", "type": "BTREE", "unique": false, "entriesCount": 2},
     {"name": "idx_corregimientos_distrito", "bucket": "Corregimientos", "field": "distritoId", "type": "BTREE", "unique": false, "entriesCount": 5},
-    {"name": "idx_cotizaciones_numero", "bucket": "Cotizaciones", "field": "numeroCotizacion", "type": "BTREE", "unique": false, "entriesCount": 0},
+    {"name": "idx_cotizaciones_numero", "bucket": "Cotizaciones", "field": "numeroCotizacion", "type": "BTREE", "unique": false, "entriesCount": 1},
     {"name": "idx_distritos_provincia", "bucket": "Distritos", "field": "provinciaId", "type": "BTREE", "unique": false, "entriesCount": 4},
     {"name": "idx_facturas_numero", "bucket": "Facturas", "field": "numeroFacturaFiscal", "type": "BTREE", "unique": false, "entriesCount": 0},
     {"name": "idx_normas_codigo", "bucket": "NormasEnsayo", "field": "codigoNorma", "type": "BTREE", "unique": false, "entriesCount": 10},
@@ -166,7 +166,7 @@
     {"bucketName": "Clausulas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Clausulas", "pageCount": 1, "recordCount": 10, "totalPageBytes": 2956, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Clientes", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Clientes", "pageCount": 1, "recordCount": 2, "totalPageBytes": 1210, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Corregimientos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Corregimientos", "pageCount": 1, "recordCount": 5, "totalPageBytes": 1080, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
-    {"bucketName": "Cotizaciones", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Cotizaciones", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
+    {"bucketName": "Cotizaciones", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Cotizaciones", "pageCount": 1, "recordCount": 1, "totalPageBytes": 1077, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Distritos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Distritos", "pageCount": 1, "recordCount": 4, "totalPageBytes": 773, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Empresas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Empresas", "pageCount": 1, "recordCount": 2, "totalPageBytes": 609, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Facturas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Facturas", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},

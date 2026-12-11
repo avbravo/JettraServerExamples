@@ -316,3 +316,10 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
 ## 23. RF-20: Formulario CRUD de Acuerdos (`/acuerdos`)
 
 - **Vista JettraFlux (`AcuerdosFluxView.buildAcuerdos`):** Nueva página `/acuerdos` añadida al menú lateral (**🤝 Acuerdos**) con diálogo estrictamente modal (`acuerdo-form-modal`) para registrar y editar acuerdos (`acuerdo`, `clienteId`, `descripcion`, `monto`, `fechainicio`, `fechafin`), filtro automático por cliente (`SelectOne`), búsqueda, tabla paginada (`acuerdos-datatable`), confirmación de eliminación (`JettraConfirmDialog`), impresión (`/acuerdos/imprimir`) y exportación Excel (`/acuerdos/exportar-xls`).
+
+---
+
+## 24. RF-21: Menú Izquierdo Colapsable por Categorías
+
+- En `SaseipLayoutView.buildSidebar()` se encapsularon las 5 categorías del menú lateral (`general`, `geografia`, `centro`, `reportes`, `backend`) mediante `collapsibleMenuCategory(...)` usando componentes JettraFlux puros (`Div`, `Span`).
+- Todas las categorías inician **expandidas por defecto** (`aria-expanded="true"`), cuentan con indicador visual (`▾` con rotación suave al colapsar), soporte de teclado (`Enter`/`Space`) y persistencia opcional del estado colapsado en `localStorage` (`saseip_collapsed_menu_groups`).
