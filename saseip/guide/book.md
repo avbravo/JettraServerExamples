@@ -299,3 +299,14 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
 
 - **Nombre completo del usuario autenticado (`UserSession.displayName()`, `SaseipApiClient.authenticate`):** Al iniciar sesión se consulta `GET /api/v1/usuario/actual` para obtener el `nombreCompleto` del operador y se utiliza en todos los reportes imprimibles (`/proyectos/imprimir`, `/clientes/imprimir`, `/empresas/imprimir`, `/sucursales/imprimir`, `/tecnicos/imprimir`, `/normas/imprimir`, `/categoriaensayo/imprimir`, `/paises/imprimir`, `/provincias/imprimir`, `/distritos/imprimir`, `/corregimientos/imprimir`, cotizaciones, órdenes, facturas, reimpresiones e `/informes`) en lugar del `username`.
 - **Filtrado automático por `SelectOne`:** Se habilitó `onChange("this.form.submit()")` con reinicio a `page=1` en los selectores de filtro de `/sucursales` (`empresaId`), `/provincias` (`paisId`) y `/normas` (`categoria`).
+
+---
+
+## 22. RF-14: Validación de Unicidad en Formularios CRUD
+
+- En `App.java` se añadieron validaciones preventivas antes de persistir o actualizar registros (mostrando alerta de error `?err=...` cuando se detecta duplicado):
+  - `/sucursales`: unicidad de `codigoCentro`.
+  - `/clientes`: unicidad de `identificacion` (Cédula/RUC normalizada) en alta, edición y corrección de identificación.
+  - `/empresas`: unicidad de `ruc`.
+  - `/tecnicos`: unicidad de `cedula`.
+  - `/paises`, `/provincias`, `/distritos`, `/corregimientos`: unicidad de `id` en creación y de `codigoIso`/`codigo` en su ámbito.

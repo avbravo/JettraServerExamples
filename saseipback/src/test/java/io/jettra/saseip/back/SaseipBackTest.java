@@ -854,6 +854,179 @@ public class SaseipBackTest {
                 "RF-19: /api/v1/usuario/actual debe retornar el nombre completo del operador autenticado");
     }
 
+    @Test
+    @DisplayName("SASEIP-10 (RF-14): Validación de unicidad en Sucursal, Cliente, Empresa, Técnico y División Territorial")
+    public void testUniquenessConstraintsRf14() throws Exception {
+        String tag = String.valueOf(System.currentTimeMillis() % 100000);
+
+        // Accion-2: Empresa no permite RUC duplicado
+        String rucTest = "15588" + tag + "-2-2026";
+        HttpResponse<String> empOk = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"nombre\":\"Empresa RF14\",\"siglas\":\"ERF14\",\"ruc\":\"" + rucTest + "\",\"dv\":\"11\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, empOk.statusCode());
+        String empId = String.valueOf(JSON.fromJson(empOk.body(), Map.class).get("id"));
+
+        HttpResponse<String> dupEmp = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"nombre\":\"Empresa Duplicada\",\"siglas\":\"EDUP\",\"ruc\":\"" + rucTest + "\",\"dv\":\"11\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, dupEmp.statusCode(), "RF-14 Accion-2: Debe rechazar empresa con RUC repetido");
+        assertTrue(dupEmp.body().contains("RUC"));
+
+        // Accion-0: Sucursal no permite código repetido
+        String codSuc = "RF14-SUC-" + tag;
+        HttpResponse<String> sucOk = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/sucursales"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"empresaId\":\"" + empId + "\",\"nombreSede\":\"Sede RF14\",\"codigoCentro\":\"" + codSuc + "\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, sucOk.statusCode());
+        String sucId = String.valueOf(JSON.fromJson(sucOk.body(), Map.class).get("id"));
+
+        HttpResponse<String> dupSuc = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/sucursales"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"empresaId\":\"" + empId + "\",\"nombreSede\":\"Otra Sede\",\"codigoCentro\":\"" + codSuc + "\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, dupSuc.statusCode(), "RF-14 Accion-0: Debe rechazar sucursal con código repetido");
+        assertTrue(dupSuc.body().contains("código"));
+
+        // Accion-1: Cliente no permite cédula/RUC duplicado
+        String identCli = "7-799-" + String.format("%04d", Integer.parseInt(tag) % 10000);
+        HttpResponse<String> cliOk = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"tipoCliente":"NATURAL","identificacion":"%s","digitoVerificador":"0",
+                                 "nombreORazonSocial":"Carlos","apellido":"RF14","correoElectronico":"rf14@utp.pa"}
+                                """.formatted(identCli)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, cliOk.statusCode());
+        String cliId = String.valueOf(JSON.fromJson(cliOk.body(), Map.class).get("id"));
+
+        HttpResponse<String> dupCli = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"tipoCliente":"NATURAL","identificacion":"%s","digitoVerificador":"0",
+                                 "nombreORazonSocial":"Otro","apellido":"Dup","correoElectronico":"dup@utp.pa"}
+                                """.formatted(identCli)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, dupCli.statusCode(), "RF-14 Accion-1: Debe rechazar cliente con Cédula/RUC repetido");
+        assertTrue(dupCli.body().contains("Cédula/RUC"));
+
+        // Accion-3: Técnico no permite cédula duplicada
+        String cedTec = "6-788-" + String.format("%04d", Integer.parseInt(tag) % 10000);
+        String tecId = "TEC-RF14-" + tag;
+        HttpResponse<String> tecOk = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/tecnicos"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"id":"%s","sucursalId":"UTP-AZUERO","cedula":"%s",
+                                 "nombreCompleto":"Técnico RF14","cargo":"Analista","esConductor":false,"esAyudante":false,"activo":true}
+                                """.formatted(tecId, cedTec)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertTrue(tecOk.statusCode() == 200 || tecOk.statusCode() == 201);
+
+        HttpResponse<String> dupTec = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/tecnicos"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"id":"TEC-DUP-%s","sucursalId":"UTP-AZUERO","cedula":"%s",
+                                 "nombreCompleto":"Duplicado","cargo":"Analista","esConductor":false,"esAyudante":false,"activo":true}
+                                """.formatted(tag, cedTec)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertTrue(dupTec.statusCode() >= 400, "RF-14 Accion-3: Debe rechazar técnico con cédula repetida");
+
+        // Acciones 4..7: País, Provincia, Distrito y Corregimiento no permiten ID duplicado
+        String paisId = "PAIS-RF14-" + tag;
+        String provId = "PROV-RF14-" + tag;
+        String distId = "DIST-RF14-" + tag;
+        String corrId = "CORR-RF14-" + tag;
+
+        assertEquals(201, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises"))
+                .header("Authorization", "Bearer " + recepcionToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + paisId + "\",\"codigoIso\":\"R" + (Integer.parseInt(tag) % 90 + 10) + "\",\"nombre\":\"País RF14\",\"codigoTelefonico\":\"+599\",\"activo\":true}"))
+                .build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        HttpResponse<String> dupPais = HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises"))
+                .header("Authorization", "Bearer " + recepcionToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + paisId + "\",\"codigoIso\":\"XX\",\"nombre\":\"Dup\",\"codigoTelefonico\":\"+999\",\"activo\":true}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, dupPais.statusCode(), "RF-14 Accion-4: Debe rechazar país con ID repetido");
+        assertTrue(dupPais.body().contains("ID"));
+
+        assertEquals(201, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/provincias"))
+                .header("Authorization", "Bearer " + recepcionToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + provId + "\",\"paisId\":\"" + paisId + "\",\"codigo\":\"91\",\"nombre\":\"Prov RF14\",\"activo\":true}"))
+                .build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        HttpResponse<String> dupProv = HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/provincias"))
+                .header("Authorization", "Bearer " + recepcionToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + provId + "\",\"paisId\":\"" + paisId + "\",\"codigo\":\"92\",\"nombre\":\"Dup Prov\",\"activo\":true}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, dupProv.statusCode(), "RF-14 Accion-5: Debe rechazar provincia con ID repetido");
+        assertTrue(dupProv.body().contains("ID"));
+
+        assertEquals(201, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/distritos"))
+                .header("Authorization", "Bearer " + recepcionToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + distId + "\",\"provinciaId\":\"" + provId + "\",\"codigo\":\"9101\",\"nombre\":\"Dist RF14\",\"activo\":true}"))
+                .build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        HttpResponse<String> dupDist = HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/distritos"))
+                .header("Authorization", "Bearer " + recepcionToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + distId + "\",\"provinciaId\":\"" + provId + "\",\"codigo\":\"9102\",\"nombre\":\"Dup Dist\",\"activo\":true}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, dupDist.statusCode(), "RF-14 Accion-6: Debe rechazar distrito con ID repetido");
+        assertTrue(dupDist.body().contains("ID"));
+
+        assertEquals(201, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/corregimientos"))
+                .header("Authorization", "Bearer " + recepcionToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + corrId + "\",\"distritoId\":\"" + distId + "\",\"codigo\":\"910101\",\"nombre\":\"Corr RF14\",\"activo\":true}"))
+                .build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        HttpResponse<String> dupCorr = HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/corregimientos"))
+                .header("Authorization", "Bearer " + recepcionToken).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + corrId + "\",\"distritoId\":\"" + distId + "\",\"codigo\":\"910102\",\"nombre\":\"Dup Corr\",\"activo\":true}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, dupCorr.statusCode(), "RF-14 Accion-7: Debe rechazar corregimiento con ID repetido");
+        assertTrue(dupCorr.body().contains("ID"));
+
+        // Limpiar datos temporales creados por la prueba
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/corregimientos/" + corrId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/distritos/" + distId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/provincias/" + provId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + paisId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/tecnicos/" + tecId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes/" + cliId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/sucursales/" + sucId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/empresas/" + empId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);

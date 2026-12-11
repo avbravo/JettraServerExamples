@@ -1148,6 +1148,55 @@ public class SaseipWebTest {
                     "RF-19 Accion-0: " + printPath + " debe imprimir el nombre completo del usuario logueado");
         }
 
+        // RF-14 (Acciones 0..7): Validación de no duplicados en /sucursales, /clientes, /empresas, /tecnicos, /paises, /provincias, /distritos y /corregimientos
+        HttpResponse<String> dupSucWeb = postFormWithCookie("/sucursales", cookieOp1,
+                "empresaId=EMP-01&nombreSede=Sucursal+Repetida&codigoCentro=CRA-01&provincia=Los+Santos");
+        assertEquals(302, dupSucWeb.statusCode());
+        assertTrue(dupSucWeb.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-14 Accion-0: /sucursales debe rechazar código de sucursal repetido");
+
+        HttpResponse<String> dupCliWeb = postFormWithCookie("/clientes", cookieOp1,
+                "tipoCliente=JURIDICO&identificacion=155650059-2-2017&digitoVerificador=25&nombreORazonSocial=Dup&correoElectronico=dup@utp.pa");
+        assertEquals(302, dupCliWeb.statusCode());
+        assertTrue(dupCliWeb.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-14 Accion-1: /clientes debe rechazar cédula/RUC repetida");
+
+        HttpResponse<String> dupEmpWeb = postFormWithCookie("/empresas", cookieOp1,
+                "nombre=Empresa+Dup&siglas=DUP&ruc=8-NT-1-12515&dv=59&direccionSedeCentral=Panama");
+        assertEquals(302, dupEmpWeb.statusCode());
+        assertTrue(dupEmpWeb.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-14 Accion-2: /empresas debe rechazar RUC repetido");
+
+        HttpResponse<String> dupTecWeb = postFormWithCookie("/tecnicos", cookieOp1,
+                "cedula=7-701-1122&nombreCompleto=Tecnico+Dup&cargo=Analista");
+        assertEquals(302, dupTecWeb.statusCode());
+        assertTrue(dupTecWeb.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-14 Accion-3: /tecnicos debe rechazar cédula repetida");
+
+        HttpResponse<String> dupPaisWeb = postFormWithCookie("/paises", cookieOp1,
+                "id=PAIS-PA&codigoIso=ZZ&nombre=Pais+Dup&codigoTelefonico=%2B999&activo=true");
+        assertEquals(302, dupPaisWeb.statusCode());
+        assertTrue(dupPaisWeb.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-14 Accion-4: /paises debe rechazar ID repetido");
+
+        HttpResponse<String> dupProvWeb = postFormWithCookie("/provincias", cookieOp1,
+                "id=PROV-LS&paisId=PAIS-PA&codigo=99&nombre=Prov+Dup&activo=true");
+        assertEquals(302, dupProvWeb.statusCode());
+        assertTrue(dupProvWeb.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-14 Accion-5: /provincias debe rechazar ID repetido");
+
+        HttpResponse<String> dupDistWeb = postFormWithCookie("/distritos", cookieOp1,
+                "id=DIST-LT&provinciaId=PROV-LS&codigo=9999&nombre=Dist+Dup&activo=true");
+        assertEquals(302, dupDistWeb.statusCode());
+        assertTrue(dupDistWeb.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-14 Accion-6: /distritos debe rechazar ID repetido");
+
+        HttpResponse<String> dupCorrWeb = postFormWithCookie("/corregimientos", cookieOp1,
+                "id=CORR-2&distritoId=DIST-LT&codigo=999999&nombre=Corr+Dup&activo=true");
+        assertEquals(302, dupCorrWeb.statusCode());
+        assertTrue(dupCorrWeb.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-14 Accion-7: /corregimientos debe rechazar ID repetido");
+
         // RF-03: Verificar carga de message.properties y renderizado de etiquetas externalizadas
         for (String key : List.of(
                 "login.title", "dashboard.kpi.clientes.title", "jwt.detail.title",

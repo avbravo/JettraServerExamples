@@ -189,14 +189,35 @@ public class App {
 
         server.post("/paises", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> result = apiClient.createPais(session.jwtToken(), buildPaisPayload(form));
+            Map<String, Object> payload = buildPaisPayload(form);
+            String customId = first(form, "id", first(form, "paisId", ""));
+            if (!customId.isBlank()) {
+                payload.put("id", customId);
+            }
+            List<Map<String, Object>> existing = apiClient.listPaises(session.jwtToken(), null);
+            if (!customId.isBlank() && hasDuplicateField(existing, "id", customId, null, false)) {
+                redirectError(res, "/paises", "Ya existe un país registrado con el ID: " + customId);
+                return;
+            }
+            String iso = String.valueOf(payload.getOrDefault("codigoIso", "")).trim();
+            if (!iso.isBlank() && hasDuplicateField(existing, "codigoIso", iso, null, false)) {
+                redirectError(res, "/paises", "Ya existe un país registrado con el código ISO: " + iso);
+                return;
+            }
+            Map<String, Object> result = apiClient.createPais(session.jwtToken(), payload);
             redirectResult(res, "/paises", result, "País registrado correctamente.");
         }));
 
         server.post("/paises/editar", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "paisId", "");
-            Map<String, Object> result = apiClient.updatePais(session.jwtToken(), id, buildPaisPayload(form));
+            Map<String, Object> payload = buildPaisPayload(form);
+            String iso = String.valueOf(payload.getOrDefault("codigoIso", "")).trim();
+            if (!iso.isBlank() && hasDuplicateField(apiClient.listPaises(session.jwtToken(), null), "codigoIso", iso, id, false)) {
+                redirectError(res, "/paises", "Ya existe un país registrado con el código ISO: " + iso);
+                return;
+            }
+            Map<String, Object> result = apiClient.updatePais(session.jwtToken(), id, payload);
             redirectResult(res, "/paises", result, "País actualizado correctamente.");
         }));
 
@@ -256,9 +277,23 @@ public class App {
         server.post("/provincias", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             Map<String, Object> payload = buildProvinciaPayload(form);
-            Map<String, Object> result = apiClient.createProvincia(session.jwtToken(), payload);
             String pid = String.valueOf(payload.getOrDefault("paisId", ""));
             String target = pid.isBlank() ? "/provincias" : "/provincias?paisId=" + enc(pid);
+            String customId = first(form, "id", first(form, "provinciaId", ""));
+            if (!customId.isBlank()) {
+                payload.put("id", customId);
+            }
+            List<Map<String, Object>> allProv = apiClient.listProvincias(session.jwtToken(), null, null);
+            if (!customId.isBlank() && hasDuplicateField(allProv, "id", customId, null, false)) {
+                redirectError(res, target, "Ya existe una provincia registrada con el ID: " + customId);
+                return;
+            }
+            String codigo = String.valueOf(payload.getOrDefault("codigo", "")).trim();
+            if (!codigo.isBlank() && hasDuplicateFieldInScope(allProv, "paisId", pid, "codigo", codigo, null)) {
+                redirectError(res, target, "Ya existe una provincia registrada con el código: " + codigo);
+                return;
+            }
+            Map<String, Object> result = apiClient.createProvincia(session.jwtToken(), payload);
             redirectResult(res, target, result, "Provincia registrada correctamente.");
         }));
 
@@ -266,9 +301,15 @@ public class App {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "provinciaId", "");
             Map<String, Object> payload = buildProvinciaPayload(form);
-            Map<String, Object> result = apiClient.updateProvincia(session.jwtToken(), id, payload);
             String pid = String.valueOf(payload.getOrDefault("paisId", ""));
             String target = pid.isBlank() ? "/provincias" : "/provincias?paisId=" + enc(pid);
+            String codigo = String.valueOf(payload.getOrDefault("codigo", "")).trim();
+            if (!codigo.isBlank() && hasDuplicateFieldInScope(
+                    apiClient.listProvincias(session.jwtToken(), null, null), "paisId", pid, "codigo", codigo, id)) {
+                redirectError(res, target, "Ya existe una provincia registrada con el código: " + codigo);
+                return;
+            }
+            Map<String, Object> result = apiClient.updateProvincia(session.jwtToken(), id, payload);
             redirectResult(res, target, result, "Provincia actualizada correctamente.");
         }));
 
@@ -358,9 +399,23 @@ public class App {
         server.post("/distritos", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             Map<String, Object> payload = buildDistritoPayload(form);
-            Map<String, Object> result = apiClient.createDistrito(session.jwtToken(), payload);
             String prid = String.valueOf(payload.getOrDefault("provinciaId", ""));
             String target = prid.isBlank() ? "/distritos" : "/distritos?provinciaId=" + enc(prid);
+            String customId = first(form, "id", first(form, "distritoId", ""));
+            if (!customId.isBlank()) {
+                payload.put("id", customId);
+            }
+            List<Map<String, Object>> allDist = apiClient.listDistritos(session.jwtToken(), null, null);
+            if (!customId.isBlank() && hasDuplicateField(allDist, "id", customId, null, false)) {
+                redirectError(res, target, "Ya existe un distrito registrado con el ID: " + customId);
+                return;
+            }
+            String codigo = String.valueOf(payload.getOrDefault("codigo", "")).trim();
+            if (!codigo.isBlank() && hasDuplicateFieldInScope(allDist, "provinciaId", prid, "codigo", codigo, null)) {
+                redirectError(res, target, "Ya existe un distrito registrado con el código: " + codigo);
+                return;
+            }
+            Map<String, Object> result = apiClient.createDistrito(session.jwtToken(), payload);
             redirectResult(res, target, result, "Distrito registrado correctamente.");
         }));
 
@@ -368,9 +423,15 @@ public class App {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "distritoId", "");
             Map<String, Object> payload = buildDistritoPayload(form);
-            Map<String, Object> result = apiClient.updateDistrito(session.jwtToken(), id, payload);
             String prid = String.valueOf(payload.getOrDefault("provinciaId", ""));
             String target = prid.isBlank() ? "/distritos" : "/distritos?provinciaId=" + enc(prid);
+            String codigo = String.valueOf(payload.getOrDefault("codigo", "")).trim();
+            if (!codigo.isBlank() && hasDuplicateFieldInScope(
+                    apiClient.listDistritos(session.jwtToken(), null, null), "provinciaId", prid, "codigo", codigo, id)) {
+                redirectError(res, target, "Ya existe un distrito registrado con el código: " + codigo);
+                return;
+            }
+            Map<String, Object> result = apiClient.updateDistrito(session.jwtToken(), id, payload);
             redirectResult(res, target, result, "Distrito actualizado correctamente.");
         }));
 
@@ -478,9 +539,23 @@ public class App {
         server.post("/corregimientos", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             Map<String, Object> payload = buildCorregimientoPayload(form);
-            Map<String, Object> result = apiClient.createCorregimiento(session.jwtToken(), payload);
             String did = String.valueOf(payload.getOrDefault("distritoId", ""));
             String target = did.isBlank() ? "/corregimientos" : "/corregimientos?distritoId=" + enc(did);
+            String customId = first(form, "id", first(form, "corregimientoId", ""));
+            if (!customId.isBlank()) {
+                payload.put("id", customId);
+            }
+            List<Map<String, Object>> allCorr = apiClient.listCorregimientos(session.jwtToken(), null, null);
+            if (!customId.isBlank() && hasDuplicateField(allCorr, "id", customId, null, false)) {
+                redirectError(res, target, "Ya existe un corregimiento registrado con el ID: " + customId);
+                return;
+            }
+            String codigo = String.valueOf(payload.getOrDefault("codigo", "")).trim();
+            if (!codigo.isBlank() && hasDuplicateFieldInScope(allCorr, "distritoId", did, "codigo", codigo, null)) {
+                redirectError(res, target, "Ya existe un corregimiento registrado con el código: " + codigo);
+                return;
+            }
+            Map<String, Object> result = apiClient.createCorregimiento(session.jwtToken(), payload);
             redirectResult(res, target, result, "Corregimiento registrado correctamente.");
         }));
 
@@ -488,9 +563,15 @@ public class App {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "corregimientoId", "");
             Map<String, Object> payload = buildCorregimientoPayload(form);
-            Map<String, Object> result = apiClient.updateCorregimiento(session.jwtToken(), id, payload);
             String did = String.valueOf(payload.getOrDefault("distritoId", ""));
             String target = did.isBlank() ? "/corregimientos" : "/corregimientos?distritoId=" + enc(did);
+            String codigo = String.valueOf(payload.getOrDefault("codigo", "")).trim();
+            if (!codigo.isBlank() && hasDuplicateFieldInScope(
+                    apiClient.listCorregimientos(session.jwtToken(), null, null), "distritoId", did, "codigo", codigo, id)) {
+                redirectError(res, target, "Ya existe un corregimiento registrado con el código: " + codigo);
+                return;
+            }
+            Map<String, Object> result = apiClient.updateCorregimiento(session.jwtToken(), id, payload);
             redirectResult(res, target, result, "Corregimiento actualizado correctamente.");
         }));
 
@@ -560,14 +641,26 @@ public class App {
 
         server.post("/empresas", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> result = apiClient.createEmpresa(session.jwtToken(), buildEmpresaPayload(form));
+            Map<String, Object> payload = buildEmpresaPayload(form);
+            String ruc = String.valueOf(payload.getOrDefault("ruc", "")).trim();
+            if (!ruc.isBlank() && hasDuplicateField(apiClient.listEmpresas(session.jwtToken(), null), "ruc", ruc, null, true)) {
+                redirectError(res, "/empresas", "Ya existe una empresa registrada con el RUC: " + ruc);
+                return;
+            }
+            Map<String, Object> result = apiClient.createEmpresa(session.jwtToken(), payload);
             redirectResult(res, "/empresas", result, "Empresa registrada correctamente.");
         }));
 
         server.post("/empresas/editar", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "empresaId", "");
-            Map<String, Object> result = apiClient.updateEmpresa(session.jwtToken(), id, buildEmpresaPayload(form));
+            Map<String, Object> payload = buildEmpresaPayload(form);
+            String ruc = String.valueOf(payload.getOrDefault("ruc", "")).trim();
+            if (!ruc.isBlank() && hasDuplicateField(apiClient.listEmpresas(session.jwtToken(), null), "ruc", ruc, id, true)) {
+                redirectError(res, "/empresas", "Ya existe una empresa registrada con el RUC: " + ruc);
+                return;
+            }
+            Map<String, Object> result = apiClient.updateEmpresa(session.jwtToken(), id, payload);
             redirectResult(res, "/empresas", result, "Empresa actualizada correctamente.");
         }));
 
@@ -625,14 +718,28 @@ public class App {
 
         server.post("/sucursales", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> result = apiClient.createSucursal(session.jwtToken(), buildSucursalPayload(form));
+            Map<String, Object> payload = buildSucursalPayload(form);
+            String codigoCentro = String.valueOf(payload.getOrDefault("codigoCentro", "")).trim();
+            if (!codigoCentro.isBlank() && hasDuplicateField(
+                    apiClient.listSucursales(session.jwtToken(), null, null), "codigoCentro", codigoCentro, null, false)) {
+                redirectError(res, "/sucursales", "Ya existe una sucursal registrada con el código: " + codigoCentro);
+                return;
+            }
+            Map<String, Object> result = apiClient.createSucursal(session.jwtToken(), payload);
             redirectResult(res, "/sucursales", result, "Sucursal registrada correctamente.");
         }));
 
         server.post("/sucursales/editar", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "sucursalId", "");
-            Map<String, Object> result = apiClient.updateSucursal(session.jwtToken(), id, buildSucursalPayload(form));
+            Map<String, Object> payload = buildSucursalPayload(form);
+            String codigoCentro = String.valueOf(payload.getOrDefault("codigoCentro", "")).trim();
+            if (!codigoCentro.isBlank() && hasDuplicateField(
+                    apiClient.listSucursales(session.jwtToken(), null, null), "codigoCentro", codigoCentro, id, false)) {
+                redirectError(res, "/sucursales", "Ya existe una sucursal registrada con el código: " + codigoCentro);
+                return;
+            }
+            Map<String, Object> result = apiClient.updateSucursal(session.jwtToken(), id, payload);
             redirectResult(res, "/sucursales", result, "Sucursal actualizada correctamente.");
         }));
 
@@ -703,6 +810,12 @@ public class App {
         server.post("/clientes", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             Map<String, Object> payload = buildClientePayload(form);
+            String ident = String.valueOf(payload.getOrDefault("identificacion", "")).trim();
+            if (!ident.isBlank() && hasDuplicateField(
+                    apiClient.listClientes(session.jwtToken(), null), "identificacion", ident, null, true)) {
+                redirectError(res, "/clientes", "Ya existe un cliente registrado con la Cédula/RUC: " + ident);
+                return;
+            }
             Map<String, Object> result = apiClient.createCliente(session.jwtToken(), payload);
             redirectResult(res, "/clientes", result, "Cliente registrado correctamente.");
         }));
@@ -711,6 +824,12 @@ public class App {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "clienteId", "");
             Map<String, Object> payload = buildClientePayload(form);
+            String ident = String.valueOf(payload.getOrDefault("identificacion", "")).trim();
+            if (!ident.isBlank() && hasDuplicateField(
+                    apiClient.listClientes(session.jwtToken(), null), "identificacion", ident, id, true)) {
+                redirectError(res, "/clientes", "Ya existe un cliente registrado con la Cédula/RUC: " + ident);
+                return;
+            }
             Map<String, Object> result = apiClient.updateCliente(session.jwtToken(), id, payload);
             redirectResult(res, "/clientes", result, "Cliente actualizado correctamente.");
         }));
@@ -750,8 +869,14 @@ public class App {
         server.post("/clientes/corregir-id", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "clienteId", "");
+            String nuevaIdent = first(form, "identificacionCorrecta", "");
+            if (!nuevaIdent.isBlank() && hasDuplicateField(
+                    apiClient.listClientes(session.jwtToken(), null), "identificacion", nuevaIdent, id, true)) {
+                redirectError(res, "/clientes", "Ya existe un cliente registrado con la Cédula/RUC: " + nuevaIdent);
+                return;
+            }
             Map<String, Object> result = apiClient.corregirIdentificacion(session.jwtToken(), id, Map.of(
-                    "identificacionCorrecta", first(form, "identificacionCorrecta", ""),
+                    "identificacionCorrecta", nuevaIdent,
                     "digitoVerificador", first(form, "digitoVerificador", "0")
             ));
             redirectResult(res, "/clientes", result, "Cédula/RUC histórico corregido exitosamente.");
@@ -840,6 +965,12 @@ public class App {
         server.post("/tecnicos", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             Map<String, Object> payload = buildTecnicoPayload(form, "TEC-" + System.currentTimeMillis());
+            String cedula = String.valueOf(payload.getOrDefault("cedula", "")).trim();
+            if (!cedula.isBlank() && hasDuplicateField(
+                    apiClient.listTecnicos(session.jwtToken()), "cedula", cedula, null, true)) {
+                redirectError(res, "/tecnicos", "Ya existe un técnico registrado con la cédula: " + cedula);
+                return;
+            }
             Map<String, Object> result = apiClient.createTecnico(session.jwtToken(), payload);
             redirectResult(res, "/tecnicos", result, "Técnico guardado correctamente.");
         }));
@@ -848,6 +979,12 @@ public class App {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "tecnicoId", "");
             Map<String, Object> payload = buildTecnicoPayload(form, id);
+            String cedula = String.valueOf(payload.getOrDefault("cedula", "")).trim();
+            if (!cedula.isBlank() && hasDuplicateField(
+                    apiClient.listTecnicos(session.jwtToken()), "cedula", cedula, id, true)) {
+                redirectError(res, "/tecnicos", "Ya existe un técnico registrado con la cédula: " + cedula);
+                return;
+            }
             Map<String, Object> result = apiClient.updateTecnico(session.jwtToken(), id, payload);
             redirectResult(res, "/tecnicos", result, "Técnico actualizado correctamente.");
         }));
@@ -1547,6 +1684,65 @@ public class App {
         payload.put("precioUnitario", parseDoubleOr(first(form, "precioUnitario", "0"), 0.0));
         payload.put("activo", true);
         return payload;
+    }
+
+    private static void redirectError(HttpResponse res, String path, String errMsg) {
+        String sep = path.contains("?") ? "&" : "?";
+        redirect(res, path + sep + "err=" + enc(errMsg));
+    }
+
+    private static String normalizeUniqueValue(String value, boolean stripSeparators) {
+        if (value == null) return "";
+        String norm = value.trim().toUpperCase(Locale.ROOT);
+        return stripSeparators ? norm.replaceAll("[\\s\\-]+", "") : norm;
+    }
+
+    private static boolean hasDuplicateField(List<Map<String, Object>> list,
+                                             String field,
+                                             String candidate,
+                                             String excludeId,
+                                             boolean stripSeparators) {
+        String target = normalizeUniqueValue(candidate, stripSeparators);
+        if (target.isBlank() || list == null) return false;
+        for (Map<String, Object> item : list) {
+            if (item == null) continue;
+            String itemId = String.valueOf(item.getOrDefault("id", "")).trim();
+            if (excludeId != null && !excludeId.isBlank() && excludeId.trim().equalsIgnoreCase(itemId)) {
+                continue;
+            }
+            String existing = normalizeUniqueValue(String.valueOf(item.getOrDefault(field, "")), stripSeparators);
+            if (!existing.isBlank() && target.equals(existing)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasDuplicateFieldInScope(List<Map<String, Object>> list,
+                                                    String scopeField,
+                                                    String scopeValue,
+                                                    String field,
+                                                    String candidate,
+                                                    String excludeId) {
+        String target = normalizeUniqueValue(candidate, false);
+        if (target.isBlank() || list == null) return false;
+        String scopeNorm = scopeValue != null ? scopeValue.trim() : "";
+        for (Map<String, Object> item : list) {
+            if (item == null) continue;
+            String itemId = String.valueOf(item.getOrDefault("id", "")).trim();
+            if (excludeId != null && !excludeId.isBlank() && excludeId.trim().equalsIgnoreCase(itemId)) {
+                continue;
+            }
+            String itemScope = String.valueOf(item.getOrDefault(scopeField, "")).trim();
+            if (!scopeNorm.isBlank() && !scopeNorm.equalsIgnoreCase(itemScope)) {
+                continue;
+            }
+            String existing = normalizeUniqueValue(String.valueOf(item.getOrDefault(field, "")), false);
+            if (!existing.isBlank() && target.equals(existing)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Map<String, Object> findById(List<Map<String, Object>> list, String id) {

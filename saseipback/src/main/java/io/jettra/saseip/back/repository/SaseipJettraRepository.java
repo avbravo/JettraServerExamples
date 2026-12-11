@@ -383,8 +383,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
 
     @Override
     public Tecnico findById(String id) {
-        if (id == null || id.isBlank()) return null;
-        Map<String, Object> doc = client.findBucketRecordById(database, BUCKET_TECNICOS, id.trim());
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_TECNICOS, id);
         return doc != null ? DomainMapper.toTecnico(doc) : null;
     }
 
@@ -404,10 +403,11 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         String sucursal = (tecnico.sucursalId() != null && !tecnico.sucursalId().isBlank())
                 ? tecnico.sucursalId() : DomainMapper.DEFAULT_SUCURSAL;
         String cedula = DomainMapper.formatearIdentificacion(tecnico.cedula(), TipoCliente.NATURAL);
+        validateUniqueTecnicoCedula(cedula, id);
         Tecnico normalized = new Tecnico(
                 id, sucursal, cedula, tecnico.nombreCompleto().trim(),
                 tecnico.cargo().trim(), tecnico.esConductor(), tecnico.esAyudante(), tecnico.activo());
-        client.upsertBucketRecord(database, ENGINE, BUCKET_TECNICOS, id, DomainMapper.toMap(normalized));
+        upsertByIdOrLogicalId(BUCKET_TECNICOS, id, DomainMapper.toMap(normalized));
         return normalized;
     }
 
@@ -416,23 +416,39 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         if (id == null || id.isBlank() || tecnico == null) {
             throw new IllegalArgumentException("ID y datos del técnico son obligatorios");
         }
+        String cedula = DomainMapper.formatearIdentificacion(tecnico.cedula(), TipoCliente.NATURAL);
+        validateUniqueTecnicoCedula(cedula, id.trim());
         Tecnico updated = new Tecnico(
                 id.trim(),
                 (tecnico.sucursalId() != null && !tecnico.sucursalId().isBlank()) ? tecnico.sucursalId() : DomainMapper.DEFAULT_SUCURSAL,
-                DomainMapper.formatearIdentificacion(tecnico.cedula(), TipoCliente.NATURAL),
+                cedula,
                 tecnico.nombreCompleto().trim(),
                 tecnico.cargo().trim(),
                 tecnico.esConductor(),
                 tecnico.esAyudante(),
                 tecnico.activo()
         );
-        client.upsertBucketRecord(database, ENGINE, BUCKET_TECNICOS, updated.id(), DomainMapper.toMap(updated));
+        upsertByIdOrLogicalId(BUCKET_TECNICOS, updated.id(), DomainMapper.toMap(updated));
         return updated;
+    }
+
+    private void validateUniqueTecnicoCedula(String cedula, String excludeId) {
+        if (cedula == null || cedula.isBlank()) return;
+        String norm = cedula.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s\\-]+", "");
+        for (Tecnico otro : findAll()) {
+            if (otro.id() != null && excludeId != null && otro.id().equalsIgnoreCase(excludeId)) continue;
+            if (otro.cedula() != null) {
+                String otherNorm = otro.cedula().trim().toUpperCase(Locale.ROOT).replaceAll("[\\s\\-]+", "");
+                if (norm.equals(otherNorm)) {
+                    throw new IllegalArgumentException("Ya existe un técnico registrado con la cédula: " + cedula);
+                }
+            }
+        }
     }
 
     @Override
     public boolean deleteById(String id) {
-        return id != null && !id.isBlank() && client.deleteBucketRecord(database, ENGINE, BUCKET_TECNICOS, id.trim());
+        return deleteDocByIdOrLogicalId(BUCKET_TECNICOS, id);
     }
 
     @Override

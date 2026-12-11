@@ -275,3 +275,14 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
 - **Bucket `Usuarios` (`SaseipJettraRepository.BUCKET_USUARIOS`):** Persiste los perfiles `UsuarioSistema` (`nombreCompleto`, `login`, `correoElectronico`, `rol`) precargados por `DataInitializer.seedSecurityUsers()`.
 - **Endpoint `GET /api/v1/usuario/actual` (`SaseipCatalogResource.currentUserProfile`):** Devuelve el `username`, `nombreCompleto`, `email` y `roles` del usuario autenticado por JWT, resolviendo primero `JUser.firstName()/lastName()` y luego el perfil persistido en `Usuarios`.
 - **Informes (`SaseipOperacionesResource`):** Incluye `emitidoPorNombre` en `/api/v1/informes/matriz-anual` y `/api/v1/informes/mensual`, y firma la planilla `.xlsx` en `/api/v1/informes/exportar-xlsx` con el nombre completo del operador autenticado.
+
+---
+
+## 16. RF-14: Validación de Unicidad de Claves e Identificadores
+
+- **`SaseipService` y `SaseipJettraRepository`:** Se agregaron validaciones estrictas de no duplicación (retornando HTTP 400 con mensaje descriptivo) al crear y editar:
+  - **Sucursal:** `codigoCentro` único.
+  - **Cliente:** `identificacion` (Cédula/RUC normalizada sin guiones/espacios) única en alta, edición y corrección histórica.
+  - **Empresa:** `ruc` normalizado único.
+  - **Técnico:** `cedula` normalizada única en `SaseipJettraRepository.save` y `update`.
+  - **País, Provincia, Distrito y Corregimiento:** validación de unicidad de `id` en creación y de `codigoIso`/`codigo` dentro de su jerarquía.

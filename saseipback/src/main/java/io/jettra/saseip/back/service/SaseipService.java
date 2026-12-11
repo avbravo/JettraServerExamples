@@ -113,6 +113,12 @@ public class SaseipService {
         if (c.correoElectronico().isBlank() || !c.correoElectronico().contains("@")) {
             throw new IllegalArgumentException("El correo electrónico válido es obligatorio para envío de cotizaciones.");
         }
+        String normIdent = normalizeIdentKey(c.identificacion());
+        for (Cliente otro : repo.findAllClientes()) {
+            if (!otro.id().equalsIgnoreCase(id) && normIdent.equals(normalizeIdentKey(otro.identificacion()))) {
+                throw new IllegalArgumentException("Ya existe un cliente registrado con la Cédula/RUC: " + c.identificacion());
+            }
+        }
         return repo.saveCliente(c);
     }
 
@@ -140,6 +146,12 @@ public class SaseipService {
             throw new IllegalArgumentException("Debe indicar la Cédula o RUC correcto.");
         }
         String formateada = DomainMapper.formatearIdentificacion(nuevaIdentificacion, actual.tipoCliente());
+        String normIdent = normalizeIdentKey(formateada);
+        for (Cliente otro : repo.findAllClientes()) {
+            if (!otro.id().equalsIgnoreCase(actual.id()) && normIdent.equals(normalizeIdentKey(otro.identificacion()))) {
+                throw new IllegalArgumentException("Ya existe un cliente registrado con la Cédula/RUC: " + formateada);
+            }
+        }
         String dv = (nuevoDv == null || nuevoDv.isBlank()) ? actual.digitoVerificador() : nuevoDv.trim();
         Cliente corregido = new Cliente(
                 actual.id(), actual.empresaId(), actual.sucursalId(), actual.tipoCliente(), formateada, dv,
@@ -172,6 +184,16 @@ public class SaseipService {
         }
         String siglas = DomainMapper.strOr(payload, "siglas", "").trim();
         String ruc = DomainMapper.strOr(payload, "ruc", "").trim();
+        if (!ruc.isBlank()) {
+            String normRuc = normalizeIdentKey(ruc);
+            for (EmpresaInstitucion otra : repo.findAllEmpresas()) {
+                if (!otra.id().equalsIgnoreCase(id)
+                        && otra.ruc() != null && !otra.ruc().isBlank()
+                        && normRuc.equals(normalizeIdentKey(otra.ruc()))) {
+                    throw new IllegalArgumentException("Ya existe una empresa registrada con el RUC: " + ruc);
+                }
+            }
+        }
         String dv = DomainMapper.strOr(payload, "dv", "0").trim();
         String direccion = DomainMapper.strOr(payload, "direccionSedeCentral", "").trim();
         EmpresaInstitucion empresa = new EmpresaInstitucion(id, nombre, siglas, ruc, dv, direccion);
@@ -216,6 +238,15 @@ public class SaseipService {
             throw new IllegalArgumentException("El nombre de la sucursal / sede es obligatorio.");
         }
         String codigoCentro = DomainMapper.strOr(payload, "codigoCentro", "").trim();
+        if (!codigoCentro.isBlank()) {
+            for (Sucursal otra : repo.findAllSucursales()) {
+                if (!otra.id().equalsIgnoreCase(id)
+                        && otra.codigoCentro() != null && !otra.codigoCentro().isBlank()
+                        && codigoCentro.equalsIgnoreCase(otra.codigoCentro().trim())) {
+                    throw new IllegalArgumentException("Ya existe una sucursal registrada con el código: " + codigoCentro);
+                }
+            }
+        }
         String provincia = DomainMapper.strOr(payload, "provincia", "").trim();
         String direccion = DomainMapper.strOr(payload, "direccion", "").trim();
         String telefono = DomainMapper.strOr(payload, "telefono", "").trim();
@@ -237,14 +268,26 @@ public class SaseipService {
     }
 
     public Pais crearOActualizarPais(Map<?, ?> payload, String idOverride) {
-        String id = (idOverride != null && !idOverride.isBlank())
+        boolean isCreate = (idOverride == null || idOverride.isBlank());
+        String id = !isCreate
                 ? idOverride.trim()
                 : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_PAISES));
+        if (isCreate && repo.findPaisById(id) != null) {
+            throw new IllegalArgumentException("Ya existe un país registrado con el ID: " + id);
+        }
         String nombre = DomainMapper.strOr(payload, "nombre", "").trim();
         if (nombre.isBlank()) {
             throw new IllegalArgumentException("El nombre del país es obligatorio.");
         }
         String codigoIso = DomainMapper.strOr(payload, "codigoIso", "").trim().toUpperCase(Locale.ROOT);
+        if (!codigoIso.isBlank()) {
+            for (Pais otro : repo.findAllPaises()) {
+                if (!otro.id().equalsIgnoreCase(id)
+                        && otro.codigoIso() != null && codigoIso.equalsIgnoreCase(otro.codigoIso().trim())) {
+                    throw new IllegalArgumentException("Ya existe un país registrado con el código ISO: " + codigoIso);
+                }
+            }
+        }
         String codigoTel = DomainMapper.strOr(payload, "codigoTelefonico", "").trim();
         boolean activo = DomainMapper.bool(payload, "activo", true);
         return repo.savePais(new Pais(id, codigoIso, nombre, codigoTel, activo));
@@ -278,14 +321,26 @@ public class SaseipService {
         if (paisId.isBlank() || repo.findPaisById(paisId) == null) {
             throw new IllegalArgumentException("Restricción de integridad: el país asociado debe existir previamente.");
         }
-        String id = (idOverride != null && !idOverride.isBlank())
+        boolean isCreate = (idOverride == null || idOverride.isBlank());
+        String id = !isCreate
                 ? idOverride.trim()
                 : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_PROVINCIAS));
+        if (isCreate && repo.findProvinciaById(id) != null) {
+            throw new IllegalArgumentException("Ya existe una provincia registrada con el ID: " + id);
+        }
         String nombre = DomainMapper.strOr(payload, "nombre", "").trim();
         if (nombre.isBlank()) {
             throw new IllegalArgumentException("El nombre de la provincia es obligatorio.");
         }
         String codigo = DomainMapper.strOr(payload, "codigo", "").trim().toUpperCase(Locale.ROOT);
+        if (!codigo.isBlank()) {
+            for (Provincia otra : repo.findProvinciasByPais(paisId)) {
+                if (!otra.id().equalsIgnoreCase(id)
+                        && otra.codigo() != null && codigo.equalsIgnoreCase(otra.codigo().trim())) {
+                    throw new IllegalArgumentException("Ya existe una provincia registrada con el código: " + codigo);
+                }
+            }
+        }
         boolean activo = DomainMapper.bool(payload, "activo", true);
         return repo.saveProvincia(new Provincia(id, paisId, codigo, nombre, activo));
     }
@@ -318,14 +373,26 @@ public class SaseipService {
         if (provinciaId.isBlank() || repo.findProvinciaById(provinciaId) == null) {
             throw new IllegalArgumentException("Restricción de integridad: la provincia asociada debe existir previamente.");
         }
-        String id = (idOverride != null && !idOverride.isBlank())
+        boolean isCreate = (idOverride == null || idOverride.isBlank());
+        String id = !isCreate
                 ? idOverride.trim()
                 : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_DISTRITOS));
+        if (isCreate && repo.findDistritoById(id) != null) {
+            throw new IllegalArgumentException("Ya existe un distrito registrado con el ID: " + id);
+        }
         String nombre = DomainMapper.strOr(payload, "nombre", "").trim();
         if (nombre.isBlank()) {
             throw new IllegalArgumentException("El nombre del distrito es obligatorio.");
         }
         String codigo = DomainMapper.strOr(payload, "codigo", "").trim().toUpperCase(Locale.ROOT);
+        if (!codigo.isBlank()) {
+            for (Distrito otro : repo.findDistritosByProvincia(provinciaId)) {
+                if (!otro.id().equalsIgnoreCase(id)
+                        && otro.codigo() != null && codigo.equalsIgnoreCase(otro.codigo().trim())) {
+                    throw new IllegalArgumentException("Ya existe un distrito registrado con el código: " + codigo);
+                }
+            }
+        }
         boolean activo = DomainMapper.bool(payload, "activo", true);
         return repo.saveDistrito(new Distrito(id, provinciaId, codigo, nombre, activo));
     }
@@ -358,16 +425,33 @@ public class SaseipService {
         if (distritoId.isBlank() || repo.findDistritoById(distritoId) == null) {
             throw new IllegalArgumentException("Restricción de integridad: el distrito asociado debe existir previamente.");
         }
-        String id = (idOverride != null && !idOverride.isBlank())
+        boolean isCreate = (idOverride == null || idOverride.isBlank());
+        String id = !isCreate
                 ? idOverride.trim()
                 : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_CORREGIMIENTOS));
+        if (isCreate && repo.findCorregimientoById(id) != null) {
+            throw new IllegalArgumentException("Ya existe un corregimiento registrado con el ID: " + id);
+        }
         String nombre = DomainMapper.strOr(payload, "nombre", "").trim();
         if (nombre.isBlank()) {
             throw new IllegalArgumentException("El nombre del corregimiento es obligatorio.");
         }
         String codigo = DomainMapper.strOr(payload, "codigo", "").trim().toUpperCase(Locale.ROOT);
+        if (!codigo.isBlank()) {
+            for (Corregimiento otro : repo.findCorregimientosByDistrito(distritoId)) {
+                if (!otro.id().equalsIgnoreCase(id)
+                        && otro.codigo() != null && codigo.equalsIgnoreCase(otro.codigo().trim())) {
+                    throw new IllegalArgumentException("Ya existe un corregimiento registrado con el código: " + codigo);
+                }
+            }
+        }
         boolean activo = DomainMapper.bool(payload, "activo", true);
         return repo.saveCorregimiento(new Corregimiento(id, distritoId, codigo, nombre, activo));
+    }
+
+    private static String normalizeIdentKey(String value) {
+        if (value == null) return "";
+        return value.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s\\-]+", "");
     }
 
     public boolean eliminarCorregimiento(String id) {
