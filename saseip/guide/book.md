@@ -310,3 +310,9 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
   - `/empresas`: unicidad de `ruc`.
   - `/tecnicos`: unicidad de `cedula`.
   - `/paises`, `/provincias`, `/distritos`, `/corregimientos`: unicidad de `id` en creación y de `codigoIso`/`codigo` en su ámbito.
+
+---
+
+## 23. RF-20: Formulario CRUD de Acuerdos (`/acuerdos`)
+
+- **Vista JettraFlux (`AcuerdosFluxView.buildAcuerdos`):** Nueva página `/acuerdos` añadida al menú lateral (**🤝 Acuerdos**) con diálogo estrictamente modal (`acuerdo-form-modal`) para registrar y editar acuerdos (`acuerdo`, `clienteId`, `descripcion`, `monto`, `fechainicio`, `fechafin`), filtro automático por cliente (`SelectOne`), búsqueda, tabla paginada (`acuerdos-datatable`), confirmación de eliminación (`JettraConfirmDialog`), impresión (`/acuerdos/imprimir`) y exportación Excel (`/acuerdos/exportar-xls`).

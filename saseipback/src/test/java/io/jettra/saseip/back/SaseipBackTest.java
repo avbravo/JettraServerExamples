@@ -1027,6 +1027,109 @@ public class SaseipBackTest {
                 .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    @Test
+    @DisplayName("SASEIP-11 (RF-20): CRUD completo, unicidad y Swagger-UI para record Acuerdo con Cliente embebido")
+    public void testAcuerdoCrudRf20() throws Exception {
+        String tag = String.valueOf(System.currentTimeMillis() % 100000);
+        // 1. Crear Cliente dedicado para el acuerdo
+        HttpResponse<String> cliRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"tipoCliente":"JURIDICO","identificacion":"15577%s-2-2026","digitoVerificador":"44",
+                                 "nombreORazonSocial":"Constructora Acuerdo RF20 S.A.","correoElectronico":"acuerdos@rf20.pa"}
+                                """.formatted(tag)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, cliRes.statusCode());
+        String cliId = String.valueOf(JSON.fromJson(cliRes.body(), Map.class).get("id"));
+
+        // 2. Crear Acuerdo con Cliente, monto, fechainicio y fechafin
+        String codAcuerdo = "ACU-RF20-" + tag;
+        HttpResponse<String> createRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/acuerdos"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "acuerdo":"%s",
+                                  "clienteId":"%s",
+                                  "descripcion":"Convenio anual de ensayos de suelos y concreto",
+                                  "monto":12500.50,
+                                  "fechainicio":"2026-01-01",
+                                  "fechafin":"2026-12-31"
+                                }
+                                """.formatted(codAcuerdo, cliId)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createRes.statusCode(), "Respuesta inesperada: " + createRes.body());
+        Map<?, ?> created = JSON.fromJson(createRes.body(), Map.class);
+        String acuerdoId = String.valueOf(created.get("id"));
+        assertEquals(codAcuerdo, created.get("acuerdo"));
+        assertEquals(12500.5, ((Number) created.get("monto")).doubleValue());
+        assertEquals("2026-01-01", created.get("fechainicio"));
+        assertEquals("2026-12-31", created.get("fechafin"));
+        assertTrue(createRes.body().contains("Constructora Acuerdo RF20 S.A."),
+                "El acuerdo debe embeber el objeto Cliente");
+
+        // 3. Rechazar duplicado de código de acuerdo y fechas inválidas (fechafin < fechainicio)
+        HttpResponse<String> dupRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/acuerdos"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"acuerdo":"%s","clienteId":"%s","descripcion":"Dup","monto":100,"fechainicio":"2026-01-01","fechafin":"2026-12-31"}
+                                """.formatted(codAcuerdo, cliId)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, dupRes.statusCode());
+
+        HttpResponse<String> badDates = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/acuerdos"))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"acuerdo":"ACU-BAD-%s","clienteId":"%s","descripcion":"Fechas invertidas","monto":100,"fechainicio":"2026-12-31","fechafin":"2026-01-01"}
+                                """.formatted(tag, cliId)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, badDates.statusCode());
+
+        // 4. Listar por cliente, obtener por ID y actualizar
+        HttpResponse<String> listRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/acuerdos?clienteId=" + cliId))
+                        .header("Authorization", "Bearer " + recepcionToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, listRes.statusCode());
+        assertTrue(listRes.body().contains(codAcuerdo));
+
+        HttpResponse<String> updRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/acuerdos/" + acuerdoId))
+                        .header("Authorization", "Bearer " + recepcionToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("""
+                                {"acuerdo":"%s","clienteId":"%s","descripcion":"Convenio ampliado 2027","monto":18000.00,"fechainicio":"2026-01-01","fechafin":"2027-12-31"}
+                                """.formatted(codAcuerdo, cliId)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, updRes.statusCode());
+        assertTrue(updRes.body().contains("Convenio ampliado 2027"));
+
+        // 5. Swagger-UI debe exponer /api/v1/acuerdos
+        HttpResponse<String> swg = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, swg.statusCode());
+        assertTrue(swg.body().contains("/api/v1/acuerdos"));
+
+        // 6. Eliminar acuerdo y cliente de prueba
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/acuerdos/" + acuerdoId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(200, HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/clientes/" + cliId))
+                .header("Authorization", "Bearer " + recepcionToken).DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);

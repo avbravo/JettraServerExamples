@@ -330,6 +330,35 @@ public class SaseipApiClient implements SaseipBackendRestClient {
     }
 
     @Override
+    public List<Map<String, Object>> listAcuerdos(String auth, String clienteId, String query) {
+        List<String> params = new ArrayList<>();
+        if (clienteId != null && !clienteId.isBlank()) params.add("clienteId=" + enc(clienteId));
+        if (query != null && !query.isBlank()) params.add("q=" + enc(query));
+        String path = params.isEmpty() ? "/api/v1/acuerdos" : "/api/v1/acuerdos?" + String.join("&", params);
+        return getList(path, auth);
+    }
+
+    @Override
+    public Map<String, Object> getAcuerdo(String auth, String id) {
+        return getMap("/api/v1/acuerdos/" + enc(id), auth);
+    }
+
+    @Override
+    public Map<String, Object> createAcuerdo(String auth, Map<String, Object> acuerdo) {
+        return postMap("/api/v1/acuerdos", auth, acuerdo);
+    }
+
+    @Override
+    public Map<String, Object> updateAcuerdo(String auth, String id, Map<String, Object> acuerdo) {
+        return putMap("/api/v1/acuerdos/" + enc(id), auth, acuerdo);
+    }
+
+    @Override
+    public Map<String, Object> deleteAcuerdo(String auth, String id) {
+        return deleteMap("/api/v1/acuerdos/" + enc(id), auth);
+    }
+
+    @Override
     public List<Map<String, Object>> listProyectos(String auth, String clienteId) {
         String path = (clienteId != null && !clienteId.isBlank())
                 ? "/api/v1/proyectos?clienteId=" + enc(clienteId) : "/api/v1/proyectos";

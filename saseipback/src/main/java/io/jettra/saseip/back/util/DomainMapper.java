@@ -338,6 +338,45 @@ public final class DomainMapper {
         );
     }
 
+    public static Map<String, Object> toMap(Acuerdo a) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", a.id());
+        m.put("acuerdo", a.acuerdo());
+        m.put("clienteId", a.cliente() != null ? a.cliente().id() : "");
+        m.put("cliente", a.cliente() != null ? toMap(a.cliente()) : Map.of());
+        m.put("descripcion", a.descripcion());
+        m.put("monto", a.monto() != null ? a.monto().setScale(2, RoundingMode.HALF_UP).doubleValue() : 0.0);
+        m.put("fechainicio", a.fechainicio() != null ? a.fechainicio().toString() : "");
+        m.put("fechafin", a.fechafin() != null ? a.fechafin().toString() : "");
+        return m;
+    }
+
+    public static Acuerdo toAcuerdo(Map<?, ?> m, String fallbackId) {
+        Map<?, ?> cliMap = asMap(m.get("cliente"));
+        String cliIdFallback = strOr(m, "clienteId", "");
+        Cliente cliente = (cliMap != null && !cliMap.isEmpty())
+                ? toCliente(cliMap, cliIdFallback)
+                : new Cliente(
+                        cliIdFallback.isBlank() ? "CLI-N/A" : cliIdFallback,
+                        "", DEFAULT_SUCURSAL, TipoCliente.NATURAL, "N/A", "0",
+                        "", "", "", "", "", "", Instant.now());
+        String fiRaw = str(m, "fechainicio");
+        if (fiRaw == null || fiRaw.isBlank()) fiRaw = str(m, "fechaInicio");
+        String ffRaw = str(m, "fechafin");
+        if (ffRaw == null || ffRaw.isBlank()) ffRaw = str(m, "fechaFin");
+        LocalDate fi = (fiRaw != null && !fiRaw.isBlank()) ? parseLocalDate(fiRaw) : null;
+        LocalDate ff = (ffRaw != null && !ffRaw.isBlank()) ? parseLocalDate(ffRaw) : null;
+        return new Acuerdo(
+                strOr(m, "id", fallbackId),
+                strOr(m, "acuerdo", ""),
+                cliente,
+                strOr(m, "descripcion", ""),
+                bd(m, "monto", BigDecimal.ZERO),
+                fi,
+                ff
+        );
+    }
+
     public static Map<String, Object> toMap(Proyecto p) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", p.id());

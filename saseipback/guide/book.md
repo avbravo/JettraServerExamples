@@ -286,3 +286,11 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
   - **Empresa:** `ruc` normalizado único.
   - **Técnico:** `cedula` normalizada única en `SaseipJettraRepository.save` y `update`.
   - **País, Provincia, Distrito y Corregimiento:** validación de unicidad de `id` en creación y de `codigoIso`/`codigo` dentro de su jerarquía.
+
+---
+
+## 17. RF-20: Módulo de Acuerdos (`Acuerdo`)
+
+- **Record de dominio (`io.jettra.saseip.domain.Acuerdo`):** Modela `id`, `acuerdo`, `Cliente cliente`, `descripcion`, `monto` (`BigDecimal`), `fechainicio` (`LocalDate`) y `fechafin` (`LocalDate`).
+- **Repositorio (`AcuerdoRepository` / `SaseipJettraRepository`):** Persistido en el bucket `Acuerdos` con índices `idx_acuerdos_codigo` y `idx_acuerdos_cliente`.
+- **Lógica y REST (`SaseipService` / `AcuerdoResource`):** Endpoints `GET/POST /api/v1/acuerdos` (`?clienteId=&q=`) y `GET/PUT/DELETE /api/v1/acuerdos/{id}` expuestos en Swagger-UI, validando unicidad del código `acuerdo`, existencia del `Cliente`, monto no negativo y `fechafin >= fechainicio`.

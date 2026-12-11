@@ -459,6 +459,87 @@ public class SaseipService {
         return repo.deleteCorregimiento(id);
     }
 
+    // ================= ACUERDOS =================
+
+    public Acuerdo crearOActualizarAcuerdo(Map<?, ?> payload, String idOverride) {
+        String id = (idOverride != null && !idOverride.isBlank())
+                ? idOverride.trim()
+                : DomainMapper.strOr(payload, "id", repo.nextId(SaseipJettraRepository.BUCKET_ACUERDOS));
+        String codigoAcuerdo = DomainMapper.strOr(payload, "acuerdo", "").trim();
+        if (codigoAcuerdo.isBlank()) {
+            throw new IllegalArgumentException("El número o código del acuerdo es obligatorio.");
+        }
+        for (Acuerdo otro : repo.findAllAcuerdos()) {
+            if (!otro.id().equalsIgnoreCase(id)
+                    && otro.acuerdo() != null && codigoAcuerdo.equalsIgnoreCase(otro.acuerdo().trim())) {
+                throw new IllegalArgumentException("Ya existe un acuerdo registrado con el código: " + codigoAcuerdo);
+            }
+        }
+
+        // Resolver Cliente embebido desde clienteId o desde objeto cliente en el payload
+        String clienteId = DomainMapper.strOr(payload, "clienteId", "").trim();
+        Map<?, ?> clienteMap = DomainMapper.asMap(payload != null ? payload.get("cliente") : null);
+        if (clienteId.isBlank() && clienteMap != null) {
+            clienteId = DomainMapper.strOr(clienteMap, "id", "").trim();
+        }
+        Cliente cliente = !clienteId.isBlank() ? repo.findClienteById(clienteId) : null;
+        if (cliente == null && clienteMap != null && !clienteMap.isEmpty()) {
+            String cid = !clienteId.isBlank() ? clienteId : repo.nextId(SaseipJettraRepository.BUCKET_CLIENTES);
+            cliente = DomainMapper.toCliente(clienteMap, cid);
+        }
+        if (cliente == null) {
+            throw new IllegalArgumentException("Debe seleccionar un cliente válido para el acuerdo.");
+        }
+
+        String descripcion = DomainMapper.strOr(payload, "descripcion", "").trim();
+        if (descripcion.isBlank()) {
+            throw new IllegalArgumentException("La descripción del acuerdo es obligatoria.");
+        }
+        BigDecimal monto = DomainMapper.bd(payload, "monto", BigDecimal.ZERO);
+        if (monto.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("El monto del acuerdo no puede ser negativo.");
+        }
+
+        String fiRaw = DomainMapper.str(payload, "fechainicio");
+        if (fiRaw == null || fiRaw.isBlank()) fiRaw = DomainMapper.str(payload, "fechaInicio");
+        String ffRaw = DomainMapper.str(payload, "fechafin");
+        if (ffRaw == null || ffRaw.isBlank()) ffRaw = DomainMapper.str(payload, "fechaFin");
+        if (fiRaw == null || fiRaw.isBlank() || ffRaw == null || ffRaw.isBlank()) {
+            throw new IllegalArgumentException("Las fechas de inicio y fin del acuerdo son obligatorias.");
+        }
+        LocalDate fechainicio = DomainMapper.parseLocalDate(fiRaw);
+        LocalDate fechafin = DomainMapper.parseLocalDate(ffRaw);
+        if (fechafin.isBefore(fechainicio)) {
+            throw new IllegalArgumentException("La fecha de fin no puede ser anterior a la fecha de inicio del acuerdo.");
+        }
+
+        Acuerdo acuerdo = new Acuerdo(id, codigoAcuerdo, cliente, descripcion, monto, fechainicio, fechafin);
+        return repo.saveAcuerdo(acuerdo);
+    }
+
+    public List<Acuerdo> buscarAcuerdos(String clienteId, String query) {
+        List<Acuerdo> base = (clienteId != null && !clienteId.isBlank())
+                ? repo.findAcuerdosByCliente(clienteId)
+                : repo.findAllAcuerdos();
+        if (query == null || query.isBlank()) {
+            return base;
+        }
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        return base.stream().filter(a -> {
+            String cliName = a.cliente() != null
+                    ? (a.cliente().nombreORazonSocial() + " " + (a.cliente().apellido() != null ? a.cliente().apellido() : "")
+                            + " " + a.cliente().identificacion()).toLowerCase(Locale.ROOT)
+                    : "";
+            return a.acuerdo().toLowerCase(Locale.ROOT).contains(q)
+                    || a.descripcion().toLowerCase(Locale.ROOT).contains(q)
+                    || cliName.contains(q);
+        }).toList();
+    }
+
+    public boolean eliminarAcuerdo(String id) {
+        return repo.deleteAcuerdo(id);
+    }
+
     // ================= PROYECTOS =================
 
     public Proyecto crearOActualizarProyecto(Map<?, ?> payload, String idOverride) {

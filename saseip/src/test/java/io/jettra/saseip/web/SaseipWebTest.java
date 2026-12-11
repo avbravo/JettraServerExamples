@@ -374,6 +374,64 @@ public class SaseipWebTest {
         });
         mockBackend.get("/api/v1/ordenes", (req, res) -> res.json(List.of()));
         mockBackend.get("/api/v1/facturas", (req, res) -> res.json(List.of()));
+        java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockAcuerdos = new java.util.concurrent.ConcurrentHashMap<>();
+        mockAcuerdos.put("ACU-01", new java.util.LinkedHashMap<>(Map.of(
+                "id", "ACU-01", "acuerdo", "ACU-2026-001", "clienteId", "CLI-01",
+                "cliente", mockClientes.get("CLI-01"),
+                "descripcion", "Convenio Marco de Ensayos de Concreto", "monto", 8500.00,
+                "fechainicio", "2026-01-01", "fechafin", "2026-12-31")));
+        for (int i = 2; i <= 7; i++) {
+            String aid = String.format("ACU-%02d", i);
+            String cid = i % 2 == 0 ? "CLI-02" : "CLI-01";
+            mockAcuerdos.put(aid, new java.util.LinkedHashMap<>(Map.of(
+                    "id", aid, "acuerdo", String.format("ACU-2026-%03d", i), "clienteId", cid,
+                    "cliente", mockClientes.get(cid),
+                    "descripcion", "Acuerdo Paginado " + i, "monto", 1000.00 * i,
+                    "fechainicio", "2026-01-01", "fechafin", "2026-12-31")));
+        }
+        mockBackend.get("/api/v1/acuerdos", (req, res) -> {
+            String cid = req.getQueryParam("clienteId");
+            String q = req.getQueryParam("q");
+            res.json(mockAcuerdos.values().stream()
+                    .filter(a -> cid == null || cid.isBlank() || cid.equals(String.valueOf(a.get("clienteId"))))
+                    .filter(a -> q == null || q.isBlank()
+                            || String.valueOf(a.getOrDefault("acuerdo", "")).toLowerCase().contains(q.toLowerCase())
+                            || String.valueOf(a.getOrDefault("descripcion", "")).toLowerCase().contains(q.toLowerCase()))
+                    .sorted(java.util.Comparator.comparing(m -> String.valueOf(m.get("id"))))
+                    .toList());
+        });
+        mockBackend.get("/api/v1/acuerdos/{id}", (req, res) -> {
+            Map<String, Object> a = mockAcuerdos.get(req.getPathParam("id"));
+            if (a != null) res.json(a); else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+        mockBackend.post("/api/v1/acuerdos", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String id = "ACU-NEW-" + (mockAcuerdos.size() + 1);
+            Map<String, Object> created = new java.util.LinkedHashMap<>();
+            created.put("id", id);
+            body.forEach((k, v) -> created.put(String.valueOf(k), v));
+            String cid = String.valueOf(created.getOrDefault("clienteId", "CLI-01"));
+            if (mockClientes.containsKey(cid)) created.put("cliente", mockClientes.get(cid));
+            mockAcuerdos.put(id, created);
+            res.status(201).json(created);
+        });
+        mockBackend.put("/api/v1/acuerdos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            Map<String, Object> updated = new java.util.LinkedHashMap<>();
+            updated.put("id", id);
+            body.forEach((k, v) -> updated.put(String.valueOf(k), v));
+            String cid = String.valueOf(updated.getOrDefault("clienteId", "CLI-01"));
+            if (mockClientes.containsKey(cid)) updated.put("cliente", mockClientes.get(cid));
+            mockAcuerdos.put(id, updated);
+            res.json(updated);
+        });
+        mockBackend.delete("/api/v1/acuerdos/{id}", (req, res) -> {
+            String id = req.getPathParam("id");
+            if (mockAcuerdos.remove(id) != null) res.json(Map.of("deleted", true, "id", id));
+            else res.status(404).json(Map.of("error", "No encontrado"));
+        });
+
         java.util.concurrent.ConcurrentHashMap<String, Map<String, Object>> mockProyectos = new java.util.concurrent.ConcurrentHashMap<>();
         mockProyectos.put("PRY-01", new java.util.LinkedHashMap<>(Map.of(
                 "id", "PRY-01", "clienteId", "CLI-01", "numeroSecuencial", 1,
@@ -1196,6 +1254,47 @@ public class SaseipWebTest {
         assertEquals(302, dupCorrWeb.statusCode());
         assertTrue(dupCorrWeb.headers().firstValue("Location").orElse("").contains("err="),
                 "RF-14 Accion-7: /corregimientos debe rechazar ID repetido");
+
+        // RF-20: /acuerdos en menú lateral, CRUD modal estricto JettraFlux, paginación, unicidad, Imprimir y Exportar XLS
+        assertTrue(dash1.body().contains("href=\"/acuerdos\""), "RF-20: El menú lateral debe incluir el enlace /acuerdos");
+        HttpResponse<String> acuPage1 = getWithCookie("/acuerdos?size=5&page=1", cookieOp1);
+        assertEquals(200, acuPage1.statusCode());
+        assertTrue(acuPage1.body().contains("acuerdos-datatable-pagination") && acuPage1.body().contains("Página 1 de 2"),
+                "RF-20: /acuerdos debe tener paginación");
+        assertTrue(acuPage1.body().contains("id=\"acuerdo-form-modal\"")
+                        && acuPage1.body().contains("id=\"btn-nuevo-acuerdo\"")
+                        && acuPage1.body().contains("saseipOpenAcuerdoNuevo(")
+                        && acuPage1.body().contains("saseipOpenAcuerdoEditar(this)")
+                        && acuPage1.body().contains("confirm-delete-acuerdo"),
+                "RF-20: /acuerdos debe abrir el formulario en JettraFluxModal y usar JettraConfirmDialog");
+        assertFalse(acuPage1.body().contains("if(event.target===this){JettraFluxModal.close("),
+                "RF-12/RF-20: El diálogo de /acuerdos debe ser estrictamente modal");
+        assertTrue(acuPage1.body().contains("name=\"clienteId\"") && acuPage1.body().contains("onchange=\"this.form.submit()\""),
+                "RF-20: /acuerdos debe auto-filtrar por cliente al cambiar el SelectOne");
+        HttpResponse<String> acuEditView = getWithCookie("/acuerdos?editId=ACU-01&size=5&page=1", cookieOp1);
+        assertEquals(200, acuEditView.statusCode());
+        assertTrue(acuEditView.body().contains("id=\"acuerdo-form-modal\"") && acuEditView.body().contains("display:flex;")
+                && acuEditView.body().contains("action=\"/acuerdos/editar\""));
+        assertEquals(302, postFormWithCookie("/acuerdos", cookieOp1,
+                "acuerdo=ACU-2026-999&clienteId=CLI-01&descripcion=Acuerdo+Nuevo+RF20&monto=4500.00&fechainicio=2026-02-01&fechafin=2026-11-30").statusCode());
+        assertTrue(getWithCookie("/acuerdos?size=25&page=1", cookieOp1).body().contains("Acuerdo Nuevo RF20"));
+        HttpResponse<String> dupAcuWeb = postFormWithCookie("/acuerdos", cookieOp1,
+                "acuerdo=ACU-2026-001&clienteId=CLI-01&descripcion=Dup&monto=100&fechainicio=2026-01-01&fechafin=2026-12-31");
+        assertTrue(dupAcuWeb.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-20: /acuerdos debe rechazar código de acuerdo duplicado");
+        assertEquals(302, postFormWithCookie("/acuerdos/editar", cookieOp1,
+                "acuerdoId=ACU-01&acuerdo=ACU-2026-001&clienteId=CLI-01&descripcion=Convenio+Editado+RF20&monto=9900.00&fechainicio=2026-01-01&fechafin=2027-01-01").statusCode());
+        assertTrue(getWithCookie("/acuerdos?size=5&page=1", cookieOp1).body().contains("Convenio Editado RF20"));
+        assertEquals(302, postFormWithCookie("/acuerdos/eliminar", cookieOp1, "acuerdoId=ACU-07").statusCode());
+        assertFalse(getWithCookie("/acuerdos?size=25&page=1", cookieOp1).body().contains("Acuerdo Paginado 7"));
+        HttpResponse<String> acuPrint = getWithCookie("/acuerdos/imprimir?clienteId=CLI-01", cookieOp1);
+        assertEquals(200, acuPrint.statusCode());
+        assertTrue(acuPrint.body().contains("Convenio Editado RF20") && acuPrint.body().contains("Cindy Santamaría")
+                && acuPrint.body().contains("Cliente: "));
+        HttpResponse<String> acuXls = getWithCookie("/acuerdos/exportar-xls?clienteId=CLI-01", cookieOp1);
+        assertEquals(200, acuXls.statusCode());
+        assertTrue(acuXls.body().contains("<Workbook") && acuXls.body().contains("Convenio Editado RF20")
+                && acuXls.body().contains("Fecha y Hora: "));
 
         // RF-03: Verificar carga de message.properties y renderizado de etiquetas externalizadas
         for (String key : List.of(

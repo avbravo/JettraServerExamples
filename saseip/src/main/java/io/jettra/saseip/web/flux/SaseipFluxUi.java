@@ -136,6 +136,19 @@ public final class SaseipFluxUi {
         return b.build();
     }
 
+    public static TextInput dateInputWithId(String id, String name, String value, boolean required) {
+        TextInput.Builder b = TextInput.builder()
+                .name(name)
+                .inputType("date")
+                .value(value != null ? value : "")
+                .required(required)
+                .modifier(new Modifier().cssClass("app-input"));
+        if (id != null && !id.isBlank()) {
+            b.id(id);
+        }
+        return b.build();
+    }
+
     public static TextArea textArea(String name, int rows, String placeholder) {
         return textAreaWithId(null, name, rows, placeholder);
     }

@@ -882,6 +882,92 @@ public class App {
             redirectResult(res, "/clientes", result, "Cédula/RUC histórico corregido exitosamente.");
         }));
 
+        // ---- Acuerdos con Clientes (/acuerdos — paginación, CRUD modal, Imprimir y Exportar XLS) ----
+        server.get("/acuerdos", (req, res) -> withSession(req, res, session -> {
+            String clienteId = req.getQueryParam("clienteId");
+            String q = req.getQueryParam("q");
+            String editId = req.getQueryParam("editId");
+            int page = parseIntOr(req.getQueryParam("page"), 1);
+            int size = parseIntOr(req.getQueryParam("size"), 10);
+            List<Map<String, Object>> clientes = apiClient.listClientes(session.jwtToken(), null);
+            List<Map<String, Object>> acuerdos = apiClient.listAcuerdos(session.jwtToken(), clienteId, q);
+            Map<String, Object> editingAcuerdo = findById(acuerdos, editId);
+            if (editingAcuerdo == null && editId != null && !editId.isBlank()) {
+                Map<String, Object> fetched = apiClient.getAcuerdo(session.jwtToken(), editId);
+                if (fetched != null && !fetched.containsKey("error") && fetched.get("id") != null) {
+                    editingAcuerdo = fetched;
+                }
+            }
+            renderPage(res, "Acuerdos con Clientes", "acuerdos", session, req,
+                    AcuerdosFluxView.buildAcuerdos(clientes, acuerdos, clienteId, editingAcuerdo, q, page, size));
+        }));
+
+        server.post("/acuerdos", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            Map<String, Object> payload = buildAcuerdoPayload(form);
+            String codigo = String.valueOf(payload.getOrDefault("acuerdo", "")).trim();
+            if (!codigo.isBlank() && hasDuplicateField(
+                    apiClient.listAcuerdos(session.jwtToken(), null, null), "acuerdo", codigo, null, false)) {
+                redirectError(res, "/acuerdos", "Ya existe un acuerdo registrado con el código: " + codigo);
+                return;
+            }
+            Map<String, Object> result = apiClient.createAcuerdo(session.jwtToken(), payload);
+            redirectResult(res, "/acuerdos", result, "Acuerdo registrado correctamente.");
+        }));
+
+        server.post("/acuerdos/editar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "acuerdoId", "");
+            Map<String, Object> payload = buildAcuerdoPayload(form);
+            String codigo = String.valueOf(payload.getOrDefault("acuerdo", "")).trim();
+            if (!codigo.isBlank() && hasDuplicateField(
+                    apiClient.listAcuerdos(session.jwtToken(), null, null), "acuerdo", codigo, id, false)) {
+                redirectError(res, "/acuerdos", "Ya existe un acuerdo registrado con el código: " + codigo);
+                return;
+            }
+            Map<String, Object> result = apiClient.updateAcuerdo(session.jwtToken(), id, payload);
+            redirectResult(res, "/acuerdos", result, "Acuerdo actualizado correctamente.");
+        }));
+
+        server.post("/acuerdos/eliminar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String id = first(form, "acuerdoId", "");
+            Map<String, Object> result = apiClient.deleteAcuerdo(session.jwtToken(), id);
+            redirectResult(res, "/acuerdos", result, "Acuerdo eliminado correctamente.");
+        }));
+
+        server.get("/acuerdos/imprimir", (req, res) -> withSession(req, res, session -> {
+            String clienteId = req.getQueryParam("clienteId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> acuerdos = apiClient.listAcuerdos(session.jwtToken(), clienteId, q);
+            List<String> headers = List.of("Acuerdo", "Cliente", "Descripción", "Monto (B/.)", "Fecha Inicio", "Fecha Fin");
+            List<List<String>> rows = toAcuerdoExportRows(acuerdos);
+            String clienteSummary = formatProyectoClienteSummary(session.jwtToken(), clienteId);
+            if (q != null && !q.isBlank()) clienteSummary += " | Búsqueda: " + q;
+            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+                    "CATÁLOGO DE ACUERDOS CON CLIENTES",
+                    "Control de Acuerdos y Convenios SASEIP",
+                    "Cliente: ",
+                    clienteSummary, headers, rows, session.displayName());
+            res.html(fluxRenderer.render(doc, "SASEIP — Listado de Acuerdos"));
+        }));
+
+        server.get("/acuerdos/exportar-xls", (req, res) -> withSession(req, res, session -> {
+            String clienteId = req.getQueryParam("clienteId");
+            String q = req.getQueryParam("q");
+            List<Map<String, Object>> acuerdos = apiClient.listAcuerdos(session.jwtToken(), clienteId, q);
+            List<String> headers = List.of("Acuerdo", "Cliente", "Descripción", "Monto (B/.)", "Fecha Inicio", "Fecha Fin");
+            List<List<String>> rows = toAcuerdoExportRows(acuerdos);
+            String clienteSummary = "Cliente: " + formatProyectoClienteSummary(session.jwtToken(), clienteId);
+            if (q != null && !q.isBlank()) clienteSummary += " | Búsqueda: " + q;
+            String emittedAt = "Fecha y Hora: " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"));
+            byte[] xls = SaseipFluxUi.exportToXlsBytes(
+                    "Acuerdos", "Catálogo de Acuerdos con Clientes — SASEIP", clienteSummary, emittedAt, headers, rows);
+            res.contentType("application/vnd.ms-excel; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"SASEIP_Acuerdos.xls\"")
+                    .body(xls);
+        }));
+
         // ---- Proyectos (con paginación, CRUD, Imprimir y Exportar XLS) ----
         server.get("/proyectos", (req, res) -> withSession(req, res, session -> {
             String clienteId = req.getQueryParam("clienteId");
@@ -1624,6 +1710,46 @@ public class App {
         return cliente.toPayload();
     }
 
+    private static Map<String, Object> buildAcuerdoPayload(Map<String, List<String>> form) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("acuerdo", first(form, "acuerdo", ""));
+        payload.put("clienteId", first(form, "clienteId", ""));
+        payload.put("descripcion", first(form, "descripcion", ""));
+        payload.put("monto", parseDoubleOr(first(form, "monto", "0"), 0.0));
+        payload.put("fechainicio", first(form, "fechainicio", ""));
+        payload.put("fechafin", first(form, "fechafin", ""));
+        return payload;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<List<String>> toAcuerdoExportRows(List<Map<String, Object>> acuerdos) {
+        List<List<String>> rows = new ArrayList<>();
+        if (acuerdos == null) return rows;
+        for (Map<String, Object> a : acuerdos) {
+            String cliLabel = String.valueOf(a.getOrDefault("clienteId", "—"));
+            if (a.get("cliente") instanceof Map<?, ?> m) {
+                Map<String, Object> cm = (Map<String, Object>) m;
+                String nom = String.valueOf(cm.getOrDefault("nombreORazonSocial", "")).trim();
+                String ap = String.valueOf(cm.getOrDefault("apellido", "")).trim();
+                String idn = String.valueOf(cm.getOrDefault("identificacion", "")).trim();
+                String tipo = String.valueOf(cm.getOrDefault("tipoCliente", "")).trim();
+                String full = (!"JURIDICO".equalsIgnoreCase(tipo) && !ap.isBlank()) ? (nom + " " + ap).trim() : nom;
+                if (!full.isBlank()) {
+                    cliLabel = idn.isBlank() ? full : (full + " (" + idn + ")");
+                }
+            }
+            rows.add(List.of(
+                    String.valueOf(a.getOrDefault("acuerdo", "")),
+                    cliLabel,
+                    String.valueOf(a.getOrDefault("descripcion", "")),
+                    String.valueOf(a.getOrDefault("monto", "0.00")),
+                    String.valueOf(a.getOrDefault("fechainicio", "")),
+                    String.valueOf(a.getOrDefault("fechafin", ""))
+            ));
+        }
+        return rows;
+    }
+
     private static Map<String, Object> buildProyectoPayload(Map<String, List<String>> form) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("clienteId", first(form, "clienteId", ""));
@@ -2037,7 +2163,7 @@ public class App {
         System.out.println(" -> Dashboard                   : http://localhost:" + port + "/dashboard");
         System.out.println(" -> Empresas & Sucursales       : http://localhost:" + port + "/empresas | /sucursales");
         System.out.println(" -> Clientes (DG-LSEMA-013)     : http://localhost:" + port + "/clientes");
-        System.out.println(" -> Proyectos                   : http://localhost:" + port + "/proyectos");
+        System.out.println(" -> Proyectos & Acuerdos        : http://localhost:" + port + "/proyectos | /acuerdos");
         System.out.println(" -> Técnicos, Categorías & Normas: http://localhost:" + port + "/tecnicos | /categoriaensayo | /normas");
         System.out.println(" -> Cotizaciones (RC-LSEMA-001) : http://localhost:" + port + "/centro-ei/cotizaciones");
         System.out.println(" -> Órdenes (RA-LSEMA-018)      : http://localhost:" + port + "/centro-ei/ordenes");

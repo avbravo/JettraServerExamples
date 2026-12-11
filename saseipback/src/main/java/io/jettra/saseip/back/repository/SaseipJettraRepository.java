@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class SaseipJettraRepository implements TecnicoRepository, EmpresaRepository, SucursalRepository,
         PaisRepository, ProvinciaRepository, DistritoRepository, CorregimientoRepository,
-        CategoriaEnsayoRepository, NormaEnsayoRepository {
+        CategoriaEnsayoRepository, NormaEnsayoRepository, AcuerdoRepository {
 
     public static final String ENGINE = "DOCUMENT";
 
@@ -32,6 +32,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     public static final String BUCKET_NORMAS = "NormasEnsayo";
     public static final String BUCKET_CLAUSULAS = "Clausulas";
     public static final String BUCKET_CLIENTES = "Clientes";
+    public static final String BUCKET_ACUERDOS = "Acuerdos";
     public static final String BUCKET_PROYECTOS = "Proyectos";
     public static final String BUCKET_COTIZACIONES = "Cotizaciones";
     public static final String BUCKET_ORDENES = "OrdenesTrabajo";
@@ -64,6 +65,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         createDynamicBucket(BUCKET_NORMAS);
         createDynamicBucket(BUCKET_CLAUSULAS);
         createDynamicBucket(BUCKET_CLIENTES);
+        createDynamicBucket(BUCKET_ACUERDOS);
         createDynamicBucket(BUCKET_PROYECTOS);
         createDynamicBucket(BUCKET_COTIZACIONES);
         createDynamicBucket(BUCKET_ORDENES);
@@ -74,6 +76,8 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         ensureIndex("idx_distritos_provincia", BUCKET_DISTRITOS, "provinciaId", false);
         ensureIndex("idx_corregimientos_distrito", BUCKET_CORREGIMIENTOS, "distritoId", false);
         ensureIndex("idx_clientes_identificacion", BUCKET_CLIENTES, "identificacion", false);
+        ensureIndex("idx_acuerdos_codigo", BUCKET_ACUERDOS, "acuerdo", false);
+        ensureIndex("idx_acuerdos_cliente", BUCKET_ACUERDOS, "clienteId", false);
         ensureIndex("idx_proyectos_cliente", BUCKET_PROYECTOS, "clienteId", false);
         ensureIndex("idx_categorias_ensayo_codigo", BUCKET_CATEGORIAS_ENSAYO, "codigo", false);
         ensureIndex("idx_normas_codigo", BUCKET_NORMAS, "codigoNorma", false);
@@ -601,6 +605,45 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     public List<io.jettra.driver.version.RecordVersion> findClienteVersionHistory(String id) {
         if (id == null || id.isBlank()) return List.of();
         return client.getVersionHistory(database, BUCKET_CLIENTES, id.trim());
+    }
+
+    // ================= ACUERDOS =================
+
+    @Override
+    public Acuerdo saveAcuerdo(Acuerdo a) {
+        String id = (a.id() != null && !a.id().isBlank()) ? a.id().trim() : nextId(BUCKET_ACUERDOS);
+        Acuerdo saved = new Acuerdo(id, a.acuerdo(), a.cliente(), a.descripcion(), a.monto(), a.fechainicio(), a.fechafin());
+        upsertByIdOrLogicalId(BUCKET_ACUERDOS, id, DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    @Override
+    public Acuerdo findAcuerdoById(String id) {
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_ACUERDOS, id);
+        return doc != null ? DomainMapper.toAcuerdo(doc, id) : null;
+    }
+
+    @Override
+    public List<Acuerdo> findAllAcuerdos() {
+        return client.findAllBucketRecords(database, BUCKET_ACUERDOS).stream()
+                .filter(Objects::nonNull)
+                .map(d -> DomainMapper.toAcuerdo(d, ""))
+                .sorted(Comparator.comparing(Acuerdo::acuerdo, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public List<Acuerdo> findAcuerdosByCliente(String clienteId) {
+        if (clienteId == null || clienteId.isBlank()) return findAllAcuerdos();
+        String target = clienteId.trim();
+        return findAllAcuerdos().stream()
+                .filter(a -> a.cliente() != null && target.equalsIgnoreCase(a.cliente().id()))
+                .toList();
+    }
+
+    @Override
+    public boolean deleteAcuerdo(String id) {
+        return deleteDocByIdOrLogicalId(BUCKET_ACUERDOS, id);
     }
 
     // ================= PROYECTOS =================

@@ -183,6 +183,7 @@ public class SaseipLayoutView extends FluxView {
                 navLink("/produccion", SaseipMessages.get("layout.menu.produccion"), isActive("produccion")),
                 navLink("/clientes", SaseipMessages.get("layout.menu.clientes"), isActive("clientes")),
                 navLink("/proyectos", SaseipMessages.get("layout.menu.proyectos"), isActive("proyectos")),
+                navLink("/acuerdos", SaseipMessages.get("layout.menu.acuerdos"), isActive("acuerdos")),
                 navLink("/tecnicos", SaseipMessages.get("layout.menu.tecnicos"), isActive("tecnicos"))
         );
         navGeneral.modifier(new Modifier().cssClass("flux-nav-group"));

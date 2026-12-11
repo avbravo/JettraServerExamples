@@ -5,6 +5,7 @@ import io.jettra.driver.config.JettraClientConfig;
 import io.jettra.saseip.back.config.ClusterConfigLoader;
 import io.jettra.saseip.back.repository.SaseipJettraRepository;
 import io.jettra.saseip.back.repository.TecnicoRestRepository;
+import io.jettra.saseip.back.rest.AcuerdoResource;
 import io.jettra.saseip.back.rest.CategoriaEnsayoResource;
 import io.jettra.saseip.back.rest.CorregimientoResource;
 import io.jettra.saseip.back.rest.DistritoResource;
@@ -97,12 +98,13 @@ public class App {
         CorregimientoResource corregimientoResource = new CorregimientoResource(saseipService);
         CategoriaEnsayoResource categoriaEnsayoResource = new CategoriaEnsayoResource(saseipService);
         NormaEnsayoResource normaEnsayoResource = new NormaEnsayoResource(saseipService);
+        AcuerdoResource acuerdoResource = new AcuerdoResource(saseipService);
 
         // 5. Configurar seguridad JWT y registrar rutas
         setupSecurityFilter();
         server.registerRestResource(tecnicoRestRepository);
         registerRoutes(catalogResource, opsResource, paisResource, provinciaResource, distritoResource,
-                corregimientoResource, categoriaEnsayoResource, normaEnsayoResource);
+                corregimientoResource, categoriaEnsayoResource, normaEnsayoResource, acuerdoResource);
 
         // 6. Habilitar Swagger-UI interactivo con JettraFlux y OpenAPI 3.0.0
         List<Class<?>> controllers = List.of(
@@ -114,7 +116,8 @@ public class App {
                 DistritoResource.class,
                 CorregimientoResource.class,
                 CategoriaEnsayoResource.class,
-                NormaEnsayoResource.class
+                NormaEnsayoResource.class,
+                AcuerdoResource.class
         );
         FluxModule.attach(server)
                 .swagger("/swagger-ui", "SASEIP / LSEMA API (UTP Azuero - saseip_lsema_db)", controllers);
@@ -201,7 +204,8 @@ public class App {
     private void registerRoutes(SaseipCatalogResource cat, SaseipOperacionesResource ops,
                                 PaisResource pais, ProvinciaResource provincia,
                                 DistritoResource distrito, CorregimientoResource corregimiento,
-                                CategoriaEnsayoResource categoriaEnsayo, NormaEnsayoResource normaEnsayo) {
+                                CategoriaEnsayoResource categoriaEnsayo, NormaEnsayoResource normaEnsayo,
+                                AcuerdoResource acuerdo) {
         // Sistema y perfil del usuario autenticado
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
@@ -253,6 +257,13 @@ public class App {
         server.get("/api/v1/clientes/{id}", cat::getCliente);
         server.put("/api/v1/clientes/{id}", cat::updateCliente);
         server.delete("/api/v1/clientes/{id}", cat::deleteCliente);
+
+        // Acuerdos con Clientes
+        server.get("/api/v1/acuerdos", acuerdo::list);
+        server.post("/api/v1/acuerdos", acuerdo::create);
+        server.get("/api/v1/acuerdos/{id}", acuerdo::getById);
+        server.put("/api/v1/acuerdos/{id}", acuerdo::update);
+        server.delete("/api/v1/acuerdos/{id}", acuerdo::delete);
 
         // Proyectos
         server.get("/api/v1/proyectos", cat::listProyectos);
@@ -307,7 +318,7 @@ public class App {
         System.out.println(" -> Auth JWT (Login)            : http://localhost:" + port + "/api/auth/login");
         System.out.println(" -> Técnicos (@RestRepository)  : http://localhost:" + port + "/api/v1/tecnicos");
         System.out.println(" -> Empresas & Sucursales       : http://localhost:" + port + "/api/v1/empresas | /api/v1/sucursales");
-        System.out.println(" -> Clientes (DG-LSEMA-013)     : http://localhost:" + port + "/api/v1/clientes");
+        System.out.println(" -> Clientes & Acuerdos         : http://localhost:" + port + "/api/v1/clientes | /api/v1/acuerdos");
         System.out.println(" -> Proyectos                   : http://localhost:" + port + "/api/v1/proyectos");
         System.out.println(" -> Categorías & Normas ASTM    : http://localhost:" + port + "/api/v1/categorias-ensayo | /api/v1/normas");
         System.out.println(" -> Cotizaciones (RC-LSEMA-001) : http://localhost:" + port + "/api/v1/cotizaciones");

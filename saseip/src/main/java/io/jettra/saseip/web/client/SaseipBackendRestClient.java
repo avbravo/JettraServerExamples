@@ -181,6 +181,29 @@ public interface SaseipBackendRestClient extends AutoCloseable {
                                                @PathParam("id") String id, Map<String, Object> body);
 
     @GET
+    @Path("/acuerdos")
+    List<Map<String, Object>> listAcuerdos(@HeaderParam("Authorization") String auth,
+                                           @QueryParam("clienteId") String clienteId,
+                                           @QueryParam("q") String query);
+
+    @GET
+    @Path("/acuerdos/{id}")
+    Map<String, Object> getAcuerdo(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @POST
+    @Path("/acuerdos")
+    Map<String, Object> createAcuerdo(@HeaderParam("Authorization") String auth, Map<String, Object> acuerdo);
+
+    @PUT
+    @Path("/acuerdos/{id}")
+    Map<String, Object> updateAcuerdo(@HeaderParam("Authorization") String auth,
+                                      @PathParam("id") String id, Map<String, Object> acuerdo);
+
+    @DELETE
+    @Path("/acuerdos/{id}")
+    Map<String, Object> deleteAcuerdo(@HeaderParam("Authorization") String auth, @PathParam("id") String id);
+
+    @GET
     @Path("/proyectos")
     List<Map<String, Object>> listProyectos(@HeaderParam("Authorization") String auth, @QueryParam("clienteId") String clienteId);
 
