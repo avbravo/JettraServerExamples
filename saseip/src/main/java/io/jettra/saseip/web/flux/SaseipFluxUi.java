@@ -26,6 +26,8 @@ import io.jettra.saseip.web.i18n.SaseipMessages;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -302,12 +304,27 @@ public final class SaseipFluxUi {
                 .replace("\n", " ");
     }
 
+    private static final DateTimeFormatter XLS_DATE_TIME_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+
     /**
      * Genera un archivo Excel compatible (.xls en formato SpreadsheetML UTF-8) con el listado completo o filtrado.
      */
     public static byte[] exportToXlsBytes(String sheetName,
                                           String title,
                                           String filterSummary,
+                                          List<String> headers,
+                                          List<List<String>> rows) {
+        return exportToXlsBytes(sheetName, title, filterSummary, null, headers, rows);
+    }
+
+    /**
+     * Genera un archivo Excel compatible (.xls en formato SpreadsheetML UTF-8) incluyendo opcionalmente
+     * la fecha y hora de emisión del reporte.
+     */
+    public static byte[] exportToXlsBytes(String sheetName,
+                                          String title,
+                                          String filterSummary,
+                                          String emittedAt,
                                           List<String> headers,
                                           List<List<String>> rows) {
         String safeSheet = (sheetName == null || sheetName.isBlank()) ? "Listado" : sheetName.replaceAll("[\\\\/?*\\[\\]:]", "_");
@@ -327,6 +344,9 @@ public final class SaseipFluxUi {
         sb.append("   <Row><Cell ss:StyleID=\"Title\"><Data ss:Type=\"String\">").append(xmlEsc(title)).append("</Data></Cell></Row>\n");
         if (filterSummary != null && !filterSummary.isBlank()) {
             sb.append("   <Row><Cell ss:StyleID=\"Sub\"><Data ss:Type=\"String\">").append(xmlEsc(filterSummary)).append("</Data></Cell></Row>\n");
+        }
+        if (emittedAt != null && !emittedAt.isBlank()) {
+            sb.append("   <Row><Cell ss:StyleID=\"Sub\"><Data ss:Type=\"String\">").append(xmlEsc(emittedAt)).append("</Data></Cell></Row>\n");
         }
         sb.append("   <Row></Row>\n");
         sb.append("   <Row>");

@@ -738,6 +738,8 @@ public class SaseipWebTest {
                 && pryEditView.body().contains("action=\"/proyectos/editar\""));
         assertTrue(pryPage1.body().contains("name=\"clienteId\"") && pryPage1.body().contains("onchange=\"this.form.submit()\""),
                 "RF-16 Accion-0: SelectOne Clientes en /proyectos debe auto-filtrar al cambiar sin presionar Filtrar");
+        assertFalse(pryPage1.body().contains(">Filtrar<"),
+                "RF-18 Accion-0: /proyectos no debe mostrar el botón Filtrar");
         assertTrue(pryPage1.body().contains("id=\"pry-email\"") && pryPage1.body().contains("name=\"email\""),
                 "RF-16: /proyectos debe mostrar el campo email en lugar de fax");
         assertFalse(pryPage1.body().contains("name=\"fax\""),
@@ -765,12 +767,16 @@ public class SaseipWebTest {
                         && !pryPrint.body().contains("Filtro aplicado: "),
                 "RF-16 Accion-1: /proyectos/imprimir con cliente jurídico debe mostrar nombre y RUC sin Cliente ID");
         assertTrue(pryPrint.body().contains("Email")
-                        && pryPrint.body().contains("DV Residente")
-                        && pryPrint.body().contains("Tel. Residente")
+                        && pryPrint.body().contains("Residente de Obra")
+                        && !pryPrint.body().contains("DV Residente")
+                        && !pryPrint.body().contains("Tel. Residente")
+                        && pryPrint.body().contains("print-cell-stack")
                         && pryPrint.body().contains("obra.lt@insteling.pa")
-                        && pryPrint.body().contains(">42<")
-                        && pryPrint.body().contains("6677-8375"),
-                "RF-16 Accion-3: /proyectos/imprimir debe incluir Email, DV y Teléfono del residente de obra");
+                        && pryPrint.body().contains("Ing. Sheila Vargas")
+                        && pryPrint.body().contains("ID: 7-711-2348")
+                        && pryPrint.body().contains("DV: 42")
+                        && pryPrint.body().contains("Tel: 6677-8375"),
+                "RF-18 Accion-1: /proyectos/imprimir debe agrupar Nombre, ID, DV y Teléfono del residente en una sola columna apilada");
         HttpResponse<String> pryPrintNat = getWithCookie("/proyectos/imprimir?clienteId=CLI-02", cookieOp1);
         assertEquals(200, pryPrintNat.statusCode());
         assertTrue(pryPrintNat.body().contains("Cliente Paginado 2 Pérez") && pryPrintNat.body().contains("7-700-0002"),
@@ -778,17 +784,19 @@ public class SaseipWebTest {
         HttpResponse<String> pryXlsAll = getWithCookie("/proyectos/exportar-xls", cookieOp1);
         assertEquals(200, pryXlsAll.statusCode());
         assertTrue(pryXlsAll.body().contains("Cliente: Todos los clientes (listado completo)")
+                        && pryXlsAll.body().contains("Fecha y Hora: ")
                         && !pryXlsAll.body().contains("Filtro aplicado"),
-                "RF-16 Accion-2: /proyectos/exportar-xls sin filtro debe mostrar Cliente: Todos los clientes (listado completo)");
+                "RF-18 Accion-2: /proyectos/exportar-xls sin filtro debe mostrar Cliente y Fecha y Hora de emisión");
         HttpResponse<String> pryXls = getWithCookie("/proyectos/exportar-xls?clienteId=CLI-01", cookieOp1);
         assertEquals(200, pryXls.statusCode());
         assertTrue(pryXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
         assertTrue(pryXls.body().contains("<Workbook") && pryXls.body().contains("Sub Estación Las Tablas"));
         assertTrue(pryXls.body().contains("Cliente: Instel Actualizado S.A.")
                         && pryXls.body().contains("155650059-2-2017")
+                        && pryXls.body().contains("Fecha y Hora: ")
                         && !pryXls.body().contains("Cliente ID:")
                         && !pryXls.body().contains("Filtro aplicado"),
-                "RF-16 Accion-2: /proyectos/exportar-xls con cliente debe mostrar nombre y RUC sin Cliente ID");
+                "RF-18 Accion-2: /proyectos/exportar-xls con cliente debe mostrar nombre, RUC y Fecha y Hora de emisión");
         assertTrue(pryXls.body().contains("Email")
                         && pryXls.body().contains("DV Residente")
                         && pryXls.body().contains("Tel. Residente")

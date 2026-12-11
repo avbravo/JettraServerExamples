@@ -496,8 +496,7 @@ public final class ClientesProyectosFluxView {
 
         Form filterForm = Form.of(
                 InputHidden.of("size", String.valueOf(safeSize)),
-                filterClientSelect,
-                SaseipFluxUi.submitButton(SaseipMessages.get("common.btn.filter_short"), "app-btn-secondary")
+                filterClientSelect
         ).action("/proyectos").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row"));
 

@@ -284,3 +284,11 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
 
 - **Formulario y directorio `/proyectos` (`ClientesProyectosFluxView.buildProyectos`):** Se reemplazó el campo `fax` por `email` (`pry-email`, `proyectos.field.email`) en el diálogo modal **Registro / Edición de Proyecto por Cliente**, en la columna de contacto de la tabla y en el payload enviado a `saseipback`. Además, el `SelectOne` de filtro por **Clientes** aplica el filtrado automáticamente mediante `onChange("this.form.submit()")` sin necesidad de presionar el botón **Filtrar**.
 - **Imprimir (`/proyectos/imprimir`) y Exportar XLS (`/proyectos/exportar-xls`):** Ambos reportes (`toProyectoExportRows` y `formatProyectoClienteSummary` en `App.java`) incluyen las columnas **Email**, **DV Residente** y **Tel. Residente**, muestran la etiqueta **Cliente:** con **`Todos los clientes (listado completo)`** o el nombre del cliente (incluyendo apellido si es Persona Natural) junto a su RUC/Cédula en lugar del ID interno. El reporte imprimible (`PrintableDocumentViews.buildCatalogPrintView`) añade **Fecha y Hora** y soporte multipágina `@media print` (`thead { display: table-header-group; }`, `tr { break-inside: avoid; }`, numeración `Página X de Y`).
+
+---
+
+## 20. RF-18: Refinamiento de `/proyectos`, Reporte Imprimible Compacto y Fecha/Hora en Exportar XLS
+
+- **Eliminación de botón Filtrar (`ClientesProyectosFluxView.buildProyectos`):** Se retiró el botón redundante **Filtrar** en `/proyectos`, conservando el filtrado inmediato al seleccionar un elemento en el `SelectOne` de Clientes.
+- **Columna consolidada de Residente en `/proyectos/imprimir` (`PrintableDocumentViews.buildCatalogPrintViewWidgets`, `App.toProyectoPrintRows`):** El nombre del residente de obra, su cédula/ID, DV y teléfono se muestran apilados por filas dentro de una sola columna **Residente de Obra** (`print-cell-stack`) para lograr una impresión más limpia y organizada.
+- **Fecha y hora de emisión en `/proyectos/exportar-xls` (`SaseipFluxUi.exportToXlsBytes`):** El archivo Excel generado añade una fila de encabezado `Fecha y Hora: dd/MM/yyyy HH:mm:ss` debajo del criterio `Cliente:`, conservando las columnas `Email`, `DV Residente` y `Tel. Residente`.

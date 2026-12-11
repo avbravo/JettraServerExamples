@@ -3,8 +3,11 @@ package io.jettra.saseip.web;
 import io.jettra.saseip.web.flux.dashboard.JwtStatusFluxView;
 import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.saseip.web.flux.dashboard.DashboardFluxView;
+import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
 import io.jettra.flux.widgets.Alert;
+import io.jettra.flux.widgets.Column;
+import io.jettra.flux.widgets.Div;
 import io.jettra.flux.widgets.Text;
 import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.client.SaseipApiClient;
@@ -24,6 +27,8 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
@@ -790,11 +795,10 @@ public class App {
             String clienteId = req.getQueryParam("clienteId");
             List<Map<String, Object>> proyectos = apiClient.listProyectos(session.jwtToken(), clienteId);
             List<String> headers = List.of(
-                    "Código", "No.", "Proyecto", "Ubicación", "Teléfono", "Email",
-                    "Residente de Obra", "ID Residente", "DV Residente", "Tel. Residente");
-            List<List<String>> rows = toProyectoExportRows(proyectos);
+                    "Código", "No.", "Proyecto", "Ubicación", "Teléfono", "Email", "Residente de Obra");
+            List<List<Widget>> rows = toProyectoPrintRows(proyectos);
             String clienteSummary = formatProyectoClienteSummary(session.jwtToken(), clienteId);
-            Widget doc = PrintableDocumentViews.buildCatalogPrintView(
+            Widget doc = PrintableDocumentViews.buildCatalogPrintViewWidgets(
                     "HISTORIAL DE PROYECTOS POR CLIENTE",
                     "Catálogo Maestro de Proyectos de Obra",
                     "Cliente: ",
@@ -810,7 +814,9 @@ public class App {
                     "Residente de Obra", "ID Residente", "DV Residente", "Tel. Residente");
             List<List<String>> rows = toProyectoExportRows(proyectos);
             String clienteSummary = "Cliente: " + formatProyectoClienteSummary(session.jwtToken(), clienteId);
-            byte[] xls = SaseipFluxUi.exportToXlsBytes("Proyectos", "Historial de Proyectos por Cliente — SASEIP", clienteSummary, headers, rows);
+            String emittedAt = "Fecha y Hora: " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"));
+            byte[] xls = SaseipFluxUi.exportToXlsBytes(
+                    "Proyectos", "Historial de Proyectos por Cliente — SASEIP", clienteSummary, emittedAt, headers, rows);
             res.contentType("application/vnd.ms-excel; charset=UTF-8")
                     .header("Content-Disposition", "attachment; filename=\"SASEIP_Proyectos.xls\"")
                     .body(xls);
@@ -1642,6 +1648,40 @@ public class App {
                 : ("NATURAL".equalsIgnoreCase(tipo) ? "Cédula" : "RUC/Cédula");
         String dvPart = (!dv.isBlank() && !"0".equals(dv)) ? " DV " + dv : "";
         return fullName + " — " + idLabel + ": " + ident + dvPart;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<List<Widget>> toProyectoPrintRows(List<Map<String, Object>> proyectos) {
+        List<List<Widget>> rows = new ArrayList<>();
+        for (Map<String, Object> p : proyectos) {
+            Map<String, Object> rep = p.get("representante") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+            String repNombre = String.valueOf(rep.getOrDefault("nombreCompleto", "—"));
+            if (repNombre.isBlank()) repNombre = "—";
+            String repIdent = String.valueOf(rep.getOrDefault("identificacion", "—"));
+            if (repIdent.isBlank()) repIdent = "—";
+            String repDv = String.valueOf(rep.getOrDefault("digitoVerificador", "0"));
+            if (repDv.isBlank()) repDv = "0";
+            String repTel = String.valueOf(rep.getOrDefault("telefono", "—"));
+            if (repTel.isBlank()) repTel = "—";
+
+            Widget residenteCell = Column.of(
+                    Div.of(Text.of(repNombre)).modifier(new Modifier().cssClass("print-cell-primary")),
+                    Div.of(Text.of("ID: " + repIdent)).modifier(new Modifier().cssClass("print-cell-sub")),
+                    Div.of(Text.of("DV: " + repDv)).modifier(new Modifier().cssClass("print-cell-sub")),
+                    Div.of(Text.of("Tel: " + repTel)).modifier(new Modifier().cssClass("print-cell-sub"))
+            ).modifier(new Modifier().cssClass("print-cell-stack"));
+
+            rows.add(List.of(
+                    Text.of(String.valueOf(p.getOrDefault("codigoProyecto", ""))),
+                    Text.of(String.valueOf(p.getOrDefault("numeroSecuencial", ""))),
+                    Text.of(String.valueOf(p.getOrDefault("nombreProyecto", ""))),
+                    Text.of(String.valueOf(p.getOrDefault("direccionUbicacion", ""))),
+                    Text.of(String.valueOf(p.getOrDefault("telefono", ""))),
+                    Text.of(String.valueOf(p.getOrDefault("email", ""))),
+                    residenteCell
+            ));
+        }
+        return rows;
     }
 
     @SuppressWarnings("unchecked")

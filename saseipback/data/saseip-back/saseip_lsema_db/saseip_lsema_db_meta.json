@@ -1,7 +1,7 @@
 {
   "databaseName": "saseip_lsema_db",
   "storageMode": "OFF-HEAP",
-  "savedAt": 1796998058664,
+  "savedAt": 1796999775243,
   "memTableUsedBytes": 1152,
   "buckets": ["CategoriasEnsayo", "Clausulas", "Clientes", "Corregimientos", "Cotizaciones", "Distritos", "Empresas", "Facturas", "NormasEnsayo", "OrdenesTrabajo", "Paises", "Provincias", "Proyectos", "Sucursales", "Tecnicos"],
   "bucketSchemas": [
@@ -55,7 +55,8 @@
       {"descripcion":"Agrimensura","activo":true,"id":"CAT-07","_version":1,"_updatedAt":"2026-12-11T13:42:33.318516053Z","codigo":"AGRIMENSURA","_id":"CAT-07"}
     ],
     "Empresas": [
-      {"dv":"0","direccionSedeCentral":"La Villa de Los Santos","id":"6b1adff04ab9aedc2653d193b2a5f52f","ruc":"174252262","_version":2,"_updatedAt":"2026-12-10T21:16:06.175153017Z","nombre":"GRUPO MORENO","siglas":"GM","_id":"6b1adff04ab9aedc2653d193b2a5f52f"}
+      {"dv":"0","direccionSedeCentral":"La Villa de Los Santos","id":"6b1adff04ab9aedc2653d193b2a5f52f","ruc":"174252262","_version":2,"_updatedAt":"2026-12-10T21:16:06.175153017Z","nombre":"GRUPO MORENO","siglas":"GM","_id":"6b1adff04ab9aedc2653d193b2a5f52f"},
+      {"dv":"2","direccionSedeCentral":"3ASD","id":"6b1c0a5f6147f4752b53d193b284fc09","ruc":"ADº","_version":1,"_updatedAt":"2026-12-11T14:36:15.236612648Z","nombre":"REPSU","siglas":"EDS","_id":"6b1c0a5f6147f4752b53d193b284fc09"}
     ],
     "Clausulas": [
       {"_id":"CL-09","texto":"Los resultados de las pruebas se entregarán en Caja.","id":"CL-09","_version":1,"_updatedAt":"2026-12-10T18:41:58.854048829Z","categoriaAsociada":null,"orden":9,"esGeneral":true},
@@ -88,7 +89,7 @@
       {"categoriaDescripcion":"Capacidad de Soporte de Suelo","descripcion":"Penetración Estándar (SPT) y Muestreo con Caña Partida","precioUnitario":180.0,"categoria":"CAPACIDAD_SOPORTE_SUELO","activo":true,"id":"NRM-D1586","_version":1,"sucursalId":"UTP-AZUERO","codigoNorma":"ASTM D1586","_updatedAt":"2026-12-10T18:41:56.834660803Z","_id":"NRM-D1586"}
     ],
     "Proyectos": [
-      {"clienteId":"6b1bff017c1502db9b93235e5da019bd","codigoProyecto":"PRY-0002","direccionUbicacion":"Pedasi los santos","id":"6b1c03aa6147f4752b548693ca84fc08","_updatedAt":"2026-12-11T14:07:38.650437078Z","sucursalId":"UTP-AZUERO","nombreProyecto":"PRUEBAS EN PEDASI","_id":"6b1c03aa6147f4752b548693ca84fc08","email":"d@gmail.com","numeroSecuencial":2,"representante":{"identificacion":"75845-2752","digitoVerificador":"25","nombreCompleto":"Juan perez","telefono":"96755"},"_version":1,"telefono":"958525"},
+      {"clienteId":"6b1bff017c1502db9b93235e5da019bd","codigoProyecto":"PRY-0002","direccionUbicacion":"Pedasi los santos","id":"6b1c03aa6147f4752b548693ca84fc08","_updatedAt":"2026-12-11T14:07:38.681148609Z","sucursalId":"UTP-AZUERO","nombreProyecto":"PRUEBAS EN PEDASI","_id":"6b1c03aa6147f4752b548693ca84fc08","email":"d@gmail.com","numeroSecuencial":2,"representante":{"identificacion":"75845-2752","digitoVerificador":"25","nombreCompleto":"Juan perez","telefono":"96755"},"_version":1,"telefono":"958525"},
       {"clienteId":"6b19b1f289454b7d0d93235e5d46d105","codigoProyecto":"PRY-0001","direccionUbicacion":"Prov. Los Santos, Las Tablas Cabecera","id":"PRY-01","_updatedAt":"2026-12-10T16:19:25.552911261Z","sucursalId":"UTP-AZUERO","nombreProyecto":"Ampliación Sub Estación Las Tablas","_id":"PRY-01","representante":{"identificacion":"7-711-2348","digitoVerificador":"0","nombreCompleto":"Ing. Sheila Vargas","telefono":"6677-8375"},"numeroSecuencial":1,"fax":"","_version":2,"telefono":"6677-83756"}
     ],
     "Corregimientos": [
@@ -151,7 +152,7 @@
     {"bucketName": "Corregimientos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Corregimientos", "pageCount": 1, "recordCount": 5, "totalPageBytes": 1080, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Cotizaciones", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Cotizaciones", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
     {"bucketName": "Distritos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Distritos", "pageCount": 1, "recordCount": 4, "totalPageBytes": 773, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
-    {"bucketName": "Empresas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Empresas", "pageCount": 1, "recordCount": 1, "totalPageBytes": 344, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
+    {"bucketName": "Empresas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Empresas", "pageCount": 1, "recordCount": 2, "totalPageBytes": 609, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Facturas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Facturas", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
     {"bucketName": "NormasEnsayo", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/NormasEnsayo", "pageCount": 1, "recordCount": 10, "totalPageBytes": 3533, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "OrdenesTrabajo", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/OrdenesTrabajo", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},

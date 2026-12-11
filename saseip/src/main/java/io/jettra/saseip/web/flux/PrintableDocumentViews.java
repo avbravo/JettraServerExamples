@@ -269,6 +269,30 @@ public final class PrintableDocumentViews {
                                                List<String> headers,
                                                List<List<String>> rows,
                                                String operadorActual) {
+        List<List<Widget>> widgetRows = new ArrayList<>();
+        if (rows != null) {
+            for (List<String> r : rows) {
+                List<Widget> wr = new ArrayList<>(r.size());
+                for (String cell : r) {
+                    wr.add(Text.of(cell != null ? cell : ""));
+                }
+                widgetRows.add(wr);
+            }
+        }
+        return buildCatalogPrintViewWidgets(title, subtitle, filterLabel, filterSummary, headers, widgetRows, operadorActual);
+    }
+
+    /**
+     * Vista imprimible 100% JettraFlux con celdas enriquecidas ({@link Widget}) que permite
+     * agrupar atributos relacionados en filas apiladas dentro de una misma columna.
+     */
+    public static Widget buildCatalogPrintViewWidgets(String title,
+                                                      String subtitle,
+                                                      String filterLabel,
+                                                      String filterSummary,
+                                                      List<String> headers,
+                                                      List<List<Widget>> widgetRows,
+                                                      String operadorActual) {
         Widget header = docHeader(
                 "Universidad Tecnológica de Panamá — Centro Regional de Azuero",
                 "Laboratorio de Suelos y Ensayo de Materiales (LSEMA) | SASEIP",
@@ -281,7 +305,7 @@ public final class PrintableDocumentViews {
         Div metaBar = Div.of(
                 kv(effectiveLabel, filterSummary != null && !filterSummary.isBlank() ? filterSummary : "Listado completo"),
                 kv("Fecha y Hora: ", fechaHora),
-                kv("Total de registros: ", String.valueOf(rows != null ? rows.size() : 0)),
+                kv("Total de registros: ", String.valueOf(widgetRows != null ? widgetRows.size() : 0)),
                 kv("Emitido por: ", operadorActual != null ? operadorActual : "—")
         );
         metaBar.modifier(new Modifier().cssClass("meta-grid-2 catalog-meta-grid"));
@@ -290,17 +314,7 @@ public final class PrintableDocumentViews {
         for (String h : headers) {
             headerWidgets.add(Text.of(h));
         }
-        List<List<Widget>> widgetRows = new ArrayList<>();
-        if (rows != null) {
-            for (List<String> r : rows) {
-                List<Widget> wr = new ArrayList<>(r.size());
-                for (String cell : r) {
-                    wr.add(Text.of(cell != null ? cell : ""));
-                }
-                widgetRows.add(wr);
-            }
-        }
-        Datatable table = Datatable.ofWidgets(headerWidgets, widgetRows);
+        Datatable table = Datatable.ofWidgets(headerWidgets, widgetRows != null ? widgetRows : List.of());
         table.modifier(new Modifier().cssClass("doc-table catalog-table"));
 
         return wrapPrintableCatalog(header, metaBar, table);
@@ -378,6 +392,9 @@ public final class PrintableDocumentViews {
             .doc-table thead { display: table-header-group; }
             .doc-table tfoot { display: table-footer-group; }
             .doc-table tr { break-inside: avoid; page-break-inside: avoid; }
+            .print-cell-stack { display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+            .print-cell-primary { font-weight: 700; color: #0f172a; }
+            .print-cell-sub { font-size: 10px; color: #334155; }
             .total-bar { display: flex; justify-content: flex-end; gap: 1rem; padding: 8px 10px; background: #f1f5f9; border: 1px solid #cbd5e1; font-size: 13px; margin-bottom: 16px; }
             .grand-total-bar { display: flex; justify-content: space-between; padding: 10px 12px; background: #0f172a; color: #fff; font-weight: 800; font-size: 13px; border-radius: 4px; }
             .info-box { background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 6px; padding: 10px; font-size: 12px; line-height: 1.6; margin-bottom: 20px; }
