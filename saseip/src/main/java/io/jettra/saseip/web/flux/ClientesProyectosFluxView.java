@@ -389,6 +389,7 @@ public final class ClientesProyectosFluxView {
 
         JettraFluxSelect createClientSelect = SaseipFluxUi.select("pry-cliente-create", "clienteId").required(true);
         JettraFluxSelect filterClientSelect = SaseipFluxUi.selectCompact("clienteId", "min-width: 190px; width: auto;");
+        filterClientSelect.onChange("this.form.submit()");
         filterClientSelect.addOption("", SaseipMessages.get("proyectos.filter.all"), selectedClienteId == null || selectedClienteId.isBlank());
 
         for (Map<String, Object> c : clientes) {

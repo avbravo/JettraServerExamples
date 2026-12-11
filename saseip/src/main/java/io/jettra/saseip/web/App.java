@@ -793,12 +793,12 @@ public class App {
                     "Código", "No.", "Proyecto", "Ubicación", "Teléfono", "Email",
                     "Residente de Obra", "ID Residente", "DV Residente", "Tel. Residente");
             List<List<String>> rows = toProyectoExportRows(proyectos);
-            String filterSummary = (clienteId != null && !clienteId.isBlank())
-                    ? "Cliente ID: " + clienteId : "Todos los clientes (listado completo)";
+            String clienteSummary = formatProyectoClienteSummary(session.jwtToken(), clienteId);
             Widget doc = PrintableDocumentViews.buildCatalogPrintView(
                     "HISTORIAL DE PROYECTOS POR CLIENTE",
                     "Catálogo Maestro de Proyectos de Obra",
-                    filterSummary, headers, rows, session.username());
+                    "Cliente: ",
+                    clienteSummary, headers, rows, session.username());
             res.html(fluxRenderer.render(doc, "SASEIP — Listado de Proyectos"));
         }));
 
@@ -809,9 +809,8 @@ public class App {
                     "Código", "No.", "Proyecto", "Ubicación", "Teléfono", "Email",
                     "Residente de Obra", "ID Residente", "DV Residente", "Tel. Residente");
             List<List<String>> rows = toProyectoExportRows(proyectos);
-            String filterSummary = (clienteId != null && !clienteId.isBlank())
-                    ? "Filtro aplicado — Cliente ID: " + clienteId : "Listado completo de proyectos";
-            byte[] xls = SaseipFluxUi.exportToXlsBytes("Proyectos", "Historial de Proyectos por Cliente — SASEIP", filterSummary, headers, rows);
+            String clienteSummary = "Cliente: " + formatProyectoClienteSummary(session.jwtToken(), clienteId);
+            byte[] xls = SaseipFluxUi.exportToXlsBytes("Proyectos", "Historial de Proyectos por Cliente — SASEIP", clienteSummary, headers, rows);
             res.contentType("application/vnd.ms-excel; charset=UTF-8")
                     .header("Content-Disposition", "attachment; filename=\"SASEIP_Proyectos.xls\"")
                     .body(xls);
@@ -1602,6 +1601,47 @@ public class App {
             ));
         }
         return rows;
+    }
+
+    private String formatProyectoClienteSummary(String jwtToken, String clienteId) {
+        if (clienteId == null || clienteId.isBlank()) {
+            return "Todos los clientes (listado completo)";
+        }
+        Map<String, Object> cli = null;
+        try {
+            Map<String, Object> fetched = apiClient.getCliente(jwtToken, clienteId);
+            if (fetched != null && !fetched.isEmpty() && !fetched.containsKey("error")) {
+                cli = fetched;
+            }
+        } catch (Exception ignored) {
+        }
+        if (cli == null) {
+            cli = findById(apiClient.listClientes(jwtToken, null), clienteId);
+        }
+        if (cli == null) {
+            return clienteId;
+        }
+        String tipo = String.valueOf(cli.getOrDefault("tipoCliente", "")).trim();
+        String nombre = String.valueOf(cli.getOrDefault("nombreORazonSocial", "")).trim();
+        String apellido = String.valueOf(cli.getOrDefault("apellido", "")).trim();
+        String ident = String.valueOf(cli.getOrDefault("identificacion", "")).trim();
+        String dv = String.valueOf(cli.getOrDefault("digitoVerificador", "")).trim();
+
+        String fullName = nombre;
+        if (!"JURIDICO".equalsIgnoreCase(tipo) && !apellido.isBlank()) {
+            fullName = (nombre + " " + apellido).trim();
+        }
+        if (fullName.isBlank()) {
+            fullName = clienteId;
+        }
+        if (ident.isBlank()) {
+            return fullName;
+        }
+        String idLabel = "JURIDICO".equalsIgnoreCase(tipo)
+                ? "RUC"
+                : ("NATURAL".equalsIgnoreCase(tipo) ? "Cédula" : "RUC/Cédula");
+        String dvPart = (!dv.isBlank() && !"0".equals(dv)) ? " DV " + dv : "";
+        return fullName + " — " + idLabel + ": " + ident + dvPart;
     }
 
     @SuppressWarnings("unchecked")

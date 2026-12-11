@@ -12,6 +12,8 @@ import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -241,6 +243,8 @@ public final class PrintableDocumentViews {
         return wrapPrintable(header, metaGrid, table, grandTotalBar, footerSig);
     }
 
+    private static final DateTimeFormatter PRINT_DATE_TIME_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+
     /**
      * Vista imprimible 100% JettraFlux para listados completos o filtrados de catálogos
      * (Proyectos, Técnicos, Normas ASTM/AASHTO).
@@ -251,18 +255,36 @@ public final class PrintableDocumentViews {
                                                List<String> headers,
                                                List<List<String>> rows,
                                                String operadorActual) {
+        return buildCatalogPrintView(title, subtitle, "Filtro aplicado: ", filterSummary, headers, rows, operadorActual);
+    }
+
+    /**
+     * Vista imprimible 100% JettraFlux con etiqueta configurable para el criterio de filtro,
+     * fecha y hora de emisión y paginación multipágina para reportes con gran volumen de filas.
+     */
+    public static Widget buildCatalogPrintView(String title,
+                                               String subtitle,
+                                               String filterLabel,
+                                               String filterSummary,
+                                               List<String> headers,
+                                               List<List<String>> rows,
+                                               String operadorActual) {
         Widget header = docHeader(
                 "Universidad Tecnológica de Panamá — Centro Regional de Azuero",
                 "Laboratorio de Suelos y Ensayo de Materiales (LSEMA) | SASEIP",
                 subtitle,
                 title);
 
+        String effectiveLabel = (filterLabel != null && !filterLabel.isBlank()) ? filterLabel : "Filtro aplicado: ";
+        String fechaHora = LocalDateTime.now().format(PRINT_DATE_TIME_FMT);
+
         Div metaBar = Div.of(
-                kv("Filtro aplicado: ", filterSummary != null && !filterSummary.isBlank() ? filterSummary : "Listado completo"),
+                kv(effectiveLabel, filterSummary != null && !filterSummary.isBlank() ? filterSummary : "Listado completo"),
+                kv("Fecha y Hora: ", fechaHora),
                 kv("Total de registros: ", String.valueOf(rows != null ? rows.size() : 0)),
                 kv("Emitido por: ", operadorActual != null ? operadorActual : "—")
         );
-        metaBar.modifier(new Modifier().cssClass("meta-grid-3"));
+        metaBar.modifier(new Modifier().cssClass("meta-grid-2 catalog-meta-grid"));
 
         List<Widget> headerWidgets = new ArrayList<>();
         for (String h : headers) {
@@ -279,9 +301,23 @@ public final class PrintableDocumentViews {
             }
         }
         Datatable table = Datatable.ofWidgets(headerWidgets, widgetRows);
-        table.modifier(new Modifier().cssClass("doc-table"));
+        table.modifier(new Modifier().cssClass("doc-table catalog-table"));
 
-        return wrapPrintable(header, metaBar, table);
+        return wrapPrintableCatalog(header, metaBar, table);
+    }
+
+    private static Widget wrapPrintableCatalog(Widget... sheetChildren) {
+        Widget styles = RawHtml.of(getPrintStyles());
+        Button printBtn = SaseipFluxUi.actionButton("🖨️ Imprimir / Guardar PDF", "window.print()", "btn-print");
+        Div toolbar = Div.of(printBtn);
+        toolbar.modifier(new Modifier().cssClass("toolbar catalog-toolbar no-print"));
+
+        Div sheet = Div.of(sheetChildren);
+        sheet.modifier(new Modifier().cssClass("sheet catalog-sheet"));
+
+        Div root = Div.of(styles, toolbar, sheet);
+        root.modifier(new Modifier().cssClass("print-page"));
+        return root;
     }
 
     private static Widget docHeader(String title, String line1, String line2, String subtitle) {
@@ -326,16 +362,22 @@ public final class PrintableDocumentViews {
           <style>
             .print-page { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'; background: #f1f5f9; color: #0f172a; min-height: 100vh; padding: 24px; box-sizing: border-box; }
             .toolbar { max-width: 860px; margin: 0 auto 12px auto; text-align: right; }
+            .catalog-toolbar { max-width: 1120px; }
             .btn-print { background: #4f46e5; color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; }
             .sheet { max-width: 860px; margin: 0 auto; background: #fff; padding: 32px; border-radius: 10px; border: 1px solid #cbd5e1; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+            .catalog-sheet { max-width: 1120px; }
             .doc-header { text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 16px; font-size: 12px; }
             .doc-title { font-weight: 800; font-size: 16px; }
             .doc-subtitle { font-weight: 800; font-size: 14px; margin-top: 4px; }
             .meta-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; font-size: 12px; margin-bottom: 16px; }
-            .meta-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; font-size: 12px; margin-bottom: 16px; }
+            .meta-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 16px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; font-size: 12px; margin-bottom: 16px; }
             .doc-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 10px; }
-            .doc-table th, .doc-table td { border: 1px solid #cbd5e1; padding: 6px 8px; }
+            .catalog-table { font-size: 11px; }
+            .doc-table th, .doc-table td { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top; word-break: break-word; overflow-wrap: anywhere; }
             .doc-table th { background: #e2e8f0; text-align: left; }
+            .doc-table thead { display: table-header-group; }
+            .doc-table tfoot { display: table-footer-group; }
+            .doc-table tr { break-inside: avoid; page-break-inside: avoid; }
             .total-bar { display: flex; justify-content: flex-end; gap: 1rem; padding: 8px 10px; background: #f1f5f9; border: 1px solid #cbd5e1; font-size: 13px; margin-bottom: 16px; }
             .grand-total-bar { display: flex; justify-content: space-between; padding: 10px 12px; background: #0f172a; color: #fff; font-weight: 800; font-size: 13px; border-radius: 4px; }
             .info-box { background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 6px; padding: 10px; font-size: 12px; line-height: 1.6; margin-bottom: 20px; }
@@ -347,7 +389,24 @@ public final class PrintableDocumentViews {
             .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
             .right { text-align: right; }
             .center { text-align: center; }
-            @media print { .no-print { display: none !important; } .print-page { background: #fff; padding: 0; } .sheet { border: none; box-shadow: none; padding: 0; } }
+            @page {
+              margin: 12mm 10mm 14mm 10mm;
+              @bottom-left { content: "SASEIP / LSEMA — UTP Azuero"; font-size: 8.5pt; color: #475569; }
+              @bottom-right { content: "Página " counter(page) " de " counter(pages); font-size: 8.5pt; color: #475569; }
+            }
+            @media print {
+              .no-print { display: none !important; }
+              .print-page { background: #fff; padding: 0; min-height: auto; }
+              .sheet, .catalog-sheet { max-width: none !important; width: 100% !important; border: none; box-shadow: none; padding: 0; margin: 0; overflow: visible !important; }
+              .doc-header { break-after: avoid; page-break-after: avoid; }
+              .meta-grid-2, .meta-grid-3 { break-inside: avoid; page-break-inside: avoid; break-after: avoid; page-break-after: avoid; }
+              .doc-table { page-break-inside: auto; break-inside: auto; font-size: 9.5pt; }
+              .catalog-table { font-size: 8.5pt; }
+              .doc-table thead { display: table-header-group; }
+              .doc-table tfoot { display: table-footer-group; }
+              .doc-table tr { break-inside: avoid; page-break-inside: avoid; }
+              .doc-table th, .doc-table td { padding: 4px 6px; }
+            }
           </style>
         """;
     }

@@ -326,6 +326,7 @@ public class SaseipWebTest {
                     "id", cid, "tipoCliente", "NATURAL",
                     "identificacion", "7-700-" + String.format("%04d", i),
                     "digitoVerificador", "0", "nombreORazonSocial", "Cliente Paginado " + i,
+                    "apellido", "Pérez",
                     "correoElectronico", "cliente" + i + "@lsema.utp.pa",
                     "telefono", "6600-00" + String.format("%02d", i), "direccionCompleta", "Chitré")));
         }
@@ -735,6 +736,8 @@ public class SaseipWebTest {
         assertEquals(200, pryEditView.statusCode());
         assertTrue(pryEditView.body().contains("id=\"proyecto-form-modal\"") && pryEditView.body().contains("display:flex;")
                 && pryEditView.body().contains("action=\"/proyectos/editar\""));
+        assertTrue(pryPage1.body().contains("name=\"clienteId\"") && pryPage1.body().contains("onchange=\"this.form.submit()\""),
+                "RF-16 Accion-0: SelectOne Clientes en /proyectos debe auto-filtrar al cambiar sin presionar Filtrar");
         assertTrue(pryPage1.body().contains("id=\"pry-email\"") && pryPage1.body().contains("name=\"email\""),
                 "RF-16: /proyectos debe mostrar el campo email en lugar de fax");
         assertFalse(pryPage1.body().contains("name=\"fax\""),
@@ -742,9 +745,25 @@ public class SaseipWebTest {
         assertTrue(pryPage1.body().contains("obra.lt@insteling.pa"),
                 "RF-16: /proyectos debe mostrar el email del proyecto");
         assertTrue(pryPage1.body().contains("🖨️ Imprimir") && pryPage1.body().contains("📥 Exportar XLS"));
+        HttpResponse<String> pryPrintAll = getWithCookie("/proyectos/imprimir", cookieOp1);
+        assertEquals(200, pryPrintAll.statusCode());
+        assertTrue(pryPrintAll.body().contains("Cliente: ") && pryPrintAll.body().contains("Todos los clientes (listado completo)")
+                        && !pryPrintAll.body().contains("Filtro aplicado: "),
+                "RF-16 Accion-1: /proyectos/imprimir sin filtro debe mostrar Cliente: Todos los clientes (listado completo)");
+        assertTrue(pryPrintAll.body().contains("Fecha y Hora: ")
+                        && pryPrintAll.body().contains("display: table-header-group;")
+                        && pryPrintAll.body().contains("counter(page)")
+                        && pryPrintAll.body().contains("break-inside: avoid;"),
+                "RF-16 Accion-1: /proyectos/imprimir debe incluir Fecha y Hora y estilos de paginación multipágina");
         HttpResponse<String> pryPrint = getWithCookie("/proyectos/imprimir?clienteId=CLI-01", cookieOp1);
         assertEquals(200, pryPrint.statusCode());
         assertTrue(pryPrint.body().contains("Sub Estación Las Tablas") && !pryPrint.body().contains("Obra Paginada 2"));
+        assertTrue(pryPrint.body().contains("Cliente: ")
+                        && pryPrint.body().contains("Instel Actualizado S.A.")
+                        && pryPrint.body().contains("155650059-2-2017")
+                        && !pryPrint.body().contains("Cliente ID:")
+                        && !pryPrint.body().contains("Filtro aplicado: "),
+                "RF-16 Accion-1: /proyectos/imprimir con cliente jurídico debe mostrar nombre y RUC sin Cliente ID");
         assertTrue(pryPrint.body().contains("Email")
                         && pryPrint.body().contains("DV Residente")
                         && pryPrint.body().contains("Tel. Residente")
@@ -752,10 +771,24 @@ public class SaseipWebTest {
                         && pryPrint.body().contains(">42<")
                         && pryPrint.body().contains("6677-8375"),
                 "RF-16 Accion-3: /proyectos/imprimir debe incluir Email, DV y Teléfono del residente de obra");
+        HttpResponse<String> pryPrintNat = getWithCookie("/proyectos/imprimir?clienteId=CLI-02", cookieOp1);
+        assertEquals(200, pryPrintNat.statusCode());
+        assertTrue(pryPrintNat.body().contains("Cliente Paginado 2 Pérez") && pryPrintNat.body().contains("7-700-0002"),
+                "RF-16 Accion-1: /proyectos/imprimir con cliente natural debe incluir apellido y cédula");
+        HttpResponse<String> pryXlsAll = getWithCookie("/proyectos/exportar-xls", cookieOp1);
+        assertEquals(200, pryXlsAll.statusCode());
+        assertTrue(pryXlsAll.body().contains("Cliente: Todos los clientes (listado completo)")
+                        && !pryXlsAll.body().contains("Filtro aplicado"),
+                "RF-16 Accion-2: /proyectos/exportar-xls sin filtro debe mostrar Cliente: Todos los clientes (listado completo)");
         HttpResponse<String> pryXls = getWithCookie("/proyectos/exportar-xls?clienteId=CLI-01", cookieOp1);
         assertEquals(200, pryXls.statusCode());
         assertTrue(pryXls.headers().firstValue("Content-Type").orElse("").contains("application/vnd.ms-excel"));
         assertTrue(pryXls.body().contains("<Workbook") && pryXls.body().contains("Sub Estación Las Tablas"));
+        assertTrue(pryXls.body().contains("Cliente: Instel Actualizado S.A.")
+                        && pryXls.body().contains("155650059-2-2017")
+                        && !pryXls.body().contains("Cliente ID:")
+                        && !pryXls.body().contains("Filtro aplicado"),
+                "RF-16 Accion-2: /proyectos/exportar-xls con cliente debe mostrar nombre y RUC sin Cliente ID");
         assertTrue(pryXls.body().contains("Email")
                         && pryXls.body().contains("DV Residente")
                         && pryXls.body().contains("Tel. Residente")
@@ -763,6 +796,10 @@ public class SaseipWebTest {
                         && pryXls.body().contains(">42<")
                         && pryXls.body().contains("6677-8375"),
                 "RF-16 Accion-4: /proyectos/exportar-xls debe incluir Email, DV y Teléfono del residente de obra");
+        HttpResponse<String> pryXlsNat = getWithCookie("/proyectos/exportar-xls?clienteId=CLI-02", cookieOp1);
+        assertEquals(200, pryXlsNat.statusCode());
+        assertTrue(pryXlsNat.body().contains("Cliente: Cliente Paginado 2 Pérez") && pryXlsNat.body().contains("7-700-0002"),
+                "RF-16 Accion-2: /proyectos/exportar-xls con cliente natural debe incluir apellido y cédula");
         assertEquals(302, postFormWithCookie("/proyectos/editar", cookieOp1,
                 "proyectoId=PRY-01&clienteId=CLI-01&nombreProyecto=Sub+Estacion+Editada&email=nuevo.proyecto@utp.ac.pa&representanteNombre=Ing+Test&representanteIdentificacion=7-1-1&representanteDv=19&representanteTelefono=6611-2233").statusCode());
         HttpResponse<String> pryAfterEdit = getWithCookie("/proyectos?size=5&page=1", cookieOp1);
