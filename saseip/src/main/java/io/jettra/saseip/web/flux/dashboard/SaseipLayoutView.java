@@ -16,11 +16,14 @@ import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.EffectivePermissions;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Plantilla responsiva pura en **JettraFlux** para SASEIP / LSEMA (UTP Azuero),
@@ -37,10 +40,17 @@ public class SaseipLayoutView extends FluxView {
     private final String flashSuccess;
     private final String flashError;
     private final Widget contentWidget;
+    private final EffectivePermissions permissions;
 
     public SaseipLayoutView(String pageTitle, String activeMenu, UserSession session,
                             String backendUrl, String flashSuccess, String flashError,
                             Widget contentWidget) {
+        this(pageTitle, activeMenu, session, backendUrl, flashSuccess, flashError, contentWidget, EffectivePermissions.allowAll());
+    }
+
+    public SaseipLayoutView(String pageTitle, String activeMenu, UserSession session,
+                            String backendUrl, String flashSuccess, String flashError,
+                            Widget contentWidget, EffectivePermissions permissions) {
         this.pageTitle = pageTitle != null ? pageTitle : "SASEIP / LSEMA";
         this.activeMenu = activeMenu != null ? activeMenu : "dashboard";
         this.session = session;
@@ -48,6 +58,7 @@ public class SaseipLayoutView extends FluxView {
         this.flashSuccess = flashSuccess;
         this.flashError = flashError;
         this.contentWidget = contentWidget;
+        this.permissions = permissions != null ? permissions : EffectivePermissions.allowAll();
     }
 
     @Override
@@ -174,48 +185,52 @@ public class SaseipLayoutView extends FluxView {
         );
         banner.modifier(new Modifier().cssClass("flux-sidebar-banner"));
 
-        // RF-21 + RF-22: Menú izquierdo colapsable por categorías (expandidas de manera predeterminada)
-        Widget secOrganizacion = collapsibleMenuCategory("organizacion", SaseipMessages.get("layout.menu.group.organizacion"),
-                navLink("/institutions", SaseipMessages.get("layout.menu.institutions"), isActive("institutions")),
-                navLink("/campus", SaseipMessages.get("layout.menu.campus"), isActive("campus")),
-                navLink("/departaments", SaseipMessages.get("layout.menu.departaments"), isActive("departaments")),
-                navLink("/usuarios", SaseipMessages.get("layout.menu.usuarios"), isActive("usuarios"))
+        // RF-21 + RF-22 + RF-26: Menú izquierdo colapsable filtrado por permisos efectivos del rol
+        List<Widget> sidebarItems = new ArrayList<>();
+        sidebarItems.add(banner);
+
+        addCategoryIfAllowed(sidebarItems, "MENU_ORGANIZACION", "organizacion", SaseipMessages.get("layout.menu.group.organizacion"),
+                permittedLink("SUBMENU_INSTITUTIONS", "/institutions", SaseipMessages.get("layout.menu.institutions"), isActive("institutions")),
+                permittedLink("SUBMENU_CAMPUS", "/campus", SaseipMessages.get("layout.menu.campus"), isActive("campus")),
+                permittedLink("SUBMENU_DEPARTAMENTS", "/departaments", SaseipMessages.get("layout.menu.departaments"), isActive("departaments")),
+                permittedLink("SUBMENU_USUARIOS", "/usuarios", SaseipMessages.get("layout.menu.usuarios"), isActive("usuarios")),
+                permittedLink("SUBMENU_PERMISOS", "/permisos", SaseipMessages.get("layout.menu.permisos"), isActive("permisos"))
         );
 
-        Widget secGeneral = collapsibleMenuCategory("general", SaseipMessages.get("layout.menu.group.general"),
-                navLink("/dashboard", SaseipMessages.get("layout.menu.dashboard"), isActive("dashboard")),
-                navLink("/empresas", SaseipMessages.get("layout.menu.empresas"), isActive("empresas")),
-                navLink("/sucursales", SaseipMessages.get("layout.menu.sucursales"), isActive("sucursales")),
-                navLink("/produccion", SaseipMessages.get("layout.menu.produccion"), isActive("produccion")),
-                navLink("/clientes", SaseipMessages.get("layout.menu.clientes"), isActive("clientes")),
-                navLink("/proyectos", SaseipMessages.get("layout.menu.proyectos"), isActive("proyectos")),
-                navLink("/acuerdos", SaseipMessages.get("layout.menu.acuerdos"), isActive("acuerdos")),
-                navLink("/tecnicos", SaseipMessages.get("layout.menu.tecnicos"), isActive("tecnicos"))
+        addCategoryIfAllowed(sidebarItems, "MENU_OPERACION_LSEMA", "general", SaseipMessages.get("layout.menu.group.general"),
+                permittedLink("SUBMENU_DASHBOARD", "/dashboard", SaseipMessages.get("layout.menu.dashboard"), isActive("dashboard")),
+                permittedLink("SUBMENU_EMPRESAS", "/empresas", SaseipMessages.get("layout.menu.empresas"), isActive("empresas")),
+                permittedLink("SUBMENU_SUCURSALES", "/sucursales", SaseipMessages.get("layout.menu.sucursales"), isActive("sucursales")),
+                permittedLink("SUBMENU_PRODUCCION", "/produccion", SaseipMessages.get("layout.menu.produccion"), isActive("produccion")),
+                permittedLink("SUBMENU_CLIENTES", "/clientes", SaseipMessages.get("layout.menu.clientes"), isActive("clientes")),
+                permittedLink("SUBMENU_PROYECTOS", "/proyectos", SaseipMessages.get("layout.menu.proyectos"), isActive("proyectos")),
+                permittedLink("SUBMENU_ACUERDOS", "/acuerdos", SaseipMessages.get("layout.menu.acuerdos"), isActive("acuerdos")),
+                permittedLink("SUBMENU_TECNICOS", "/tecnicos", SaseipMessages.get("layout.menu.tecnicos"), isActive("tecnicos"))
         );
 
-        Widget secGeo = collapsibleMenuCategory("geografia", SaseipMessages.get("layout.menu.group.geografia"),
-                navLink("/paises", SaseipMessages.get("layout.menu.paises"), isActive("paises")),
-                navLink("/provincias", SaseipMessages.get("layout.menu.provincias"), isActive("provincias")),
-                navLink("/distritos", SaseipMessages.get("layout.menu.distritos"), isActive("distritos")),
-                navLink("/corregimientos", SaseipMessages.get("layout.menu.corregimientos"), isActive("corregimientos"))
+        addCategoryIfAllowed(sidebarItems, "MENU_GEOGRAFIA", "geografia", SaseipMessages.get("layout.menu.group.geografia"),
+                permittedLink("SUBMENU_PAISES", "/paises", SaseipMessages.get("layout.menu.paises"), isActive("paises")),
+                permittedLink("SUBMENU_PROVINCIAS", "/provincias", SaseipMessages.get("layout.menu.provincias"), isActive("provincias")),
+                permittedLink("SUBMENU_DISTRITOS", "/distritos", SaseipMessages.get("layout.menu.distritos"), isActive("distritos")),
+                permittedLink("SUBMENU_CORREGIMIENTOS", "/corregimientos", SaseipMessages.get("layout.menu.corregimientos"), isActive("corregimientos"))
         );
 
-        Widget secCentro = collapsibleMenuCategory("centro", SaseipMessages.get("layout.menu.group.centro"),
-                navLink("/centro-ei/cotizaciones", SaseipMessages.get("layout.menu.cotizaciones"), isActive("cotizaciones")),
-                navLink("/centro-ei/ordenes", SaseipMessages.get("layout.menu.ordenes"), isActive("ordenes")),
-                navLink("/categoriaensayo", SaseipMessages.get("layout.menu.categoriaensayo"), isActive("categoriaensayo")),
-                navLink("/normas", SaseipMessages.get("layout.menu.normas"), isActive("normas")),
-                navLink("/centro-ei/facturas", SaseipMessages.get("layout.menu.facturas"), isActive("facturas"))
+        addCategoryIfAllowed(sidebarItems, "MENU_CENTRO_EI", "centro", SaseipMessages.get("layout.menu.group.centro"),
+                permittedLink("SUBMENU_COTIZACIONES", "/centro-ei/cotizaciones", SaseipMessages.get("layout.menu.cotizaciones"), isActive("cotizaciones")),
+                permittedLink("SUBMENU_ORDENES", "/centro-ei/ordenes", SaseipMessages.get("layout.menu.ordenes"), isActive("ordenes")),
+                permittedLink("SUBMENU_CATEGORIAENSAYO", "/categoriaensayo", SaseipMessages.get("layout.menu.categoriaensayo"), isActive("categoriaensayo")),
+                permittedLink("SUBMENU_NORMAS", "/normas", SaseipMessages.get("layout.menu.normas"), isActive("normas")),
+                permittedLink("SUBMENU_FACTURAS", "/centro-ei/facturas", SaseipMessages.get("layout.menu.facturas"), isActive("facturas"))
         );
 
-        Widget secReportes = collapsibleMenuCategory("reportes", SaseipMessages.get("layout.menu.group.reportes"),
-                navLink("/informes", SaseipMessages.get("layout.menu.informes"), isActive("informes")),
-                navLink("/agrimensura", SaseipMessages.get("layout.menu.agrimensura"), isActive("agrimensura"))
+        addCategoryIfAllowed(sidebarItems, "MENU_INFORMES", "reportes", SaseipMessages.get("layout.menu.group.reportes"),
+                permittedLink("SUBMENU_INFORMES", "/informes", SaseipMessages.get("layout.menu.informes"), isActive("informes")),
+                permittedLink("SUBMENU_AGRIMENSURA", "/agrimensura", SaseipMessages.get("layout.menu.agrimensura"), isActive("agrimensura"))
         );
 
-        Widget secBackend = collapsibleMenuCategory("backend", SaseipMessages.get("layout.menu.group.backend"),
-                navLink("/jwt-status", SaseipMessages.get("layout.menu.jwt_status"), isActive("jwt-status")),
-                externalNavLink(backendUrl + "/swagger-ui", SaseipMessages.get("layout.menu.swagger"))
+        addCategoryIfAllowed(sidebarItems, "MENU_BACKEND", "backend", SaseipMessages.get("layout.menu.group.backend"),
+                permittedLink("SUBMENU_JWT_STATUS", "/jwt-status", SaseipMessages.get("layout.menu.jwt_status"), isActive("jwt-status")),
+                permissions.hasMenuAccess("MENU_BACKEND") ? externalNavLink(backendUrl + "/swagger-ui", SaseipMessages.get("layout.menu.swagger")) : null
         );
 
         Div sipafNote = Div.of(
@@ -223,11 +238,32 @@ public class SaseipLayoutView extends FluxView {
                 Div.of(Text.of(SaseipMessages.get("layout.sipaf.caja")))
         );
         sipafNote.modifier(new Modifier().cssClass("flux-sipaf-note"));
+        sidebarItems.add(sipafNote);
 
-        Div sidebar = Div.of(banner, secOrganizacion, secGeneral, secGeo, secCentro, secReportes, secBackend, sipafNote);
+        Div sidebar = Div.of(sidebarItems.toArray(new Widget[0]));
         sidebar.id("appSidebar");
         sidebar.modifier(new Modifier().cssClass("ui-layout-left flux-layout-left"));
         return sidebar;
+    }
+
+    private void addCategoryIfAllowed(List<Widget> target, String menuCode, String groupId, String headingText, Widget... links) {
+        if (!permissions.hasMenuAccess(menuCode)) {
+            return;
+        }
+        List<Widget> visible = new ArrayList<>();
+        for (Widget w : links) {
+            if (w != null) visible.add(w);
+        }
+        if (!visible.isEmpty()) {
+            target.add(collapsibleMenuCategory(groupId, headingText, visible.toArray(new Widget[0])));
+        }
+    }
+
+    private Widget permittedLink(String submenuCode, String href, String label, boolean active) {
+        if (!permissions.hasSubmenuAccess(submenuCode)) {
+            return null;
+        }
+        return navLink(href, label, active);
     }
 
     private Widget collapsibleMenuCategory(String groupId, String headingText, Widget... links) {
@@ -275,18 +311,18 @@ public class SaseipLayoutView extends FluxView {
 
         Div toolbarLeft = Div.of(titleRow, subtitle);
 
-        // Pestañas rápidas responsivas (mismo estilo FluxTemplateView)
-        Div tabs = Div.of(
-                tabLink("/dashboard", SaseipMessages.get("layout.tab.dashboard"), isActive("dashboard")),
-                tabLink("/empresas", SaseipMessages.get("layout.tab.empresas"), isActive("empresas")),
-                tabLink("/sucursales", SaseipMessages.get("layout.tab.sucursales"), isActive("sucursales")),
-                tabLink("/clientes", SaseipMessages.get("layout.tab.clientes"), isActive("clientes")),
-                tabLink("/proyectos", SaseipMessages.get("layout.tab.proyectos"), isActive("proyectos")),
-                tabLink("/centro-ei/cotizaciones", SaseipMessages.get("layout.tab.cotizaciones"), isActive("cotizaciones")),
-                tabLink("/centro-ei/ordenes", SaseipMessages.get("layout.tab.ordenes"), isActive("ordenes")),
-                tabLink("/centro-ei/facturas", SaseipMessages.get("layout.tab.facturas"), isActive("facturas")),
-                tabLink("/informes", SaseipMessages.get("layout.tab.informes"), isActive("informes"))
-        );
+        // Pestañas rápidas responsivas filtradas por permisos efectivos (RF-26)
+        List<Widget> tabWidgets = new ArrayList<>();
+        if (permissions.canRead("dashboard")) tabWidgets.add(tabLink("/dashboard", SaseipMessages.get("layout.tab.dashboard"), isActive("dashboard")));
+        if (permissions.canRead("empresas")) tabWidgets.add(tabLink("/empresas", SaseipMessages.get("layout.tab.empresas"), isActive("empresas")));
+        if (permissions.canRead("sucursales")) tabWidgets.add(tabLink("/sucursales", SaseipMessages.get("layout.tab.sucursales"), isActive("sucursales")));
+        if (permissions.canRead("clientes")) tabWidgets.add(tabLink("/clientes", SaseipMessages.get("layout.tab.clientes"), isActive("clientes")));
+        if (permissions.canRead("proyectos")) tabWidgets.add(tabLink("/proyectos", SaseipMessages.get("layout.tab.proyectos"), isActive("proyectos")));
+        if (permissions.canRead("cotizaciones")) tabWidgets.add(tabLink("/centro-ei/cotizaciones", SaseipMessages.get("layout.tab.cotizaciones"), isActive("cotizaciones")));
+        if (permissions.canRead("ordenes")) tabWidgets.add(tabLink("/centro-ei/ordenes", SaseipMessages.get("layout.tab.ordenes"), isActive("ordenes")));
+        if (permissions.canRead("facturas")) tabWidgets.add(tabLink("/centro-ei/facturas", SaseipMessages.get("layout.tab.facturas"), isActive("facturas")));
+        if (permissions.canRead("informes")) tabWidgets.add(tabLink("/informes", SaseipMessages.get("layout.tab.informes"), isActive("informes")));
+        Div tabs = Div.of(tabWidgets.toArray(new Widget[0]));
         tabs.modifier(new Modifier().cssClass("flux-tabs"));
 
         Div toolbar = Div.of(toolbarLeft, tabs);
@@ -304,9 +340,32 @@ public class SaseipLayoutView extends FluxView {
                     .modifier(new Modifier().cssClass("alert-error"));
         }
 
-        Div contentSurface = Div.of(flashBox, contentWidget != null ? contentWidget : Div.of());
+        // RF-26: Banner de solo lectura y refuerzo declarativo de acciones CRUD en el formulario activo
+        EffectivePermissions.FormCrud activeFormPerm = permissions.form(activeMenu);
+        List<Widget> surfaceChildren = new ArrayList<>();
+        surfaceChildren.add(flashBox);
+        if (permissions.enforced() && activeFormPerm.isReadOnly()
+                && !"dashboard".equalsIgnoreCase(activeMenu)
+                && !"informes".equalsIgnoreCase(activeMenu)
+                && !"jwt-status".equalsIgnoreCase(activeMenu)) {
+            surfaceChildren.add(Alert.of(Text.of(SaseipMessages.get("permisos.readonly.banner")))
+                    .severity("info")
+                    .modifier(new Modifier().cssClass("alert-info saseip-readonly-banner")));
+        }
+        surfaceChildren.add(contentWidget != null ? contentWidget : Div.of());
+        if (permissions.enforced() && activeFormPerm.canRead()
+                && (!activeFormPerm.canCreate() || !activeFormPerm.canEdit() || !activeFormPerm.canDelete())) {
+            surfaceChildren.add(RawScript.of(buildCrudEnforcementScript(activeFormPerm)));
+        }
+
+        Div contentSurface = Div.of(surfaceChildren.toArray(new Widget[0]));
         contentSurface.id("fluxContentSurface");
-        contentSurface.modifier(new Modifier().cssClass("ui-card flux-content-surface"));
+        contentSurface.modifier(new Modifier()
+                .cssClass("ui-card flux-content-surface")
+                .attribute("data-perm-read", String.valueOf(activeFormPerm.canRead()))
+                .attribute("data-perm-create", String.valueOf(activeFormPerm.canCreate()))
+                .attribute("data-perm-edit", String.valueOf(activeFormPerm.canEdit()))
+                .attribute("data-perm-delete", String.valueOf(activeFormPerm.canDelete())));
 
         Div center = Div.of(toolbar, contentSurface);
         center.modifier(new Modifier().cssClass("ui-layout-center flux-layout-center"));
@@ -346,6 +405,53 @@ public class SaseipLayoutView extends FluxView {
 
     private boolean isActive(String key) {
         return key.equalsIgnoreCase(activeMenu);
+    }
+
+    private static String buildCrudEnforcementScript(EffectivePermissions.FormCrud fp) {
+        return """
+            (function() {
+              const canCreate = %s;
+              const canEdit = %s;
+              const canDelete = %s;
+              function applyFormPerms() {
+                const root = document.getElementById('fluxContentSurface');
+                if (!root) return;
+                if (!canEdit) {
+                  root.querySelectorAll('a[href*="editId="]').forEach(el => { el.style.display = 'none'; });
+                  root.querySelectorAll('form[method="POST"], form[method="post"]').forEach(f => {
+                    const act = (f.getAttribute('action') || '').toLowerCase();
+                    if (act.endsWith('/editar') || act.endsWith('/ajuste')) {
+                      f.querySelectorAll('input, select, textarea, button').forEach(c => { c.disabled = true; });
+                      f.style.display = 'none';
+                    }
+                  });
+                }
+                if (!canDelete) {
+                  root.querySelectorAll('button[onclick*="JettraConfirmDialog.open"]').forEach(el => { el.style.display = 'none'; });
+                  root.querySelectorAll('form[method="POST"], form[method="post"]').forEach(f => {
+                    const act = (f.getAttribute('action') || '').toLowerCase();
+                    if (act.endsWith('/eliminar') || act.endsWith('/anular')) {
+                      f.style.display = 'none';
+                    }
+                  });
+                }
+                if (!canCreate) {
+                  root.querySelectorAll('form[method="POST"], form[method="post"]').forEach(f => {
+                    const act = (f.getAttribute('action') || '').toLowerCase();
+                    if (!act.endsWith('/editar') && !act.endsWith('/eliminar') && !act.endsWith('/ajuste') && !act.endsWith('/anular')) {
+                      f.querySelectorAll('input, select, textarea').forEach(c => { c.disabled = true; });
+                      f.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(b => { b.style.display = 'none'; });
+                    }
+                  });
+                }
+              }
+              if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', applyFormPerms);
+              } else {
+                applyFormPerms();
+              }
+            })();
+            """.formatted(fp.canCreate(), fp.canEdit(), fp.canDelete());
     }
 
     public static String esc(Object o) {

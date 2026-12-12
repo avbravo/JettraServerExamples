@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public class SaseipJettraRepository implements TecnicoRepository, EmpresaRepository, SucursalRepository,
         PaisRepository, ProvinciaRepository, DistritoRepository, CorregimientoRepository,
         CategoriaEnsayoRepository, NormaEnsayoRepository, AcuerdoRepository,
-        InstitutionRepository, CampusRepository, DepartamentRepository, UserAccountRepository {
+        InstitutionRepository, CampusRepository, DepartamentRepository, UserAccountRepository,
+        RolePermissionRepository {
 
     public static final String ENGINE = "DOCUMENT";
 
@@ -43,6 +44,8 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     public static final String BUCKET_COTIZACIONES = "Cotizaciones";
     public static final String BUCKET_ORDENES = "OrdenesTrabajo";
     public static final String BUCKET_FACTURAS = "Facturas";
+    public static final String BUCKET_ROLE_DEFINITIONS = "RoleDefinitions";
+    public static final String BUCKET_ROLE_PERMISSIONS = "RolePermissions";
 
     private final JettraClient client;
     private final String database;
@@ -80,6 +83,8 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         createDynamicBucket(BUCKET_COTIZACIONES);
         createDynamicBucket(BUCKET_ORDENES);
         createDynamicBucket(BUCKET_FACTURAS);
+        createDynamicBucket(BUCKET_ROLE_DEFINITIONS);
+        createDynamicBucket(BUCKET_ROLE_PERMISSIONS);
 
         ensureIndex("idx_usuarios_login", BUCKET_USUARIOS, "login", false);
         ensureIndex("idx_user_accounts_username", BUCKET_USER_ACCOUNTS, "username", false);
@@ -103,6 +108,7 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         ensureIndex("idx_ordenes_departament", BUCKET_ORDENES, "departamentId", false);
         ensureIndex("idx_facturas_numero", BUCKET_FACTURAS, "numeroFacturaFiscal", false);
         ensureIndex("idx_facturas_departament", BUCKET_FACTURAS, "departamentId", false);
+        ensureIndex("idx_role_permissions_role", BUCKET_ROLE_PERMISSIONS, "roleId", false);
 
         syncSequencesFromPersistedData();
     }
@@ -1002,6 +1008,57 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         String target = departamentId.trim();
         return findAllFacturas().stream()
                 .filter(f -> f.departament() != null && target.equalsIgnoreCase(f.departament().id()))
+                .toList();
+    }
+
+    // ================= PERMISOS GRANULARES POR ROL (RF-26) =================
+
+    @Override
+    public RoleDefinition saveRoleDefinition(RoleDefinition role) {
+        RoleDefinition saved = new RoleDefinition(role.id(), role.name(), role.description(), role.systemRole(), role.active());
+        upsertByIdOrLogicalId(BUCKET_ROLE_DEFINITIONS, saved.id(), DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    @Override
+    public RoleDefinition findRoleDefinitionById(String roleId) {
+        if (roleId == null || roleId.isBlank()) return null;
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_ROLE_DEFINITIONS, roleId.trim().toUpperCase(Locale.ROOT));
+        return doc != null ? DomainMapper.toRoleDefinition(doc) : null;
+    }
+
+    @Override
+    public List<RoleDefinition> findAllRoleDefinitions() {
+        return client.findAllBucketRecords(database, BUCKET_ROLE_DEFINITIONS).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toRoleDefinition)
+                .sorted(Comparator.comparing(RoleDefinition::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Override
+    public RolePermissionMatrix saveRolePermissionMatrix(RolePermissionMatrix matrix) {
+        RolePermissionMatrix saved = new RolePermissionMatrix(
+                matrix.roleId(), matrix.roleId(), matrix.roleName(),
+                matrix.menus(), matrix.submenus(), matrix.forms(),
+                matrix.updatedBy(), matrix.updatedAt());
+        upsertByIdOrLogicalId(BUCKET_ROLE_PERMISSIONS, saved.roleId(), DomainMapper.toMap(saved));
+        return saved;
+    }
+
+    @Override
+    public RolePermissionMatrix findRolePermissionMatrixByRoleId(String roleId) {
+        if (roleId == null || roleId.isBlank()) return null;
+        Map<String, Object> doc = findDocByIdOrLogicalId(BUCKET_ROLE_PERMISSIONS, roleId.trim().toUpperCase(Locale.ROOT));
+        return doc != null ? DomainMapper.toRolePermissionMatrix(doc) : null;
+    }
+
+    @Override
+    public List<RolePermissionMatrix> findAllRolePermissionMatrices() {
+        return client.findAllBucketRecords(database, BUCKET_ROLE_PERMISSIONS).stream()
+                .filter(Objects::nonNull)
+                .map(DomainMapper::toRolePermissionMatrix)
+                .sorted(Comparator.comparing(RolePermissionMatrix::roleId, String.CASE_INSENSITIVE_ORDER))
                 .toList();
     }
 }

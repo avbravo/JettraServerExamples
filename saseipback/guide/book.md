@@ -310,3 +310,25 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
   - `UserAccountRepository` / `UserAccountResource` (`/api/v1/usuarios`, CRUD protegido por roles administrativos, sincronizado con `JettraSecurityService`).
   - Los listados `GET /api/v1/proyectos`, `/api/v1/cotizaciones`, `/api/v1/ordenes`, `/api/v1/facturas` y `/api/v1/reimprimir/{tipo}/{numero}` aceptan el filtro `?departamentId=`.
 - **Datos Semilla (`DataInitializer`):** Se inicializan automáticamente `UTP`, los campus `Azuero` y `Veraguas`, y los departamentos `LSEMA`, `TALLER DE PRODUCCION`, `FATLAB (Azuero)` y `FATLAB (Veraguas)` junto con las asignaciones multi-campus/multi-departamento de los usuarios semilla.
+
+---
+
+## 18. RF-26: Gestión Granular de Permisos por Rol (Menús, Submenús y Acciones CRUD)
+
+- **Modelado Inmutable con Java 25 `record` (`io.jettra.saseip.domain`):**
+  - `RoleDefinition` (`id, name, description, systemRole, active`) — soporta `ADMINISTRADOR`, `VISITANTE`, `JEFE_LABORATORIO`, `SECRETARIA_RECEPCION`, `TECNICO_ANALISTA` y roles personalizados.
+  - `MenuResource`, `SubmenuResource`, `FormResource` — árbol canónico de menús principales (`MENU_ORGANIZACION`, `MENU_OPERACION_LSEMA`, `MENU_GEOGRAFIA`, `MENU_CENTRO_EI`, `MENU_INFORMES`, `MENU_BACKEND`), submenús y formularios.
+  - `MenuPermission`, `SubmenuPermission`, `FormPermission` (`canRead`, `canCreate`, `canEdit`, `canDelete`), `RolePermissionMatrix` y `EffectivePermissionsResponse`.
+- **Persistencia (`RolePermissionRepository` / `SaseipJettraRepository`):**
+  - Buckets dedicados `RoleDefinitions` y `RolePermissions` (índice `idx_role_permissions_role`) en `saseip_lsema_db`.
+- **Reglas de Autorización (`RolePermissionService` — Política `STRICT_CASCADE`):**
+  1. **Cascada Menú -> Submenú -> Formulario:** si un menú principal está **Denegado** (`menuAccess == false`), todos sus submenús y el acceso directo a sus formularios quedan efectivamente denegados en backend y frontend. Si un submenú está denegado, su formulario asociado queda denegado.
+  2. **Dependencia de Lectura:** si `canRead == false` en un formulario, `canCreate`, `canEdit` y `canDelete` se fuerzan a `false` tanto en el constructor compacto de `FormPermission`, en `RolePermissionService.saveRoleMatrix(...)` y en la UI.
+  3. **Modo Solo Lectura:** si `canRead == true` y `canCreate == canEdit == canDelete == false`, el formulario se muestra en modo solo lectura sin botones de creación, edición ni eliminación.
+  4. **Unión Multi-Rol y Salvaguarda Anti-Lockout:** para usuarios con múltiples roles, los permisos efectivos se calculan como la unión lógica (OR) tras evaluar la cascada por rol; `ADMINISTRADOR` conserva siempre acceso al módulo `/permisos`.
+- **Endpoints REST (`RolePermissionResource`, expuestos en Swagger-UI):**
+  - `GET /api/v1/permisos/catalogo`: devuelve roles configurados, árbol de menús/submenús, formularios y política jerárquica (`STRICT_CASCADE`).
+  - `GET /api/v1/permisos/roles`: lista los roles disponibles.
+  - `GET /api/v1/permisos/roles/{roleId}`: consulta la matriz de permisos de un rol.
+  - `PUT /api/v1/permisos/roles/{roleId}`: guarda/actualiza en lote la matriz completa del rol (restringido a `ADMIN` / `ADMINISTRADOR`).
+  - `GET /api/v1/permisos/efectivos`: resuelve los permisos efectivos en tiempo real del usuario autenticado por JWT.

@@ -15,11 +15,13 @@ import io.jettra.saseip.back.rest.InstitutionResource;
 import io.jettra.saseip.back.rest.NormaEnsayoResource;
 import io.jettra.saseip.back.rest.PaisResource;
 import io.jettra.saseip.back.rest.ProvinciaResource;
+import io.jettra.saseip.back.rest.RolePermissionResource;
 import io.jettra.saseip.back.rest.SaseipCatalogResource;
 import io.jettra.saseip.back.rest.SaseipOperacionesResource;
 import io.jettra.saseip.back.rest.UserAccountResource;
 import io.jettra.saseip.back.service.DataInitializer;
 import io.jettra.saseip.back.service.InformeExcelService;
+import io.jettra.saseip.back.service.RolePermissionService;
 import io.jettra.saseip.back.service.SaseipService;
 import io.jettra.server.core.JettraServer;
 import io.jettra.server.core.config.ServerConfig;
@@ -45,11 +47,13 @@ import java.util.Set;
 public class App {
 
     private static final Set<String> ADMIN_OR_LAB_ROLES = Set.of("ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO");
+    private static final Set<String> ADMIN_ONLY_ROLES = Set.of("ADMIN", "ADMINISTRADOR");
 
     private JettraServer server;
     private JettraClient jettraClient;
     private SaseipJettraRepository repository;
     private SaseipService saseipService;
+    private RolePermissionService rolePermissionService;
     private InformeExcelService informeService;
     private TecnicoRestRepository tecnicoRestRepository;
 
@@ -86,6 +90,8 @@ public class App {
         this.repository = new SaseipJettraRepository(jettraClient, database);
         this.repository.initBucketsAndIndexes();
         this.saseipService = new SaseipService(repository);
+        this.rolePermissionService = new RolePermissionService(repository);
+        this.rolePermissionService.seedDefaultsIfEmpty();
         this.informeService = new InformeExcelService(repository);
         new DataInitializer(repository, saseipService, server.getSecurityService()).seedIfEmpty();
 
@@ -107,13 +113,14 @@ public class App {
         CampusResource campusResource = new CampusResource(saseipService);
         DepartamentResource departamentResource = new DepartamentResource(saseipService);
         UserAccountResource userAccountResource = new UserAccountResource(saseipService, server.getSecurityService());
+        RolePermissionResource rolePermissionResource = new RolePermissionResource(rolePermissionService);
 
         // 5. Configurar seguridad JWT y registrar rutas
         setupSecurityFilter();
         server.registerRestResource(tecnicoRestRepository);
         registerRoutes(catalogResource, opsResource, paisResource, provinciaResource, distritoResource,
                 corregimientoResource, categoriaEnsayoResource, normaEnsayoResource, acuerdoResource,
-                institutionResource, campusResource, departamentResource, userAccountResource);
+                institutionResource, campusResource, departamentResource, userAccountResource, rolePermissionResource);
 
         // 6. Habilitar Swagger-UI interactivo con JettraFlux y OpenAPI 3.0.0
         List<Class<?>> controllers = List.of(
@@ -124,6 +131,7 @@ public class App {
                 CampusResource.class,
                 DepartamentResource.class,
                 UserAccountResource.class,
+                RolePermissionResource.class,
                 PaisResource.class,
                 ProvinciaResource.class,
                 DistritoResource.class,
@@ -191,6 +199,17 @@ public class App {
             JUser user = userOpt.get();
             req.setAttribute("currentUser", user);
 
+            // RF-26: Gestión de matriz de permisos (PUT /api/v1/permisos/roles/{roleId}) exclusiva de ADMINISTRADOR
+            if (path.startsWith("/api/v1/permisos/roles/") && !"GET".equalsIgnoreCase(method)
+                    && !hasAnyRole(user, ADMIN_ONLY_ROLES)) {
+                res.status(403).json(Map.of(
+                        "error", "Permisos insuficientes",
+                        "message", "La modificación de permisos por rol está restringida a ADMINISTRADOR",
+                        "status", 403
+                ));
+                return;
+            }
+
             // Privilegios administrativos estrictos: Normas, Categorías de Ensayo, Usuarios (POST/PUT/DELETE), Ajuste y Anulación
             boolean requiresAdminOrLab = ((path.startsWith("/api/v1/normas")
                             || path.startsWith("/api/v1/categorias-ensayo")
@@ -228,11 +247,18 @@ public class App {
                                 CategoriaEnsayoResource categoriaEnsayo, NormaEnsayoResource normaEnsayo,
                                 AcuerdoResource acuerdo, InstitutionResource institution,
                                 CampusResource campus, DepartamentResource departament,
-                                UserAccountResource userAccount) {
+                                UserAccountResource userAccount, RolePermissionResource rolePermission) {
         // Sistema y perfil del usuario autenticado
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
         server.get("/api/v1/usuario/actual", cat::currentUserProfile);
+
+        // Gestión Granular de Permisos por Rol (RF-26)
+        server.get("/api/v1/permisos/catalogo", rolePermission::catalog);
+        server.get("/api/v1/permisos/roles", rolePermission::listRoles);
+        server.get("/api/v1/permisos/roles/{roleId}", rolePermission::getByRole);
+        server.put("/api/v1/permisos/roles/{roleId}", rolePermission::saveByRole);
+        server.get("/api/v1/permisos/efectivos", rolePermission::effective);
 
         // Estructura Institucional (RF-22): Institutions, Campuses, Departaments y Usuarios/Roles
         server.get("/api/v1/institutions", institution::list);
@@ -387,6 +413,7 @@ public class App {
     public JettraServer getServer() { return server; }
     public SaseipJettraRepository getRepository() { return repository; }
     public SaseipService getSaseipService() { return saseipService; }
+    public RolePermissionService getRolePermissionService() { return rolePermissionService; }
     public InformeExcelService getInformeService() { return informeService; }
     public TecnicoRestRepository getTecnicoRestRepository() { return tecnicoRestRepository; }
 

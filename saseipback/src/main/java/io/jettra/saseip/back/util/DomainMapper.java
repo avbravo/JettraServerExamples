@@ -943,4 +943,175 @@ public final class DomainMapper {
             return Instant.now();
         }
     }
+
+    // ================= PERMISOS GRANULARES POR ROL (RF-26) =================
+
+    public static String str(Map<?, ?> m, String key, String def) {
+        String val = str(m, key);
+        return (val == null || val.isBlank()) ? def : val;
+    }
+
+    public static Map<String, Object> toMap(RoleDefinition r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", r.id());
+        m.put("name", r.name());
+        m.put("description", r.description());
+        m.put("systemRole", r.systemRole());
+        m.put("active", r.active());
+        return m;
+    }
+
+    public static RoleDefinition toRoleDefinition(Map<?, ?> m) {
+        String id = str(m, "id", str(m, "name", ""));
+        String name = str(m, "name", id);
+        return new RoleDefinition(
+                id,
+                name,
+                str(m, "description", ""),
+                bool(m, "systemRole", false),
+                bool(m, "active", true)
+        );
+    }
+
+    public static Map<String, Object> toMap(SubmenuResource s) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("submenuCode", s.submenuCode());
+        m.put("menuCode", s.menuCode());
+        m.put("label", s.label());
+        m.put("route", s.route());
+        m.put("formCode", s.formCode());
+        return m;
+    }
+
+    public static Map<String, Object> toMap(MenuResource menu) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("menuCode", menu.menuCode());
+        m.put("groupKey", menu.groupKey());
+        m.put("label", menu.label());
+        m.put("submenus", menu.submenus().stream().map(DomainMapper::toMap).toList());
+        return m;
+    }
+
+    public static Map<String, Object> toMap(FormResource f) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("formCode", f.formCode());
+        m.put("menuCode", f.menuCode());
+        m.put("submenuCode", f.submenuCode());
+        m.put("label", f.label());
+        m.put("route", f.route());
+        m.put("supportsCrud", f.supportsCrud());
+        return m;
+    }
+
+    public static Map<String, Object> toMap(MenuPermission p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("menuCode", p.menuCode());
+        m.put("menuAccess", p.menuAccess());
+        return m;
+    }
+
+    public static MenuPermission toMenuPermission(Map<?, ?> m) {
+        return new MenuPermission(
+                str(m, "menuCode", ""),
+                bool(m, "menuAccess", false)
+        );
+    }
+
+    public static Map<String, Object> toMap(SubmenuPermission p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("submenuCode", p.submenuCode());
+        m.put("menuCode", p.menuCode());
+        m.put("submenuAccess", p.submenuAccess());
+        return m;
+    }
+
+    public static SubmenuPermission toSubmenuPermission(Map<?, ?> m) {
+        return new SubmenuPermission(
+                str(m, "submenuCode", ""),
+                str(m, "menuCode", ""),
+                bool(m, "submenuAccess", false)
+        );
+    }
+
+    public static Map<String, Object> toMap(FormPermission p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("formCode", p.formCode());
+        m.put("menuCode", p.menuCode());
+        m.put("submenuCode", p.submenuCode());
+        m.put("canRead", p.canRead());
+        m.put("canCreate", p.canCreate());
+        m.put("canEdit", p.canEdit());
+        m.put("canDelete", p.canDelete());
+        m.put("readOnly", p.isReadOnly());
+        return m;
+    }
+
+    public static FormPermission toFormPermission(Map<?, ?> m) {
+        return new FormPermission(
+                str(m, "formCode", ""),
+                str(m, "menuCode", ""),
+                str(m, "submenuCode", ""),
+                bool(m, "canRead", false),
+                bool(m, "canCreate", false),
+                bool(m, "canEdit", false),
+                bool(m, "canDelete", false)
+        );
+    }
+
+    public static Map<String, Object> toMap(RolePermissionMatrix mx) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", mx.id());
+        m.put("roleId", mx.roleId());
+        m.put("roleName", mx.roleName());
+        m.put("menus", mx.menus().stream().map(DomainMapper::toMap).toList());
+        m.put("submenus", mx.submenus().stream().map(DomainMapper::toMap).toList());
+        m.put("forms", mx.forms().stream().map(DomainMapper::toMap).toList());
+        m.put("updatedBy", mx.updatedBy());
+        m.put("updatedAt", mx.updatedAt());
+        return m;
+    }
+
+    public static RolePermissionMatrix toRolePermissionMatrix(Map<?, ?> m) {
+        String roleId = str(m, "roleId", str(m, "id", ""));
+        String roleName = str(m, "roleName", roleId);
+        List<MenuPermission> menus = new ArrayList<>();
+        for (Object item : asList(m.get("menus"))) {
+            Map<?, ?> mm = asMap(item);
+            if (!mm.isEmpty()) menus.add(toMenuPermission(mm));
+        }
+        List<SubmenuPermission> submenus = new ArrayList<>();
+        for (Object item : asList(m.get("submenus"))) {
+            Map<?, ?> sm = asMap(item);
+            if (!sm.isEmpty()) submenus.add(toSubmenuPermission(sm));
+        }
+        List<FormPermission> forms = new ArrayList<>();
+        for (Object item : asList(m.get("forms"))) {
+            Map<?, ?> fm = asMap(item);
+            if (!fm.isEmpty()) forms.add(toFormPermission(fm));
+        }
+        return new RolePermissionMatrix(
+                str(m, "id", roleId),
+                roleId,
+                roleName,
+                menus,
+                submenus,
+                forms,
+                str(m, "updatedBy", "system"),
+                str(m, "updatedAt", "")
+        );
+    }
+
+    public static Map<String, Object> toMap(EffectivePermissionsResponse resp) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("username", resp.username());
+        m.put("roles", resp.roles());
+        m.put("superAdmin", resp.superAdmin());
+        m.put("hierarchyPolicy", resp.hierarchyPolicy());
+        m.put("menuAccess", resp.menuAccess());
+        m.put("submenuAccess", resp.submenuAccess());
+        Map<String, Object> formMap = new LinkedHashMap<>();
+        resp.formPermissions().forEach((k, v) -> formMap.put(k, toMap(v)));
+        m.put("formPermissions", formMap);
+        return m;
+    }
 }

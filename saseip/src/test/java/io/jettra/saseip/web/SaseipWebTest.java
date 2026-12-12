@@ -49,6 +49,96 @@ public class SaseipWebTest {
                 java.util.Set.of("USER", "SECRETARIA_RECEPCION"));
         mockBackend.getSecurityService().registerUser("saseip.admin", "pass123", "admin@utp.ac.pa", "926-0560",
                 java.util.Set.of("ADMIN", "ADMINISTRADOR"));
+        mockBackend.getSecurityService().registerUser("visitante", "visita2025", "visitante@utp.ac.pa", "926-0564",
+                java.util.Set.of("VISITANTE"));
+
+        // Mock RF-26: Permisos granulares por rol
+        java.util.concurrent.atomic.AtomicBoolean visitanteCanClientes = new java.util.concurrent.atomic.AtomicBoolean(false);
+        mockBackend.get("/api/v1/permisos/catalogo", (req, res) -> res.json(Map.of(
+                "hierarchyPolicy", "STRICT_CASCADE",
+                "roles", List.of(
+                        Map.of("id", "ADMINISTRADOR", "name", "ADMINISTRADOR", "description", "Acceso total"),
+                        Map.of("id", "VISITANTE", "name", "VISITANTE", "description", "Solo consulta")
+                ),
+                "menus", List.of(
+                        Map.of("menuCode", "MENU_OPERACION_LSEMA", "groupKey", "general", "label", "MENU OPERACION LSEMA",
+                                "submenus", List.of(
+                                        Map.of("submenuCode", "SUBMENU_CLIENTES", "menuCode", "MENU_OPERACION_LSEMA", "label", "Clientes", "route", "/clientes", "formCode", "clientes")
+                                )),
+                        Map.of("menuCode", "MENU_GEOGRAFIA", "groupKey", "geografia", "label", "MENU GEOGRAFIA",
+                                "submenus", List.of(
+                                        Map.of("submenuCode", "SUBMENU_PAISES", "menuCode", "MENU_GEOGRAFIA", "label", "Países", "route", "/paises", "formCode", "paises")
+                                ))
+                ),
+                "forms", List.of(
+                        Map.of("formCode", "clientes", "menuCode", "MENU_OPERACION_LSEMA", "submenuCode", "SUBMENU_CLIENTES", "label", "Clientes", "route", "/clientes", "supportsCrud", true),
+                        Map.of("formCode", "paises", "menuCode", "MENU_GEOGRAFIA", "submenuCode", "SUBMENU_PAISES", "label", "Países", "route", "/paises", "supportsCrud", true)
+                )
+        )));
+        mockBackend.get("/api/v1/permisos/roles/{roleId}", (req, res) -> {
+            String rid = req.getPathParam("roleId");
+            boolean allowCli = !"VISITANTE".equalsIgnoreCase(rid) || visitanteCanClientes.get();
+            res.json(Map.of(
+                    "roleId", rid, "roleName", rid,
+                    "menus", List.of(
+                            Map.of("menuCode", "MENU_OPERACION_LSEMA", "menuAccess", allowCli),
+                            Map.of("menuCode", "MENU_GEOGRAFIA", "menuAccess", true)
+                    ),
+                    "submenus", List.of(
+                            Map.of("submenuCode", "SUBMENU_CLIENTES", "menuCode", "MENU_OPERACION_LSEMA", "submenuAccess", allowCli),
+                            Map.of("submenuCode", "SUBMENU_PAISES", "menuCode", "MENU_GEOGRAFIA", "submenuAccess", true)
+                    ),
+                    "forms", List.of(
+                            Map.of("formCode", "clientes", "menuCode", "MENU_OPERACION_LSEMA", "submenuCode", "SUBMENU_CLIENTES",
+                                    "canRead", allowCli, "canCreate", allowCli, "canEdit", false, "canDelete", false),
+                            Map.of("formCode", "paises", "menuCode", "MENU_GEOGRAFIA", "submenuCode", "SUBMENU_PAISES",
+                                    "canRead", true, "canCreate", false, "canEdit", false, "canDelete", false)
+                    )
+            ));
+        });
+        mockBackend.put("/api/v1/permisos/roles/{roleId}", (req, res) -> {
+            String rid = req.getPathParam("roleId");
+            String body = req.getBodyAsString();
+            if ("VISITANTE".equalsIgnoreCase(rid) && body.contains("\"MENU_OPERACION_LSEMA\"") && body.contains("\"menuAccess\":true")) {
+                visitanteCanClientes.set(true);
+            }
+            res.json(Map.of("roleId", rid, "updated", true));
+        });
+        mockBackend.get("/api/v1/permisos/efectivos", (req, res) -> {
+            String auth = req.getHeader("Authorization");
+            String uname = mockBackend.getSecurityService().validateTokenAndGetUser(auth)
+                    .map(u -> u.username()).orElse("");
+            if (!"visitante".equalsIgnoreCase(uname)) {
+                res.json(Map.of()); // fallback allowAll para operadores existentes
+                return;
+            }
+            boolean allowCli = visitanteCanClientes.get();
+            res.json(Map.of(
+                    "username", "visitante",
+                    "roles", List.of("VISITANTE"),
+                    "superAdmin", false,
+                    "hierarchyPolicy", "STRICT_CASCADE",
+                    "menuAccess", Map.of(
+                            "MENU_ORGANIZACION", false,
+                            "MENU_OPERACION_LSEMA", allowCli,
+                            "MENU_GEOGRAFIA", true,
+                            "MENU_CENTRO_EI", false,
+                            "MENU_INFORMES", true,
+                            "MENU_BACKEND", false
+                    ),
+                    "submenuAccess", Map.of(
+                            "SUBMENU_CLIENTES", allowCli,
+                            "SUBMENU_PAISES", true,
+                            "SUBMENU_INFORMES", true
+                    ),
+                    "formPermissions", Map.of(
+                            "clientes", Map.of("canRead", allowCli, "canCreate", allowCli, "canEdit", false, "canDelete", false),
+                            "paises", Map.of("canRead", true, "canCreate", false, "canEdit", false, "canDelete", false),
+                            "informes", Map.of("canRead", true, "canCreate", false, "canEdit", false, "canDelete", false),
+                            "permisos", Map.of("canRead", false, "canCreate", false, "canEdit", false, "canDelete", false)
+                    )
+            ));
+        });
         mockBackend.get("/api/v1/system/ping", (req, res) -> res.json(Map.of(
                 "status", "UP", "database", "saseip_lsema_db", "serverTimeUtc5", "2026-12-09 14:45:00 UTC-5")));
         mockBackend.get("/api/v1/usuario/actual", (req, res) -> {
@@ -1543,6 +1633,66 @@ public class SaseipWebTest {
         assertTrue(getWithCookie("/usuarios", cookieVeraguas).body().contains("Carlos Multi"));
     }
 
+    @Test
+    @DisplayName("RF-26: Administración de permisos por rol (JettraFlux + JS nativo) y aplicación en navegación/formularios")
+    public void testGestionGranularPermisosEnUiYNavegacion() throws Exception {
+        String adminCookie = loginAndGetCookie("saseip.admin", "pass123");
+        String visitanteCookie = loginAndGetCookie("visitante", "visita2025");
+
+        // 1. Vista /permisos para ADMINISTRADOR construida con JettraFlux y JS nativo (sin jQuery)
+        HttpResponse<String> permPage = getWithCookie("/permisos", adminCookie);
+        assertEquals(200, permPage.statusCode());
+        assertTrue(permPage.body().contains("id=\"perm-role-select\""), "Debe incluir selector de rol");
+        assertTrue(permPage.body().contains("id=\"perm-menus-container\""), "Debe incluir sección de menús y submenús");
+        assertTrue(permPage.body().contains("id=\"perm-forms-container\""), "Debe incluir matriz CRUD de formularios");
+        assertTrue(permPage.body().contains("id=\"perm-btn-save\""), "Debe incluir botón Guardar cambios");
+        assertTrue(permPage.body().contains("MENU OPERACION LSEMA"), "Debe listar MENU OPERACION LSEMA");
+        assertFalse(permPage.body().contains("jquery"), "No debe depender de jQuery");
+
+        // 2. Navegación de VISITANTE: oculta MENU OPERACION LSEMA (nav-section-general) y mantiene MENU GEOGRAFIA
+        HttpResponse<String> visitDash = getWithCookie("/dashboard", visitanteCookie);
+        assertEquals(200, visitDash.statusCode());
+        assertFalse(visitDash.body().contains("id=\"nav-section-general\""), "VISITANTE no debe ver MENU OPERACION LSEMA en el menú");
+        assertFalse(visitDash.body().contains("id=\"nav-section-organizacion\""), "VISITANTE no debe ver MENU ORGANIZACION en el menú");
+        assertTrue(visitDash.body().contains("id=\"nav-section-geografia\""), "VISITANTE debe ver MENU GEOGRAFIA permitido");
+
+        // 3. Acceso directo de VISITANTE a /clientes y /permisos -> 403 Acceso Denegado
+        HttpResponse<String> visitCliDenied = getWithCookie("/clientes", visitanteCookie);
+        assertEquals(403, visitCliDenied.statusCode(), "Acceso directo a /clientes debe ser 403 cuando MENU OPERACION LSEMA está denegado");
+        assertTrue(visitCliDenied.body().contains("Acceso Denegado"));
+
+        HttpResponse<String> visitPermDenied = getWithCookie("/permisos", visitanteCookie);
+        assertEquals(403, visitPermDenied.statusCode(), "VISITANTE no puede acceder a /permisos");
+
+        // 4. Acceso de VISITANTE a /paises (solo lectura): 200 con banner solo lectura y POST bloqueado (403)
+        HttpResponse<String> visitPaises = getWithCookie("/paises", visitanteCookie);
+        assertEquals(200, visitPaises.statusCode());
+        assertTrue(visitPaises.body().contains("saseip-readonly-banner"), "Formulario solo lectura debe mostrar aviso de Modo Solo Lectura");
+        assertTrue(visitPaises.body().contains("data-perm-read=\"true\"") && visitPaises.body().contains("data-perm-create=\"false\""));
+
+        HttpResponse<String> visitCreatePaisDenied = postFormWithCookie("/paises", visitanteCookie,
+                "codigoIso=XX&nombre=Bloqueado&codigoTelefonico=+999&activo=true");
+        assertEquals(403, visitCreatePaisDenied.statusCode(), "POST /paises debe rechazarse con 403 en modo solo lectura");
+
+        // 5. ADMIN guarda cambio de permisos vía PUT /api/permisos/roles/VISITANTE y se refleja de inmediato
+        HttpResponse<String> putPerm = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/api/permisos/roles/VISITANTE"))
+                        .header("Cookie", adminCookie)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("""
+                                {"roleId":"VISITANTE","menus":[{"menuCode":"MENU_OPERACION_LSEMA","menuAccess":true}],"submenus":[{"submenuCode":"SUBMENU_CLIENTES","menuCode":"MENU_OPERACION_LSEMA","submenuAccess":true}],"forms":[{"formCode":"clientes","canRead":true,"canCreate":true,"canEdit":false,"canDelete":false}]}
+                                """))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, putPerm.statusCode());
+
+        // Reflejo inmediato sin relogin: VISITANTE ahora puede abrir /clientes (HTTP 200)
+        HttpResponse<String> visitCliNowAllowed = getWithCookie("/clientes", visitanteCookie);
+        assertEquals(200, visitCliNowAllowed.statusCode(), "Tras guardar permisos, VISITANTE debe poder acceder de inmediato a /clientes");
+        assertTrue(visitCliNowAllowed.body().contains("data-perm-create=\"true\"") && visitCliNowAllowed.body().contains("data-perm-delete=\"false\""));
+    }
+
     private static String loginAndGetCookie(String user, String pass) throws Exception {
         HttpResponse<String> res = HTTP.send(
                 HttpRequest.newBuilder()
@@ -1556,23 +1706,29 @@ public class SaseipWebTest {
     }
 
     private static HttpResponse<String> getWithCookie(String path, String cookie) throws Exception {
-        return HTTP.send(
-                HttpRequest.newBuilder()
-                        .uri(URI.create("http://127.0.0.1:" + webPort + path))
-                        .header("Cookie", cookie)
-                        .GET().build(),
-                HttpResponse.BodyHandlers.ofString());
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + webPort + path))
+                .header("Cookie", cookie)
+                .GET().build();
+        try {
+            return HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        } catch (java.io.IOException e) {
+            return HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        }
     }
 
     private static HttpResponse<String> postFormWithCookie(String path, String cookie, String formBody) throws Exception {
-        return HTTP.send(
-                HttpRequest.newBuilder()
-                        .uri(URI.create("http://127.0.0.1:" + webPort + path))
-                        .header("Cookie", cookie)
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .POST(HttpRequest.BodyPublishers.ofString(formBody))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + webPort + path))
+                .header("Cookie", cookie)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(formBody))
+                .build();
+        try {
+            return HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        } catch (java.io.IOException e) {
+            return HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        }
     }
 
     private static int findFreePort() {

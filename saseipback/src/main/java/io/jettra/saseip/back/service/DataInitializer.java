@@ -123,12 +123,15 @@ public class DataInitializer {
                 Set.of("MANAGER", "JEFE_LABORATORIO"));
         registerIfMissing("operador2", "op2025", "operador2.lsema@utp.ac.pa", "926-0563",
                 Set.of("USER", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"));
+        registerIfMissing("visitante", "visita2025", "visitante.lsema@utp.ac.pa", "926-0564",
+                Set.of("VISITANTE"));
 
         seedUsuarioPerfil("USR-ADMIN", "admin", "Administrador del Sistema", "admin@utp.ac.pa", RolUsuario.ADMINISTRADOR);
         seedUsuarioPerfil("USR-SASEIP-ADMIN", "saseip.admin", "Administrador SASEIP", "auditor@utp.ac.pa", RolUsuario.ADMINISTRADOR);
         seedUsuarioPerfil("USR-RECEPCION", "lsema.recepcion", "Cindy Santamaría", "cindy.santamaria@utp.ac.pa", RolUsuario.SECRETARIA_RECEPCION);
         seedUsuarioPerfil("USR-JEFE-LAB", "ing.lab", "Ing. Jefe de Laboratorio LSEMA", "jefe.lsema@utp.ac.pa", RolUsuario.JEFE_LABORATORIO);
         seedUsuarioPerfil("USR-OPERADOR2", "operador2", "Roger Rodríguez", "operador2.lsema@utp.ac.pa", RolUsuario.TECNICO_ANALISTA);
+        seedUsuarioPerfil("USR-VISITANTE", "visitante", "Visitante Externo LSEMA", "visitante.lsema@utp.ac.pa", RolUsuario.VISITANTE);
 
         List<String> allInst = List.of(DomainMapper.DEFAULT_INSTITUTION_ID);
         List<String> allCampuses = List.of(DomainMapper.DEFAULT_CAMPUS_ID, "CAMP-VERAGUAS");
@@ -145,6 +148,8 @@ public class DataInitializer {
                 List.of("JEFE_LABORATORIO"), allInst, allCampuses, allDepts);
         seedUserAccount("UACC-OPERADOR2", "operador2", "Roger Rodríguez", "operador2.lsema@utp.ac.pa", "926-0563",
                 List.of("SECRETARIA_RECEPCION", "TECNICO_ANALISTA"), allInst, List.of(DomainMapper.DEFAULT_CAMPUS_ID), azueroDepts);
+        seedUserAccount("UACC-VISITANTE", "visitante", "Visitante Externo LSEMA", "visitante.lsema@utp.ac.pa", "926-0564",
+                List.of("VISITANTE"), allInst, List.of(DomainMapper.DEFAULT_CAMPUS_ID), azueroDepts);
     }
 
     private void seedUserAccount(String id, String username, String fullName, String email, String phone,

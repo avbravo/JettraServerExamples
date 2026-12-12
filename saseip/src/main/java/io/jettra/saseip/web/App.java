@@ -13,6 +13,7 @@ import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.client.SaseipApiClient;
 import io.jettra.saseip.web.flux.*;
 import io.jettra.saseip.web.model.Cliente;
+import io.jettra.saseip.web.security.EffectivePermissions;
 import io.jettra.saseip.web.security.SessionManager;
 import io.jettra.saseip.web.security.UserSession;
 import io.jettra.server.core.JettraServer;
@@ -188,6 +189,43 @@ public class App {
             Widget content = JwtStatusFluxView.buildContent(session, apiClient.getBaseUrl(), ping, jwtMe);
             renderPage(res, "Estado Token JWT y Conexión Backend", "jwt-status", session, req, content);
         }));
+
+        // ---- RF-26: Gestión Granular de Permisos por Rol (JettraFlux + JS Nativo) ----
+        server.get("/permisos", (req, res) -> withSession(req, res, session -> {
+            EffectivePermissions perms = getRequestPermissions(req);
+            String roleId = req.getQueryParam("role");
+            if (roleId == null || roleId.isBlank()) roleId = "VISITANTE";
+            Map<String, Object> catalog = apiClient.getPermissionsCatalog(session.jwtToken());
+            Map<String, Object> matrix = apiClient.getRolePermissions(session.jwtToken(), roleId);
+            boolean canSave = perms.superAdmin() || perms.canEdit("permisos");
+            Widget content = PermisosFluxView.buildPermisosAdmin(catalog, roleId, matrix, canSave);
+            renderPage(res, "Gestión Granular de Permisos por Rol", "permisos", session, req, content);
+        }));
+
+        server.get("/api/permisos/catalogo", (req, res) -> withSession(req, res, session ->
+                res.json(apiClient.getPermissionsCatalog(session.jwtToken()))));
+
+        server.get("/api/permisos/roles/{roleId}", (req, res) -> withSession(req, res, session ->
+                res.json(apiClient.getRolePermissions(session.jwtToken(), req.getPathParam("roleId")))));
+
+        server.put("/api/permisos/roles/{roleId}", (req, res) -> withSession(req, res, session -> {
+            EffectivePermissions perms = getRequestPermissions(req);
+            if (perms.enforced() && !perms.superAdmin() && !perms.canEdit("permisos")) {
+                res.status(403).json(Map.of("error", "Solo ADMINISTRADOR puede modificar permisos por rol", "status", 403));
+                return;
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> body = JSON.fromJson(req.getBodyAsString(), Map.class);
+            Map<String, Object> saved = apiClient.saveRolePermissions(session.jwtToken(), req.getPathParam("roleId"), body);
+            if (saved != null && saved.containsKey("error")) {
+                res.status(403).json(saved);
+            } else {
+                res.json(saved != null ? saved : Map.of("ok", true));
+            }
+        }));
+
+        server.get("/api/permisos/efectivos", (req, res) -> withSession(req, res, session ->
+                res.json(apiClient.getEffectivePermissions(session.jwtToken()))));
 
         server.get("/api/jwt-status", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> ping = apiClient.pingBackend();
@@ -1617,6 +1655,42 @@ public class App {
             return;
         }
         try {
+            EffectivePermissions perms = EffectivePermissions.fromMap(apiClient.getEffectivePermissions(session.jwtToken()));
+            req.setAttribute("effectivePermissions", perms);
+
+            if (perms.enforced()) {
+                String path = req.getPath() != null ? req.getPath() : "";
+                String method = req.getMethod() != null ? req.getMethod().name() : "GET";
+                String formCode = resolveFormCodeForPath(path);
+                if (formCode != null && !"dashboard".equals(formCode)) {
+                    boolean allowed;
+                    if ("GET".equalsIgnoreCase(method)) {
+                        allowed = perms.canRead(formCode);
+                    } else if (path.endsWith("/editar") || path.endsWith("/ajuste")) {
+                        allowed = perms.canEdit(formCode);
+                    } else if (path.endsWith("/eliminar") || path.endsWith("/anular")) {
+                        allowed = perms.canDelete(formCode);
+                    } else {
+                        allowed = perms.canCreate(formCode);
+                    }
+                    if (!allowed) {
+                        if ("GET".equalsIgnoreCase(method)) {
+                            Widget denied = PermisosFluxView.buildAccessDenied(formCode, path);
+                            SaseipLayoutView layout = new SaseipLayoutView(
+                                    "Acceso Denegado", formCode, session, apiClient.getBaseUrl(), null, null, denied, perms);
+                            res.status(403).html(fluxRenderer.render(layout, "SASEIP — Acceso Denegado"));
+                        } else {
+                            req.getBodyAsString();
+                            res.status(403).json(Map.of(
+                                    "error", "Acceso Denegado",
+                                    "message", "Su rol no tiene permiso para esta acción sobre '" + formCode + "'",
+                                    "status", 403));
+                        }
+                        return;
+                    }
+                }
+            }
+
             handler.handle(session);
         } catch (Exception e) {
             Widget errWidget = Alert.of(Text.of("Error interno en SASEIP Frontend: " + e.getMessage())).severity("danger");
@@ -1624,12 +1698,48 @@ public class App {
         }
     }
 
+    private static EffectivePermissions getRequestPermissions(HttpRequest req) {
+        Object attr = req.getAttribute("effectivePermissions");
+        return attr instanceof EffectivePermissions ep ? ep : EffectivePermissions.allowAll();
+    }
+
+    private static String resolveFormCodeForPath(String path) {
+        if (path == null || path.isBlank() || path.startsWith("/api/")) return null;
+        if (path.equals("/dashboard")) return "dashboard";
+        if (path.equals("/permisos") || path.startsWith("/permisos/")) return "permisos";
+        if (path.equals("/institutions") || path.startsWith("/institutions/")) return "institutions";
+        if (path.equals("/campus") || path.startsWith("/campus/")) return "campus";
+        if (path.equals("/departaments") || path.startsWith("/departaments/")) return "departaments";
+        if (path.equals("/usuarios") || path.startsWith("/usuarios/")) return "usuarios";
+        if (path.equals("/empresas") || path.startsWith("/empresas/")) return "empresas";
+        if (path.equals("/sucursales") || path.startsWith("/sucursales/")) return "sucursales";
+        if (path.equals("/produccion") || path.startsWith("/produccion/")) return "produccion";
+        if (path.equals("/clientes") || path.startsWith("/clientes/")) return "clientes";
+        if (path.equals("/proyectos") || path.startsWith("/proyectos/")) return "proyectos";
+        if (path.equals("/acuerdos") || path.startsWith("/acuerdos/")) return "acuerdos";
+        if (path.equals("/tecnicos") || path.startsWith("/tecnicos/")) return "tecnicos";
+        if (path.equals("/paises") || path.startsWith("/paises/")) return "paises";
+        if (path.equals("/provincias") || path.startsWith("/provincias/")) return "provincias";
+        if (path.equals("/distritos") || path.startsWith("/distritos/")) return "distritos";
+        if (path.equals("/corregimientos") || path.startsWith("/corregimientos/")) return "corregimientos";
+        if (path.equals("/centro-ei/cotizaciones") || path.startsWith("/centro-ei/cotizaciones/")) return "cotizaciones";
+        if (path.equals("/centro-ei/ordenes") || path.startsWith("/centro-ei/ordenes/")) return "ordenes";
+        if (path.equals("/categoriaensayo") || path.startsWith("/categoriaensayo/")) return "categoriaensayo";
+        if (path.equals("/normas") || path.startsWith("/normas/")) return "normas";
+        if (path.equals("/centro-ei/facturas") || path.startsWith("/centro-ei/facturas/") || path.equals("/centro-ei/reimprimir")) return "facturas";
+        if (path.equals("/informes") || path.startsWith("/informes/")) return "informes";
+        if (path.equals("/agrimensura") || path.startsWith("/agrimensura/")) return "agrimensura";
+        if (path.equals("/jwt-status")) return "jwt-status";
+        return null;
+    }
+
     private void renderPage(HttpResponse res, String title, String activeMenu,
                             UserSession session, HttpRequest req, Widget contentWidget) {
         String ok = req.getQueryParam("ok");
         String err = req.getQueryParam("err");
+        EffectivePermissions perms = getRequestPermissions(req);
         SaseipLayoutView layout = new SaseipLayoutView(
-                title, activeMenu, session, apiClient.getBaseUrl(), ok, err, contentWidget);
+                title, activeMenu, session, apiClient.getBaseUrl(), ok, err, contentWidget, perms);
         res.html(fluxRenderer.render(layout, "SASEIP — " + title));
     }
 

@@ -114,6 +114,24 @@ public class SaseipApiClient implements SaseipBackendRestClient {
         return getMap("/api/v1/usuario/actual", auth);
     }
 
+    // ================= PERMISOS GRANULARES POR ROL (RF-26) =================
+
+    public Map<String, Object> getPermissionsCatalog(String auth) {
+        return getMap("/api/v1/permisos/catalogo", auth);
+    }
+
+    public Map<String, Object> getRolePermissions(String auth, String roleId) {
+        return getMap("/api/v1/permisos/roles/" + enc(roleId), auth);
+    }
+
+    public Map<String, Object> saveRolePermissions(String auth, String roleId, Map<String, Object> body) {
+        return putMap("/api/v1/permisos/roles/" + enc(roleId), auth, body);
+    }
+
+    public Map<String, Object> getEffectivePermissions(String auth) {
+        return getMap("/api/v1/permisos/efectivos", auth);
+    }
+
     private static String extractFullName(Map<String, Object> map) {
         if (map == null || map.isEmpty() || map.containsKey("error")) {
             return "";

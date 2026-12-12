@@ -1339,6 +1339,131 @@ public class SaseipBackTest {
                 .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    @Test
+    @DisplayName("RF-26: Gestión granular de permisos por rol (Menús, Submenús, Formularios CRUD y jerarquía estricta)")
+    public void testGestionGranularPermisosPorRol() throws Exception {
+        // 1. Autenticar usuario VISITANTE semilla
+        String visitanteToken = login("visitante", "visita2025");
+        assertNotNull(visitanteToken);
+
+        // 2. Consultar catálogo de roles, menús, submenús y formularios
+        HttpResponse<String> catRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/catalogo"))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, catRes.statusCode());
+        assertTrue(catRes.body().contains("MENU_OPERACION_LSEMA"));
+        assertTrue(catRes.body().contains("ADMINISTRADOR"));
+        assertTrue(catRes.body().contains("VISITANTE"));
+        assertTrue(catRes.body().contains("STRICT_CASCADE"));
+
+        // 3. Permisos efectivos por defecto de VISITANTE: MENU_OPERACION_LSEMA denegado, MENU_GEOGRAFIA solo lectura
+        HttpResponse<String> effVisit1 = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/efectivos"))
+                        .header("Authorization", "Bearer " + visitanteToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, effVisit1.statusCode());
+        Map<?, ?> effMap1 = JSON.fromJson(effVisit1.body(), Map.class);
+        Map<?, ?> menuAcc1 = io.jettra.saseip.back.util.DomainMapper.asMap(effMap1.get("menuAccess"));
+        Map<?, ?> formPerms1 = io.jettra.saseip.back.util.DomainMapper.asMap(effMap1.get("formPermissions"));
+        assertEquals(false, menuAcc1.get("MENU_OPERACION_LSEMA"), "VISITANTE debe tener MENU_OPERACION_LSEMA denegado por defecto");
+        assertEquals(true, menuAcc1.get("MENU_GEOGRAFIA"), "VISITANTE debe tener MENU_GEOGRAFIA permitido por defecto");
+        Map<?, ?> cliPerm1 = io.jettra.saseip.back.util.DomainMapper.asMap(formPerms1.get("clientes"));
+        assertEquals(false, cliPerm1.get("canRead"), "Al estar MENU_OPERACION_LSEMA denegado, clientes debe quedar denegado en cascada");
+        Map<?, ?> paisPerm1 = io.jettra.saseip.back.util.DomainMapper.asMap(formPerms1.get("paises"));
+        assertEquals(true, paisPerm1.get("canRead"), "paises debe ser legible para VISITANTE");
+        assertEquals(false, paisPerm1.get("canCreate"), "paises debe ser solo lectura (sin crear)");
+        assertEquals(false, paisPerm1.get("canEdit"), "paises debe ser solo lectura (sin editar)");
+        assertEquals(false, paisPerm1.get("canDelete"), "paises debe ser solo lectura (sin eliminar)");
+
+        // 4. Un usuario no-ADMIN (VISITANTE o SECRETARIA) recibe 403 al intentar modificar la matriz
+        HttpResponse<String> forbiddenPut = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/roles/VISITANTE"))
+                        .header("Authorization", "Bearer " + visitanteToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("{\"menus\":[],\"submenus\":[],\"forms\":[]}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, forbiddenPut.statusCode(), "Solo ADMINISTRADOR puede guardar la matriz de permisos");
+
+        // 5. ADMIN actualiza en lote los permisos de VISITANTE:
+        //    - Intenta activar canCreate/canEdit/canDelete con canRead=false en 'provincias' -> backend debe forzar todos a false
+        //    - Habilita MENU_OPERACION_LSEMA=true, SUBMENU_CLIENTES=true y 'clientes' con canRead=true, canCreate=true
+        //    - Deja MENU_ORGANIZACION=false aunque 'institutions' venga con canRead=true -> cascada estricta debe denegarlo
+        String batchPayload = """
+                {
+                  "menus": [
+                    {"menuCode":"MENU_ORGANIZACION","menuAccess":false},
+                    {"menuCode":"MENU_OPERACION_LSEMA","menuAccess":true},
+                    {"menuCode":"MENU_GEOGRAFIA","menuAccess":true},
+                    {"menuCode":"MENU_CENTRO_EI","menuAccess":true},
+                    {"menuCode":"MENU_INFORMES","menuAccess":true},
+                    {"menuCode":"MENU_BACKEND","menuAccess":false}
+                  ],
+                  "submenus": [
+                    {"submenuCode":"SUBMENU_INSTITUTIONS","menuCode":"MENU_ORGANIZACION","submenuAccess":true},
+                    {"submenuCode":"SUBMENU_CLIENTES","menuCode":"MENU_OPERACION_LSEMA","submenuAccess":true},
+                    {"submenuCode":"SUBMENU_PROYECTOS","menuCode":"MENU_OPERACION_LSEMA","submenuAccess":false},
+                    {"submenuCode":"SUBMENU_PAISES","menuCode":"MENU_GEOGRAFIA","submenuAccess":true},
+                    {"submenuCode":"SUBMENU_PROVINCIAS","menuCode":"MENU_GEOGRAFIA","submenuAccess":true}
+                  ],
+                  "forms": [
+                    {"formCode":"institutions","canRead":true,"canCreate":true,"canEdit":true,"canDelete":true},
+                    {"formCode":"clientes","canRead":true,"canCreate":true,"canEdit":false,"canDelete":false},
+                    {"formCode":"proyectos","canRead":true,"canCreate":true,"canEdit":true,"canDelete":true},
+                    {"formCode":"paises","canRead":true,"canCreate":false,"canEdit":false,"canDelete":false},
+                    {"formCode":"provincias","canRead":false,"canCreate":true,"canEdit":true,"canDelete":true}
+                  ]
+                }
+                """;
+        HttpResponse<String> saveRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/roles/VISITANTE"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString(batchPayload))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, saveRes.statusCode(), "Error guardando permisos: " + saveRes.body());
+
+        // 6. Verificar reflejo inmediato en GET /api/v1/permisos/efectivos para VISITANTE
+        HttpResponse<String> effVisit2 = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/efectivos"))
+                        .header("Authorization", "Bearer " + visitanteToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, effVisit2.statusCode());
+        Map<?, ?> effMap2 = JSON.fromJson(effVisit2.body(), Map.class);
+        Map<?, ?> formPerms2 = io.jettra.saseip.back.util.DomainMapper.asMap(effMap2.get("formPermissions"));
+        Map<?, ?> cliPerm2 = io.jettra.saseip.back.util.DomainMapper.asMap(formPerms2.get("clientes"));
+        assertEquals(true, cliPerm2.get("canRead"));
+        assertEquals(true, cliPerm2.get("canCreate"));
+        assertEquals(false, cliPerm2.get("canEdit"));
+        assertEquals(false, cliPerm2.get("canDelete"));
+
+        // Regla: sin Lectura no permite Crear/Editar/Eliminar
+        Map<?, ?> provPerm2 = io.jettra.saseip.back.util.DomainMapper.asMap(formPerms2.get("provincias"));
+        assertEquals(false, provPerm2.get("canRead"));
+        assertEquals(false, provPerm2.get("canCreate"), "Sin lectura no debe permitir crear");
+        assertEquals(false, provPerm2.get("canEdit"), "Sin lectura no debe permitir editar");
+        assertEquals(false, provPerm2.get("canDelete"), "Sin lectura no debe permitir eliminar");
+
+        // Regla: menú padre denegado bloquea formularios hijos en cascada
+        Map<?, ?> instPerm2 = io.jettra.saseip.back.util.DomainMapper.asMap(formPerms2.get("institutions"));
+        assertEquals(false, instPerm2.get("canRead"), "Menú padre MENU_ORGANIZACION denegado debe bloquear institutions");
+        assertEquals(false, instPerm2.get("canCreate"));
+
+        // Regla: submenú denegado bloquea formulario hijo
+        Map<?, ?> pryPerm2 = io.jettra.saseip.back.util.DomainMapper.asMap(formPerms2.get("proyectos"));
+        assertEquals(false, pryPerm2.get("canRead"), "Submenú SUBMENU_PROYECTOS denegado debe bloquear proyectos");
+
+        // 7. Verificar documentación en Swagger-UI
+        HttpResponse<String> swg = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, swg.statusCode());
+        assertTrue(swg.body().contains("/api/v1/permisos/catalogo"));
+        assertTrue(swg.body().contains("/api/v1/permisos/efectivos"));
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);
