@@ -1664,11 +1664,37 @@ public class SaseipWebTest {
         HttpResponse<String> visitPermDenied = getWithCookie("/permisos", visitanteCookie);
         assertEquals(403, visitPermDenied.statusCode(), "VISITANTE no puede acceder a /permisos");
 
-        // 4. Acceso de VISITANTE a /paises (solo lectura): 200 con banner solo lectura y POST bloqueado (403)
+        // 4. Acceso de VISITANTE a /paises (solo lectura): 200 con banner solo lectura, SIN botones Nuevo/Editar/Eliminar en HTML, y POST/editId bloqueados (403)
         HttpResponse<String> visitPaises = getWithCookie("/paises", visitanteCookie);
         assertEquals(200, visitPaises.statusCode());
         assertTrue(visitPaises.body().contains("saseip-readonly-banner"), "Formulario solo lectura debe mostrar aviso de Modo Solo Lectura");
         assertTrue(visitPaises.body().contains("data-perm-read=\"true\"") && visitPaises.body().contains("data-perm-create=\"false\""));
+        assertFalse(visitPaises.body().contains("id=\"btn-nuevo-pais\""), "RF-27: Sin canCreate no debe renderizar botón Nuevo en HTML");
+        assertFalse(visitPaises.body().contains("✏️ Editar"), "RF-27: Sin canEdit no debe renderizar botón Editar en HTML");
+        assertFalse(visitPaises.body().contains("🗑️ Eliminar"), "RF-27: Sin canDelete no debe renderizar botón Eliminar en HTML");
+        assertFalse(visitPaises.body().contains("id=\"pais-form-modal\""), "RF-27: Sin canCreate/canEdit no debe renderizar modal de edición en HTML");
+
+        // RF-27: Acceso directo sin sesión -> 302 a /login en páginas y 401 en /api/*
+        HttpResponse<String> unauthEmp = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + webPort + "/empresas")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(302, unauthEmp.statusCode(), "RF-27: URL directa /empresas sin sesión debe redirigir a /login");
+        HttpResponse<String> unauthApi = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + webPort + "/api/permisos/catalogo")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, unauthApi.statusCode(), "RF-27: API /api/permisos/catalogo sin sesión debe retornar 401");
+
+        // RF-27: Acceso directo a /paises?editId=PAIS-PA sin permiso canEdit -> 403
+        HttpResponse<String> visitEditPaisDenied = getWithCookie("/paises?editId=PAIS-PA", visitanteCookie);
+        assertEquals(403, visitEditPaisDenied.statusCode(), "RF-27: URL directa con editId sin permiso canEdit debe retornar 403");
+
+        // RF-27: Acceso directo a /empresas sin permiso -> 403
+        HttpResponse<String> visitEmpDenied = getWithCookie("/empresas", visitanteCookie);
+        assertEquals(403, visitEmpDenied.statusCode(), "RF-27: URL directa /empresas sin permiso debe retornar 403");
+
+        // RF-27: Dashboard de VISITANTE oculta tarjetas de módulos denegados y muestra las permitidas
+        assertFalse(visitDash.body().contains("href=\"/centro-ei/cotizaciones\""), "RF-27: Dashboard no debe mostrar tarjeta a módulo denegado");
+        assertTrue(visitDash.body().contains("href=\"/informes\""), "RF-27: Dashboard debe mostrar tarjeta a módulo permitido");
 
         HttpResponse<String> visitCreatePaisDenied = postFormWithCookie("/paises", visitanteCookie,
                 "codigoIso=XX&nombre=Bloqueado&codigoTelefonico=+999&activo=true");
@@ -1687,10 +1713,13 @@ public class SaseipWebTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, putPerm.statusCode());
 
-        // Reflejo inmediato sin relogin: VISITANTE ahora puede abrir /clientes (HTTP 200)
+        // Reflejo inmediato sin relogin: VISITANTE ahora puede abrir /clientes (HTTP 200) con Nuevo visible, pero SIN Editar ni Eliminar en HTML
         HttpResponse<String> visitCliNowAllowed = getWithCookie("/clientes", visitanteCookie);
         assertEquals(200, visitCliNowAllowed.statusCode(), "Tras guardar permisos, VISITANTE debe poder acceder de inmediato a /clientes");
         assertTrue(visitCliNowAllowed.body().contains("data-perm-create=\"true\"") && visitCliNowAllowed.body().contains("data-perm-delete=\"false\""));
+        assertTrue(visitCliNowAllowed.body().contains("id=\"btn-nuevo-cliente\""), "RF-27: Con canCreate=true debe renderizar botón Nuevo");
+        assertFalse(visitCliNowAllowed.body().contains("✏️ Editar"), "RF-27: Con canEdit=false no debe renderizar botón Editar");
+        assertFalse(visitCliNowAllowed.body().contains("🗑️ Eliminar"), "RF-27: Con canDelete=false no debe renderizar botón Eliminar");
     }
 
     @Test

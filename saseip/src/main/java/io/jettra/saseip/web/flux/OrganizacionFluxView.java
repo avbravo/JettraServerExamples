@@ -21,6 +21,7 @@ import io.jettra.flux.widgets.TextInput;
 import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -132,12 +133,22 @@ public final class OrganizacionFluxView {
         ).action("/institutions").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
-        Button newBtn = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.new"), "saseipOpenInstNuevo()", "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nueva-institution");
+        boolean canCreateInst = PermissionContext.canCreate("institutions");
+        boolean canEditInst = PermissionContext.canEdit("institutions");
+        boolean canDeleteInst = PermissionContext.canDelete("institutions");
+        boolean canReadCampuses = PermissionContext.canRead("campus");
+
+        List<Widget> instHeaderRight = new ArrayList<>();
+        instHeaderRight.add(filterForm);
+        if (canCreateInst) {
+            Button newBtn = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.new"), "saseipOpenInstNuevo()", "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nueva-institution");
+            instHeaderRight.add(newBtn);
+        }
 
         Div dirHeader = Div.of(
                 SaseipFluxUi.sectionTitleNoMargin("Catálogo de Instituciones"),
-                Row.of(filterForm, newBtn).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"))
+                Row.of(instHeaderRight.toArray(new Widget[0])).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"))
         );
         dirHeader.modifier(new Modifier().cssClass("section-header-bar"));
 
@@ -151,20 +162,29 @@ public final class OrganizacionFluxView {
             String address = str(inst.get("address"));
             boolean active = isTruthy(inst.get("active"));
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenInstEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(id))
-                    .attribute("data-code", SaseipLayoutView.esc(code))
-                    .attribute("data-name", SaseipLayoutView.esc(name))
-                    .attribute("data-ruc", SaseipLayoutView.esc(ruc))
-                    .attribute("data-dv", SaseipLayoutView.esc(dv))
-                    .attribute("data-address", SaseipLayoutView.esc(address))
-                    .attribute("data-active", String.valueOf(active))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-institution", id, code + " — " + name);
-            Widget campusLink = SaseipFluxUi.linkButton("/campus?institutionId=" + enc(id), "🏫 Campus", "app-btn-secondary app-btn-sm", false);
+            List<Widget> instRowBtns = new ArrayList<>();
+            if (canReadCampuses) {
+                instRowBtns.add(SaseipFluxUi.linkButton("/campus?institutionId=" + enc(id), "🏫 Campus", "app-btn-secondary app-btn-sm", false));
+            }
+            if (canEditInst) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenInstEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(id))
+                        .attribute("data-code", SaseipLayoutView.esc(code))
+                        .attribute("data-name", SaseipLayoutView.esc(name))
+                        .attribute("data-ruc", SaseipLayoutView.esc(ruc))
+                        .attribute("data-dv", SaseipLayoutView.esc(dv))
+                        .attribute("data-address", SaseipLayoutView.esc(address))
+                        .attribute("data-active", String.valueOf(active))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                instRowBtns.add(editBtn);
+            }
+            if (canDeleteInst) {
+                instRowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-institution", id, code + " — " + name));
+            }
+            if (instRowBtns.isEmpty()) instRowBtns.add(SaseipFluxUi.mutedInline("—"));
 
             rows.add(List.of(
                     SaseipFluxUi.monoBold(code),
@@ -172,7 +192,7 @@ public final class OrganizacionFluxView {
                     SaseipFluxUi.mutedInline(ruc.isBlank() ? "—" : ruc + " DV " + dv),
                     SaseipFluxUi.mutedInline(address.isBlank() ? "—" : address),
                     SaseipFluxUi.pill(active ? "Activo" : "Inactivo", active ? "pill-success" : "pill-danger"),
-                    Row.of(campusLink, editBtn, delBtn).modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"))
+                    Row.of(instRowBtns.toArray(new Widget[0])).modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"))
             ));
         }
 
@@ -328,13 +348,23 @@ public final class OrganizacionFluxView {
         ).action("/campus").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row search-form-row").style("flex-wrap: wrap;"));
 
+        boolean canCreateCamp = PermissionContext.canCreate("campus");
+        boolean canEditCamp = PermissionContext.canEdit("campus");
+        boolean canDeleteCamp = PermissionContext.canDelete("campus");
+        boolean canReadDepts = PermissionContext.canRead("departaments");
+
         String defInst = escapeJs(selectedInstitutionId != null ? selectedInstitutionId : "");
-        Button newBtn = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.new"), "saseipOpenCampusNuevo('" + defInst + "')", "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-campus");
+        List<Widget> campHeaderRight = new ArrayList<>();
+        campHeaderRight.add(filterForm);
+        if (canCreateCamp) {
+            Button newBtn = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.new"), "saseipOpenCampusNuevo('" + defInst + "')", "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-campus");
+            campHeaderRight.add(newBtn);
+        }
 
         Div dirHeader = Div.of(
                 SaseipFluxUi.sectionTitleNoMargin("Catálogo de Campus por Institución"),
-                Row.of(filterForm, newBtn).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"))
+                Row.of(campHeaderRight.toArray(new Widget[0])).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"))
         );
         dirHeader.modifier(new Modifier().cssClass("section-header-bar"));
 
@@ -349,22 +379,31 @@ public final class OrganizacionFluxView {
             String phone = str(c.get("phone"));
             boolean active = isTruthy(c.get("active"));
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenCampusEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(id))
-                    .attribute("data-institution-id", SaseipLayoutView.esc(iid))
-                    .attribute("data-code", SaseipLayoutView.esc(code))
-                    .attribute("data-name", SaseipLayoutView.esc(name))
-                    .attribute("data-province", SaseipLayoutView.esc(prov))
-                    .attribute("data-address", SaseipLayoutView.esc(addr))
-                    .attribute("data-phone", SaseipLayoutView.esc(phone))
-                    .attribute("data-active", String.valueOf(active))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-campus", id, code + " — " + name);
-            Widget deptLink = SaseipFluxUi.linkButton("/departaments?institutionId=" + enc(iid) + "&campusId=" + enc(id),
-                    "🏢 Deptos.", "app-btn-secondary app-btn-sm", false);
+            List<Widget> campRowBtns = new ArrayList<>();
+            if (canReadDepts) {
+                campRowBtns.add(SaseipFluxUi.linkButton("/departaments?institutionId=" + enc(iid) + "&campusId=" + enc(id),
+                        "🏢 Deptos.", "app-btn-secondary app-btn-sm", false));
+            }
+            if (canEditCamp) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenCampusEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(id))
+                        .attribute("data-institution-id", SaseipLayoutView.esc(iid))
+                        .attribute("data-code", SaseipLayoutView.esc(code))
+                        .attribute("data-name", SaseipLayoutView.esc(name))
+                        .attribute("data-province", SaseipLayoutView.esc(prov))
+                        .attribute("data-address", SaseipLayoutView.esc(addr))
+                        .attribute("data-phone", SaseipLayoutView.esc(phone))
+                        .attribute("data-active", String.valueOf(active))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                campRowBtns.add(editBtn);
+            }
+            if (canDeleteCamp) {
+                campRowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-campus", id, code + " — " + name));
+            }
+            if (campRowBtns.isEmpty()) campRowBtns.add(SaseipFluxUi.mutedInline("—"));
 
             rows.add(List.of(
                     SaseipFluxUi.monoBold(code),
@@ -372,7 +411,7 @@ public final class OrganizacionFluxView {
                     SaseipFluxUi.bold(name),
                     SaseipFluxUi.mutedInline(prov.isBlank() ? "—" : prov + (phone.isBlank() ? "" : " • Tel: " + phone)),
                     SaseipFluxUi.pill(active ? "Activo" : "Inactivo", active ? "pill-success" : "pill-danger"),
-                    Row.of(deptLink, editBtn, delBtn).modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"))
+                    Row.of(campRowBtns.toArray(new Widget[0])).modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"))
             ));
         }
 
@@ -553,14 +592,23 @@ public final class OrganizacionFluxView {
         ).action("/departaments").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row search-form-row").style("flex-wrap: wrap;"));
 
-        Button newBtn = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.new"),
-                "saseipOpenDeptNuevo('" + escapeJs(editInstId) + "','" + escapeJs(editCampId) + "')",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-departament");
+        boolean canCreateDept = PermissionContext.canCreate("departaments");
+        boolean canEditDept = PermissionContext.canEdit("departaments");
+        boolean canDeleteDept = PermissionContext.canDelete("departaments");
+
+        List<Widget> deptHeaderRight = new ArrayList<>();
+        deptHeaderRight.add(filterForm);
+        if (canCreateDept) {
+            Button newBtn = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.new"),
+                    "saseipOpenDeptNuevo('" + escapeJs(editInstId) + "','" + escapeJs(editCampId) + "')",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-departament");
+            deptHeaderRight.add(newBtn);
+        }
 
         Div dirHeader = Div.of(
                 SaseipFluxUi.sectionTitleNoMargin("Departamentos por Institución y Campus"),
-                Row.of(filterForm, newBtn).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"))
+                Row.of(deptHeaderRight.toArray(new Widget[0])).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"))
         );
         dirHeader.modifier(new Modifier().cssClass("section-header-bar"));
 
@@ -574,19 +622,26 @@ public final class OrganizacionFluxView {
             String desc = str(d.get("description"));
             boolean active = isTruthy(d.get("active"));
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenDeptEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(id))
-                    .attribute("data-institution-id", SaseipLayoutView.esc(iid))
-                    .attribute("data-campus-id", SaseipLayoutView.esc(cid))
-                    .attribute("data-code", SaseipLayoutView.esc(code))
-                    .attribute("data-name", SaseipLayoutView.esc(name))
-                    .attribute("data-description", SaseipLayoutView.esc(desc))
-                    .attribute("data-active", String.valueOf(active))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-departament", id, code + " — " + name);
+            List<Widget> deptRowBtns = new ArrayList<>();
+            if (canEditDept) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenDeptEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(id))
+                        .attribute("data-institution-id", SaseipLayoutView.esc(iid))
+                        .attribute("data-campus-id", SaseipLayoutView.esc(cid))
+                        .attribute("data-code", SaseipLayoutView.esc(code))
+                        .attribute("data-name", SaseipLayoutView.esc(name))
+                        .attribute("data-description", SaseipLayoutView.esc(desc))
+                        .attribute("data-active", String.valueOf(active))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                deptRowBtns.add(editBtn);
+            }
+            if (canDeleteDept) {
+                deptRowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-departament", id, code + " — " + name));
+            }
+            if (deptRowBtns.isEmpty()) deptRowBtns.add(SaseipFluxUi.mutedInline("—"));
 
             rows.add(List.of(
                     SaseipFluxUi.monoBold(code),
@@ -594,7 +649,7 @@ public final class OrganizacionFluxView {
                     SaseipFluxUi.pill(instNames.getOrDefault(iid, iid) + " • " + campNames.getOrDefault(cid, cid), "pill-primary"),
                     SaseipFluxUi.mutedInline(desc.isBlank() ? "—" : desc),
                     SaseipFluxUi.pill(active ? "Activo" : "Inactivo", active ? "pill-success" : "pill-danger"),
-                    Row.of(editBtn, delBtn).modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"))
+                    Row.of(deptRowBtns.toArray(new Widget[0])).modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"))
             ));
         }
 
@@ -799,12 +854,21 @@ public final class OrganizacionFluxView {
         ).action("/usuarios").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row search-form-row").style("flex-wrap: wrap;"));
 
-        Button newBtn = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.new"), "saseipOpenUsuarioNuevo()", "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-usuario");
+        boolean canCreateUsr = PermissionContext.canCreate("usuarios");
+        boolean canEditUsr = PermissionContext.canEdit("usuarios");
+        boolean canDeleteUsr = PermissionContext.canDelete("usuarios");
+
+        List<Widget> usrHeaderRight = new ArrayList<>();
+        usrHeaderRight.add(filterForm);
+        if (canCreateUsr) {
+            Button newBtn = SaseipFluxUi.actionButton(SaseipMessages.get("common.btn.new"), "saseipOpenUsuarioNuevo()", "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-usuario");
+            usrHeaderRight.add(newBtn);
+        }
 
         Div dirHeader = Div.of(
                 SaseipFluxUi.sectionTitleNoMargin("Administración de Usuarios, Roles y Departamentos"),
-                Row.of(filterForm, newBtn).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"))
+                Row.of(usrHeaderRight.toArray(new Widget[0])).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"))
         );
         dirHeader.modifier(new Modifier().cssClass("section-header-bar"));
 
@@ -832,20 +896,27 @@ public final class OrganizacionFluxView {
             Div deptsCell = Div.of(deptPills.toArray(new Widget[0]));
             deptsCell.modifier(new Modifier().style("display: flex; flex-wrap: wrap; gap: 0.25rem;"));
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenUsuarioEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(uid))
-                    .attribute("data-username", SaseipLayoutView.esc(uname))
-                    .attribute("data-fullname", SaseipLayoutView.esc(fname))
-                    .attribute("data-email", SaseipLayoutView.esc(email))
-                    .attribute("data-phone", SaseipLayoutView.esc(phone))
-                    .attribute("data-roles", SaseipLayoutView.esc(String.join(",", rolesList)))
-                    .attribute("data-depts", SaseipLayoutView.esc(String.join(",", deptList)))
-                    .attribute("data-active", String.valueOf(active))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-usuario", uid, uname + " — " + fname);
+            List<Widget> usrRowBtns = new ArrayList<>();
+            if (canEditUsr) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenUsuarioEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(uid))
+                        .attribute("data-username", SaseipLayoutView.esc(uname))
+                        .attribute("data-fullname", SaseipLayoutView.esc(fname))
+                        .attribute("data-email", SaseipLayoutView.esc(email))
+                        .attribute("data-phone", SaseipLayoutView.esc(phone))
+                        .attribute("data-roles", SaseipLayoutView.esc(String.join(",", rolesList)))
+                        .attribute("data-depts", SaseipLayoutView.esc(String.join(",", deptList)))
+                        .attribute("data-active", String.valueOf(active))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                usrRowBtns.add(editBtn);
+            }
+            if (canDeleteUsr) {
+                usrRowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-usuario", uid, uname + " — " + fname));
+            }
+            if (usrRowBtns.isEmpty()) usrRowBtns.add(SaseipFluxUi.mutedInline("—"));
 
             Widget nameCell = Column.of(
                     SaseipFluxUi.bold(fname),
@@ -858,7 +929,7 @@ public final class OrganizacionFluxView {
                     rolesCell,
                     deptsCell,
                     SaseipFluxUi.pill(active ? "Activo" : "Inactivo", active ? "pill-success" : "pill-danger"),
-                    Row.of(editBtn, delBtn).modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"))
+                    Row.of(usrRowBtns.toArray(new Widget[0])).modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"))
             ));
         }
 

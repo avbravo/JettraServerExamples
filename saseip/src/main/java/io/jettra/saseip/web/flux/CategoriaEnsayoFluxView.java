@@ -17,6 +17,7 @@ import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.TextInput;
 import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.net.URLEncoder;
@@ -60,8 +61,11 @@ public final class CategoriaEnsayoFluxView {
         String btnSaveChanges = SaseipMessages.get("common.btn.save_changes");
         String alertEditPrefix = SaseipMessages.format("categoriaensayo.editing.alert", "").trim();
 
+        boolean canCreate = PermissionContext.isEnforced() ? PermissionContext.canCreate("categoriaensayo") : session.isAdminOrLabChef();
+        boolean canEdit = PermissionContext.isEnforced() ? PermissionContext.canEdit("categoriaensayo") : session.isAdminOrLabChef();
+        boolean canDelete = PermissionContext.isEnforced() ? PermissionContext.canDelete("categoriaensayo") : session.isAdminOrLabChef();
         Widget modalBody;
-        if (session.isAdminOrLabChef()) {
+        if (canCreate || canEdit) {
             InputHidden hiddenId = InputHidden.of("categoriaId", editId);
             hiddenId.id("cat-ensayo-modal-id");
 
@@ -139,17 +143,19 @@ public final class CategoriaEnsayoFluxView {
         ).action("/categoriaensayo").method("GET");
         searchForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenCategoriaEnsayoNuevo()",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nueva-categoria-ensayo");
+        List<Widget> catToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenCategoriaEnsayoNuevo()",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nueva-categoria-ensayo");
+            catToolbarBtns.add(newBtn);
+        }
+        catToolbarBtns.add(SaseipFluxUi.linkButton("/categoriaensayo/imprimir" + qQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        catToolbarBtns.add(SaseipFluxUi.linkButton("/categoriaensayo/exportar-xls" + qQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row actionsBar = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/categoriaensayo/imprimir" + qQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/categoriaensayo/exportar-xls" + qQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row actionsBar = Row.of(catToolbarBtns.toArray(new Widget[0]));
         actionsBar.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(searchForm, actionsBar);
@@ -168,19 +174,28 @@ public final class CategoriaEnsayoFluxView {
             String descripcion = str(c.get("descripcion"));
             boolean activo = boolVal(c.get("activo"), true);
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenCategoriaEnsayoEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(cid))
-                    .attribute("data-codigo", SaseipLayoutView.esc(codigo))
-                    .attribute("data-descripcion", SaseipLayoutView.esc(descripcion))
-                    .attribute("data-activo", String.valueOf(activo))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-categoria-ensayo", cid,
-                    descripcion + " (" + codigo + ")");
+            List<Widget> rowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenCategoriaEnsayoEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(cid))
+                        .attribute("data-codigo", SaseipLayoutView.esc(codigo))
+                        .attribute("data-descripcion", SaseipLayoutView.esc(descripcion))
+                        .attribute("data-activo", String.valueOf(activo))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-categoria-ensayo", cid,
+                        descripcion + " (" + codigo + ")"));
+            }
+            if (rowBtns.isEmpty()) {
+                rowBtns.add(SaseipFluxUi.mutedInline("—"));
+            }
 
-            Widget actionsCell = Row.of(editBtn, delBtn)
+            Widget actionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             Widget estadoPill = activo
@@ -229,7 +244,16 @@ public final class CategoriaEnsayoFluxView {
                 modalId, titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnSave, btnSaveChanges, alertEditPrefix));
 
-        return Div.of(dirCard, modal, deleteDialog, modalScript);
+        List<Widget> out = new ArrayList<>();
+        out.add(dirCard);
+        if (canCreate || canEdit) {
+            out.add(modal);
+            out.add(modalScript);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     private static String buildModalScript(String modalId,

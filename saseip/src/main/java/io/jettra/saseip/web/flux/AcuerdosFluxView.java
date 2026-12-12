@@ -18,6 +18,7 @@ import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
 import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -46,7 +47,10 @@ public final class AcuerdosFluxView {
                                        String searchQuery,
                                        int page,
                                        int pageSize) {
-        boolean isEditing = editingAcuerdo != null && !str(editingAcuerdo.get("id")).isBlank();
+        boolean canCreate = PermissionContext.canCreate("acuerdos");
+        boolean canEdit = PermissionContext.canEdit("acuerdos");
+        boolean canDelete = PermissionContext.canDelete("acuerdos");
+        boolean isEditing = canEdit && editingAcuerdo != null && !str(editingAcuerdo.get("id")).isBlank();
         String editId = isEditing ? str(editingAcuerdo.get("id")) : "";
         String editAcuerdo = isEditing ? str(editingAcuerdo.get("acuerdo")) : "";
         String editClienteId = isEditing
@@ -175,17 +179,19 @@ public final class AcuerdosFluxView {
         filterForm.modifier(new Modifier().cssClass("input-row search-form-row").style("flex-wrap: wrap;"));
 
         String safeDefaultCliente = escapeJs(selectedClienteId != null ? selectedClienteId : "");
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenAcuerdoNuevo('" + safeDefaultCliente + "')",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-acuerdo");
+        List<Widget> acuToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenAcuerdoNuevo('" + safeDefaultCliente + "')",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-acuerdo");
+            acuToolbarBtns.add(newBtn);
+        }
+        acuToolbarBtns.add(SaseipFluxUi.linkButton("/acuerdos/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        acuToolbarBtns.add(SaseipFluxUi.linkButton("/acuerdos/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row actionsBar = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/acuerdos/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/acuerdos/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row actionsBar = Row.of(acuToolbarBtns.toArray(new Widget[0]));
         actionsBar.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(filterForm, actionsBar);
@@ -213,22 +219,31 @@ public final class AcuerdosFluxView {
                     SaseipFluxUi.muted("Fin: " + (ff.isBlank() ? "—" : ff))
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenAcuerdoEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(aid))
-                    .attribute("data-acuerdo", SaseipLayoutView.esc(codigoAcuerdo))
-                    .attribute("data-cliente-id", SaseipLayoutView.esc(cid))
-                    .attribute("data-descripcion", SaseipLayoutView.esc(desc))
-                    .attribute("data-monto", SaseipLayoutView.esc(monto))
-                    .attribute("data-fechainicio", SaseipLayoutView.esc(fi))
-                    .attribute("data-fechafin", SaseipLayoutView.esc(ff))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-acuerdo", aid,
-                    codigoAcuerdo + " — " + cliLabel);
+            List<Widget> rowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenAcuerdoEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(aid))
+                        .attribute("data-acuerdo", SaseipLayoutView.esc(codigoAcuerdo))
+                        .attribute("data-cliente-id", SaseipLayoutView.esc(cid))
+                        .attribute("data-descripcion", SaseipLayoutView.esc(desc))
+                        .attribute("data-monto", SaseipLayoutView.esc(monto))
+                        .attribute("data-fechainicio", SaseipLayoutView.esc(fi))
+                        .attribute("data-fechafin", SaseipLayoutView.esc(ff))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-acuerdo", aid,
+                        codigoAcuerdo + " — " + cliLabel));
+            }
+            if (rowBtns.isEmpty()) {
+                rowBtns.add(SaseipFluxUi.mutedInline("—"));
+            }
 
-            Widget actionsCell = Row.of(editBtn, delBtn)
+            Widget actionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             rows.add(List.of(

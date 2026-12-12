@@ -13,8 +13,11 @@ import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.saseip.web.flux.SaseipFluxUi;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 import io.jettra.saseip.web.security.UserSession;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -42,23 +45,32 @@ public final class DashboardFluxView {
                 kpiCard(SaseipMessages.get("dashboard.kpi.ordenes.title"), ordenes + " / " + facturas, SaseipMessages.get("dashboard.kpi.ordenes.sub"), "#38bdf8")
         ).modifier(new Modifier().cssClass("kpi-grid"));
 
-        Widget cardsGrid = Div.of(
-                navModuleCard(
-                        "/centro-ei/cotizaciones",
-                        "🧪",
-                        SaseipMessages.get("dashboard.card.centro.title"),
-                        SaseipMessages.get("dashboard.card.centro.desc")),
-                navModuleCard(
-                        "/produccion",
-                        "🏭",
-                        SaseipMessages.get("dashboard.card.produccion.title"),
-                        SaseipMessages.format("dashboard.card.produccion.desc", tecnicos, normas)),
-                navModuleCard(
-                        "/informes",
-                        "📊",
-                        SaseipMessages.get("dashboard.card.informes.title"),
-                        SaseipMessages.format("dashboard.card.informes.desc", session.username()))
-        ).modifier(new Modifier().cssClass("saseip-grid-3").style("margin-bottom: 1.25rem;"));
+        List<Widget> moduleCards = new ArrayList<>();
+        if (PermissionContext.canRead("cotizaciones")) {
+            moduleCards.add(navModuleCard(
+                    "/centro-ei/cotizaciones",
+                    "🧪",
+                    SaseipMessages.get("dashboard.card.centro.title"),
+                    SaseipMessages.get("dashboard.card.centro.desc")));
+        }
+        if (PermissionContext.canRead("produccion")) {
+            moduleCards.add(navModuleCard(
+                    "/produccion",
+                    "🏭",
+                    SaseipMessages.get("dashboard.card.produccion.title"),
+                    SaseipMessages.format("dashboard.card.produccion.desc", tecnicos, normas)));
+        }
+        if (PermissionContext.canRead("informes")) {
+            moduleCards.add(navModuleCard(
+                    "/informes",
+                    "📊",
+                    SaseipMessages.get("dashboard.card.informes.title"),
+                    SaseipMessages.format("dashboard.card.informes.desc", session.username())));
+        }
+        Widget cardsGrid = moduleCards.isEmpty()
+                ? Div.of()
+                : Div.of(moduleCards.toArray(new Widget[0]))
+                        .modifier(new Modifier().cssClass("saseip-grid-3").style("margin-bottom: 1.25rem;"));
 
         boolean jwtValid = jwtMe != null && !jwtMe.containsKey("error") && jwtMe.get("username") != null;
         Widget jwtMessage;

@@ -22,6 +22,7 @@ import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -47,7 +48,11 @@ public final class EmpresasSucursalesFluxView {
                                        String searchQuery,
                                        int page,
                                        int pageSize) {
-        boolean isEditing = editingEmpresa != null && !str(editingEmpresa.get("id")).isBlank();
+        boolean canCreate = PermissionContext.canCreate("empresas");
+        boolean canEdit = PermissionContext.canEdit("empresas");
+        boolean canDelete = PermissionContext.canDelete("empresas");
+        boolean canReadSucursales = PermissionContext.canRead("sucursales");
+        boolean isEditing = canEdit && editingEmpresa != null && !str(editingEmpresa.get("id")).isBlank();
         String editId = isEditing ? str(editingEmpresa.get("id")) : "";
         String editNombre = isEditing ? str(editingEmpresa.get("nombre")) : "";
         String editSiglas = isEditing ? str(editingEmpresa.get("siglas")) : "";
@@ -146,17 +151,19 @@ public final class EmpresasSucursalesFluxView {
         ).action("/empresas").method("GET");
         searchForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenEmpresaNuevo()",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nueva-empresa");
+        List<Widget> toolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenEmpresaNuevo()",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nueva-empresa");
+            toolbarBtns.add(newBtn);
+        }
+        toolbarBtns.add(SaseipFluxUi.linkButton("/empresas/imprimir" + qQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        toolbarBtns.add(SaseipFluxUi.linkButton("/empresas/exportar-xls" + qQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row exportActions = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/empresas/imprimir" + qQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/empresas/exportar-xls" + qQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row exportActions = Row.of(toolbarBtns.toArray(new Widget[0]));
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(searchForm, exportActions);
@@ -184,22 +191,33 @@ public final class EmpresasSucursalesFluxView {
 
             String sucursalesUrl = "/sucursales?empresaId=" + URLEncoder.encode(id, StandardCharsets.UTF_8);
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenEmpresaEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(id))
-                    .attribute("data-nombre", SaseipLayoutView.esc(nombre))
-                    .attribute("data-siglas", SaseipLayoutView.esc(siglas))
-                    .attribute("data-ruc", SaseipLayoutView.esc(ruc))
-                    .attribute("data-dv", SaseipLayoutView.esc(dv.isBlank() ? "0" : dv))
-                    .attribute("data-direccion", SaseipLayoutView.esc(dir))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Widget sucBtn = SaseipFluxUi.linkButton(sucursalesUrl, SaseipMessages.get("empresas.btn.sucursales"), "app-btn-secondary app-btn-sm", false);
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-empresa", id,
-                    nombre + (siglas.isBlank() ? "" : " (" + siglas + ")"));
+            List<Widget> rowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenEmpresaEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(id))
+                        .attribute("data-nombre", SaseipLayoutView.esc(nombre))
+                        .attribute("data-siglas", SaseipLayoutView.esc(siglas))
+                        .attribute("data-ruc", SaseipLayoutView.esc(ruc))
+                        .attribute("data-dv", SaseipLayoutView.esc(dv.isBlank() ? "0" : dv))
+                        .attribute("data-direccion", SaseipLayoutView.esc(dir))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
+            if (canReadSucursales) {
+                rowBtns.add(SaseipFluxUi.linkButton(sucursalesUrl, SaseipMessages.get("empresas.btn.sucursales"), "app-btn-secondary app-btn-sm", false));
+            }
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-empresa", id,
+                        nombre + (siglas.isBlank() ? "" : " (" + siglas + ")")));
+            }
+            if (rowBtns.isEmpty()) {
+                rowBtns.add(SaseipFluxUi.mutedInline("—"));
+            }
 
-            Widget actionsCell = Row.of(editBtn, sucBtn, delBtn)
+            Widget actionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             tableRows.add(List.of(
@@ -244,7 +262,16 @@ public final class EmpresasSucursalesFluxView {
                 modalId, titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnRegister, btnSaveChanges, alertEditPrefix));
 
-        return Div.of(directoryCard, empresaModal, deleteDialog, modalScript);
+        List<Widget> out = new ArrayList<>();
+        out.add(directoryCard);
+        if (canCreate || canEdit) {
+            out.add(empresaModal);
+            out.add(modalScript);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     private static String buildEmpresaModalScript(String modalId,
@@ -343,7 +370,10 @@ public final class EmpresasSucursalesFluxView {
                                          String searchQuery,
                                          int page,
                                          int pageSize) {
-        boolean isEditing = editingSucursal != null && !str(editingSucursal.get("id")).isBlank();
+        boolean canCreate = PermissionContext.canCreate("sucursales");
+        boolean canEdit = PermissionContext.canEdit("sucursales");
+        boolean canDelete = PermissionContext.canDelete("sucursales");
+        boolean isEditing = canEdit && editingSucursal != null && !str(editingSucursal.get("id")).isBlank();
         String editId = isEditing ? str(editingSucursal.get("id")) : "";
         String editEmpresaId = isEditing
                 ? str(editingSucursal.get("empresaId"))
@@ -509,17 +539,19 @@ public final class EmpresasSucursalesFluxView {
         filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
 
         String safeDefaultEmpresa = escapeJs(selectedEmpresaId != null ? selectedEmpresaId : "");
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenSucursalNuevo('" + safeDefaultEmpresa + "')",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nueva-sucursal");
+        List<Widget> toolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenSucursalNuevo('" + safeDefaultEmpresa + "')",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nueva-sucursal");
+            toolbarBtns.add(newBtn);
+        }
+        toolbarBtns.add(SaseipFluxUi.linkButton("/sucursales/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        toolbarBtns.add(SaseipFluxUi.linkButton("/sucursales/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row exportActions = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/sucursales/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/sucursales/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row exportActions = Row.of(toolbarBtns.toArray(new Widget[0]));
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(filterForm, exportActions);
@@ -548,22 +580,31 @@ public final class EmpresasSucursalesFluxView {
                     SaseipFluxUi.muted(dir + (tel.isBlank() ? "" : " | Tel: " + tel))
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenSucursalEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(sid))
-                    .attribute("data-empresa-id", SaseipLayoutView.esc(eid))
-                    .attribute("data-nombre", SaseipLayoutView.esc(nombreSede))
-                    .attribute("data-codigo", SaseipLayoutView.esc(codigo))
-                    .attribute("data-provincia", SaseipLayoutView.esc(provincia))
-                    .attribute("data-direccion", SaseipLayoutView.esc(dir))
-                    .attribute("data-telefono", SaseipLayoutView.esc(tel))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-sucursal", sid,
-                    nombreSede + (codigo.isBlank() ? "" : " (" + codigo + ")"));
+            List<Widget> rowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenSucursalEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(sid))
+                        .attribute("data-empresa-id", SaseipLayoutView.esc(eid))
+                        .attribute("data-nombre", SaseipLayoutView.esc(nombreSede))
+                        .attribute("data-codigo", SaseipLayoutView.esc(codigo))
+                        .attribute("data-provincia", SaseipLayoutView.esc(provincia))
+                        .attribute("data-direccion", SaseipLayoutView.esc(dir))
+                        .attribute("data-telefono", SaseipLayoutView.esc(tel))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-sucursal", sid,
+                        nombreSede + (codigo.isBlank() ? "" : " (" + codigo + ")")));
+            }
+            if (rowBtns.isEmpty()) {
+                rowBtns.add(SaseipFluxUi.mutedInline("—"));
+            }
 
-            Widget actionsCell = Row.of(editBtn, delBtn)
+            Widget actionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             tableRows.add(List.of(
@@ -611,7 +652,16 @@ public final class EmpresasSucursalesFluxView {
                 modalId, titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnRegister, btnSaveChanges, alertEditPrefix));
 
-        return Div.of(directoryCard, sucursalModal, deleteDialog, modalScript);
+        List<Widget> out = new ArrayList<>();
+        out.add(directoryCard);
+        if (canCreate || canEdit) {
+            out.add(sucursalModal);
+            out.add(modalScript);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     private static String buildSucursalModalScript(String modalId,

@@ -19,6 +19,7 @@ import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.net.URLEncoder;
@@ -55,7 +56,10 @@ public final class TecnicosNormasFluxView {
                                        String searchQuery,
                                        int page,
                                        int pageSize) {
-        boolean isEditing = editingTecnico != null && !str(editingTecnico.get("id")).isBlank();
+        boolean canCreate = PermissionContext.canCreate("tecnicos");
+        boolean canEdit = PermissionContext.canEdit("tecnicos");
+        boolean canDelete = PermissionContext.canDelete("tecnicos");
+        boolean isEditing = canEdit && editingTecnico != null && !str(editingTecnico.get("id")).isBlank();
         String editId = isEditing ? str(editingTecnico.get("id")) : "";
         String editCedula = isEditing ? str(editingTecnico.get("cedula")) : "";
         String editNombre = isEditing ? str(editingTecnico.get("nombreCompleto")) : "";
@@ -147,17 +151,19 @@ public final class TecnicosNormasFluxView {
         ).action("/tecnicos").method("GET");
         searchForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenTecnicoNuevo()",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-tecnico");
+        List<Widget> tecToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenTecnicoNuevo()",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-tecnico");
+            tecToolbarBtns.add(newBtn);
+        }
+        tecToolbarBtns.add(SaseipFluxUi.linkButton("/tecnicos/imprimir" + qParam, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        tecToolbarBtns.add(SaseipFluxUi.linkButton("/tecnicos/exportar-xls" + qParam, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row exportActions = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/tecnicos/imprimir" + qParam, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/tecnicos/exportar-xls" + qParam, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row exportActions = Row.of(tecToolbarBtns.toArray(new Widget[0]));
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(searchForm, exportActions);
@@ -185,20 +191,29 @@ public final class TecnicosNormasFluxView {
             Widget badgesRow = Row.of(roleBadges.toArray(new Widget[0]))
                     .modifier(new Modifier().style("display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center;"));
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenTecnicoEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(tid))
-                    .attribute("data-cedula", SaseipLayoutView.esc(ced))
-                    .attribute("data-nombre", SaseipLayoutView.esc(nombre))
-                    .attribute("data-cargo", SaseipLayoutView.esc(cargo))
-                    .attribute("data-conductor", String.valueOf(cond))
-                    .attribute("data-ayudante", String.valueOf(ayu))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-tecnico", tid, nombre + " (" + ced + ")");
+            List<Widget> rowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenTecnicoEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(tid))
+                        .attribute("data-cedula", SaseipLayoutView.esc(ced))
+                        .attribute("data-nombre", SaseipLayoutView.esc(nombre))
+                        .attribute("data-cargo", SaseipLayoutView.esc(cargo))
+                        .attribute("data-conductor", String.valueOf(cond))
+                        .attribute("data-ayudante", String.valueOf(ayu))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-tecnico", tid, nombre + " (" + ced + ")"));
+            }
+            if (rowBtns.isEmpty()) {
+                rowBtns.add(SaseipFluxUi.mutedInline("—"));
+            }
 
-            Widget actionsCell = Row.of(editBtn, delBtn)
+            Widget actionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             rows.add(List.of(
@@ -245,7 +260,16 @@ public final class TecnicosNormasFluxView {
                 modalId, titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnSave, btnSaveChanges, alertEditPrefix));
 
-        return Div.of(tableCard, tecnicoModal, deleteDialog, modalScript);
+        List<Widget> out = new ArrayList<>();
+        out.add(tableCard);
+        if (canCreate || canEdit) {
+            out.add(tecnicoModal);
+            out.add(modalScript);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     private static String buildTecnicoModalScript(String modalId,
@@ -360,8 +384,11 @@ public final class TecnicosNormasFluxView {
         String btnSaveChanges = SaseipMessages.get("common.btn.save_changes");
         String alertEditPrefix = SaseipMessages.format("normas.editing.alert", "").trim();
 
+        boolean canCreate = PermissionContext.isEnforced() ? PermissionContext.canCreate("normas") : session.isAdminOrLabChef();
+        boolean canEdit = PermissionContext.isEnforced() ? PermissionContext.canEdit("normas") : session.isAdminOrLabChef();
+        boolean canDelete = PermissionContext.isEnforced() ? PermissionContext.canDelete("normas") : session.isAdminOrLabChef();
         Widget modalBody;
-        if (session.isAdminOrLabChef()) {
+        if (canCreate || canEdit) {
             InputHidden hiddenNormaId = InputHidden.of("normaId", editId);
             hiddenNormaId.id("norma-modal-id");
 
@@ -467,17 +494,19 @@ public final class TecnicosNormasFluxView {
         ).action("/normas").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row search-form-row").style("flex-wrap: wrap;"));
 
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenNormaNuevo()",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nueva-norma");
+        List<Widget> nrmToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenNormaNuevo()",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nueva-norma");
+            nrmToolbarBtns.add(newBtn);
+        }
+        nrmToolbarBtns.add(SaseipFluxUi.linkButton("/normas/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        nrmToolbarBtns.add(SaseipFluxUi.linkButton("/normas/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row exportActions = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/normas/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/normas/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row exportActions = Row.of(nrmToolbarBtns.toArray(new Widget[0]));
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(filterForm, exportActions);
@@ -506,18 +535,27 @@ public final class TecnicosNormasFluxView {
             String desc = str(n.get("descripcion"));
             String precio = n.get("precioUnitario") != null ? String.valueOf(n.get("precioUnitario")) : "0.00";
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenNormaEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(nid))
-                    .attribute("data-categoria", SaseipLayoutView.esc(catCode))
-                    .attribute("data-codigo", SaseipLayoutView.esc(cod))
-                    .attribute("data-descripcion", SaseipLayoutView.esc(desc))
-                    .attribute("data-precio", SaseipLayoutView.esc(precio))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-norma", nid, cod + " — " + desc);
-            Widget actionsCell = Row.of(editBtn, delBtn)
+            List<Widget> rowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenNormaEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(nid))
+                        .attribute("data-categoria", SaseipLayoutView.esc(catCode))
+                        .attribute("data-codigo", SaseipLayoutView.esc(cod))
+                        .attribute("data-descripcion", SaseipLayoutView.esc(desc))
+                        .attribute("data-precio", SaseipLayoutView.esc(precio))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-norma", nid, cod + " — " + desc));
+            }
+            if (rowBtns.isEmpty()) {
+                rowBtns.add(SaseipFluxUi.mutedInline("—"));
+            }
+            Widget actionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             normaRows.add(List.of(

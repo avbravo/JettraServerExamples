@@ -19,6 +19,7 @@ import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
 import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.util.ArrayList;
@@ -173,10 +174,13 @@ public final class CotizacionOrdenFluxView {
                     SaseipFluxUi.muted(str(pry.getOrDefault("nombreProyecto", cot.get("proyectoId"))))
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
-            Widget actionsCell = Row.of(
-                    SaseipFluxUi.linkButton("/centro-ei/cotizaciones/" + cid + "/preview", SaseipMessages.get("cotizaciones.btn.pdf"), "app-btn-secondary app-btn-sm", true),
-                    SaseipFluxUi.linkButton("/centro-ei/ordenes?fromCotizacion=" + cid, SaseipMessages.get("cotizaciones.btn.orden"), "app-btn-success app-btn-sm", false)
-            ).modifier(new Modifier().cssClass("input-row"));
+            List<Widget> cotBtns = new ArrayList<>();
+            cotBtns.add(SaseipFluxUi.linkButton("/centro-ei/cotizaciones/" + cid + "/preview", SaseipMessages.get("cotizaciones.btn.pdf"), "app-btn-secondary app-btn-sm", true));
+            if (PermissionContext.canCreate("ordenes")) {
+                cotBtns.add(SaseipFluxUi.linkButton("/centro-ei/ordenes?fromCotizacion=" + cid, SaseipMessages.get("cotizaciones.btn.orden"), "app-btn-success app-btn-sm", false));
+            }
+            Widget actionsCell = Row.of(cotBtns.toArray(new Widget[0]))
+                    .modifier(new Modifier().cssClass("input-row"));
 
             cotRows.add(List.of(
                     SaseipFluxUi.monoBold(str(cot.get("codigoCotizacion"))),
@@ -213,7 +217,16 @@ public final class CotizacionOrdenFluxView {
 
         RawScript script = RawScript.of(buildCotizacionJs(normasJson, proyectosJson));
 
-        return Column.of(formCard, listCard, script)
+        boolean canCreateCot = PermissionContext.canCreate("cotizaciones");
+        List<Widget> cotWidgets = new ArrayList<>();
+        if (canCreateCot) {
+            cotWidgets.add(formCard);
+        }
+        cotWidgets.add(listCard);
+        if (canCreateCot) {
+            cotWidgets.add(script);
+        }
+        return Column.of(cotWidgets.toArray(new Widget[0]))
                 .modifier(new Modifier().style("width: 100%; display: flex; flex-direction: column;"));
     }
 
@@ -359,34 +372,40 @@ public final class CotizacionOrdenFluxView {
                     SaseipFluxUi.muted("Por: " + str(o.get("usuarioRegistroId")))
             ).modifier(new Modifier().style("display: flex; flex-direction: column; gap: 0.2rem;"));
 
+            List<Widget> ordLinkBtns = new ArrayList<>();
+            ordLinkBtns.add(SaseipFluxUi.linkButton("/centro-ei/ordenes/" + oid + "/preview", SaseipMessages.get("ordenes.btn.print"), "app-btn-secondary app-btn-sm", true));
+            if (PermissionContext.canCreate("facturas")) {
+                ordLinkBtns.add(SaseipFluxUi.linkButton("/centro-ei/facturas?ordenId=" + oid, SaseipMessages.get("ordenes.btn.facturar"), "app-btn-primary app-btn-sm", false));
+            }
             List<Widget> actionItems = new ArrayList<>();
-            actionItems.add(Row.of(
-                    SaseipFluxUi.linkButton("/centro-ei/ordenes/" + oid + "/preview", SaseipMessages.get("ordenes.btn.print"), "app-btn-secondary app-btn-sm", true),
-                    SaseipFluxUi.linkButton("/centro-ei/facturas?ordenId=" + oid, SaseipMessages.get("ordenes.btn.facturar"), "app-btn-primary app-btn-sm", false)
-            ).modifier(new Modifier().cssClass("input-row")));
+            actionItems.add(Row.of(ordLinkBtns.toArray(new Widget[0])).modifier(new Modifier().cssClass("input-row")));
 
-            if (session.isAdminOrLabChef() && !"ANULADO".equals(estado)) {
-                Form adjustForm = Form.of(
-                        InputHidden.of("ordenId", oid),
-                        TextInput.builder().name("costoNuevo").inputType("number").placeholder("Nuevo B/.")
-                                .required(true).attribute("step", "0.01")
-                                .modifier(new Modifier().cssClass("app-input").style("width: 84px; padding: 0.25rem 0.4rem; font-size: 0.74rem;")).build(),
-                        TextInput.builder().name("motivo").placeholder("Motivo ajuste").required(true)
-                                .modifier(new Modifier().cssClass("app-input").style("width: 120px; padding: 0.25rem 0.4rem; font-size: 0.74rem;")).build(),
-                        SaseipFluxUi.submitButton(SaseipMessages.get("ordenes.btn.ajustar"), "app-btn-warning app-btn-sm")
-                ).action("/centro-ei/ordenes/ajuste").method("POST");
-                adjustForm.modifier(new Modifier().cssClass("input-row").style("margin-top: 0.35rem;"));
-
-                Form annulForm = Form.of(
-                        InputHidden.of("ordenId", oid),
-                        TextInput.builder().name("motivo").placeholder("Motivo anulación").required(true)
-                                .modifier(new Modifier().cssClass("app-input").style("width: 130px; padding: 0.25rem 0.4rem; font-size: 0.74rem;")).build(),
-                        SaseipFluxUi.submitButton(SaseipMessages.get("ordenes.btn.anular"), "app-btn-danger app-btn-sm")
-                ).action("/centro-ei/ordenes/anular").method("POST");
-                annulForm.modifier(new Modifier().cssClass("input-row").style("margin-top: 0.3rem;"));
-
-                actionItems.add(adjustForm);
-                actionItems.add(annulForm);
+            boolean canAdjustOrden = PermissionContext.isEnforced() ? PermissionContext.canEdit("ordenes") : session.isAdminOrLabChef();
+            boolean canAnnulOrden = PermissionContext.isEnforced() ? PermissionContext.canDelete("ordenes") : session.isAdminOrLabChef();
+            if (!"ANULADO".equals(estado)) {
+                if (canAdjustOrden) {
+                    Form adjustForm = Form.of(
+                            InputHidden.of("ordenId", oid),
+                            TextInput.builder().name("costoNuevo").inputType("number").placeholder("Nuevo B/.")
+                                    .required(true).attribute("step", "0.01")
+                                    .modifier(new Modifier().cssClass("app-input").style("width: 84px; padding: 0.25rem 0.4rem; font-size: 0.74rem;")).build(),
+                            TextInput.builder().name("motivo").placeholder("Motivo ajuste").required(true)
+                                    .modifier(new Modifier().cssClass("app-input").style("width: 120px; padding: 0.25rem 0.4rem; font-size: 0.74rem;")).build(),
+                            SaseipFluxUi.submitButton(SaseipMessages.get("ordenes.btn.ajustar"), "app-btn-warning app-btn-sm")
+                    ).action("/centro-ei/ordenes/ajuste").method("POST");
+                    adjustForm.modifier(new Modifier().cssClass("input-row").style("margin-top: 0.35rem;"));
+                    actionItems.add(adjustForm);
+                }
+                if (canAnnulOrden) {
+                    Form annulForm = Form.of(
+                            InputHidden.of("ordenId", oid),
+                            TextInput.builder().name("motivo").placeholder("Motivo anulación").required(true)
+                                    .modifier(new Modifier().cssClass("app-input").style("width: 130px; padding: 0.25rem 0.4rem; font-size: 0.74rem;")).build(),
+                            SaseipFluxUi.submitButton(SaseipMessages.get("ordenes.btn.anular"), "app-btn-danger app-btn-sm")
+                    ).action("/centro-ei/ordenes/anular").method("POST");
+                    annulForm.modifier(new Modifier().cssClass("input-row").style("margin-top: 0.3rem;"));
+                    actionItems.add(annulForm);
+                }
             }
 
             ordRows.add(List.of(
@@ -416,7 +435,12 @@ public final class CotizacionOrdenFluxView {
                         SaseipMessages.get("ordenes.empty"))
         );
 
-        return Column.of(formCard, listCard)
+        List<Widget> ordWidgets = new ArrayList<>();
+        if (PermissionContext.canCreate("ordenes")) {
+            ordWidgets.add(formCard);
+        }
+        ordWidgets.add(listCard);
+        return Column.of(ordWidgets.toArray(new Widget[0]))
                 .modifier(new Modifier().style("width: 100%; display: flex; flex-direction: column;"));
     }
 

@@ -22,6 +22,7 @@ import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
 import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -53,7 +54,11 @@ public final class GeografiaFluxView {
                                      String searchQuery,
                                      int page,
                                      int pageSize) {
-        boolean isEditing = editingPais != null && !str(editingPais.get("id")).isBlank();
+        boolean canCreate = PermissionContext.canCreate("paises");
+        boolean canEdit = PermissionContext.canEdit("paises");
+        boolean canDelete = PermissionContext.canDelete("paises");
+        boolean canReadProvincias = PermissionContext.canRead("provincias");
+        boolean isEditing = canEdit && editingPais != null && !str(editingPais.get("id")).isBlank();
         String editId = isEditing ? str(editingPais.get("id")) : "";
         String editIso = isEditing ? str(editingPais.get("codigoIso")) : "";
         String editNombre = isEditing ? str(editingPais.get("nombre")) : "";
@@ -136,17 +141,19 @@ public final class GeografiaFluxView {
         ).action("/paises").method("GET");
         searchForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenPaisNuevo()",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-pais");
+        List<Widget> paisToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenPaisNuevo()",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-pais");
+            paisToolbarBtns.add(newBtn);
+        }
+        paisToolbarBtns.add(SaseipFluxUi.linkButton("/paises/imprimir" + qQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        paisToolbarBtns.add(SaseipFluxUi.linkButton("/paises/exportar-xls" + qQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row actionsBar = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/paises/imprimir" + qQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/paises/exportar-xls" + qQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row actionsBar = Row.of(paisToolbarBtns.toArray(new Widget[0]));
         actionsBar.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(searchForm, actionsBar);
@@ -163,27 +170,36 @@ public final class GeografiaFluxView {
             String tel = str(p.get("codigoTelefonico"));
             boolean activo = boolVal(p.get("activo"), true);
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenPaisEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(pid))
-                    .attribute("data-iso", SaseipLayoutView.esc(iso))
-                    .attribute("data-nombre", SaseipLayoutView.esc(nombre))
-                    .attribute("data-tel", SaseipLayoutView.esc(tel))
-                    .attribute("data-activo", String.valueOf(activo))
-                    .cssClass("app-btn-primary app-btn-sm"));
+            List<Widget> rowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenPaisEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(pid))
+                        .attribute("data-iso", SaseipLayoutView.esc(iso))
+                        .attribute("data-nombre", SaseipLayoutView.esc(nombre))
+                        .attribute("data-tel", SaseipLayoutView.esc(tel))
+                        .attribute("data-activo", String.valueOf(activo))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
+            if (canReadProvincias) {
+                rowBtns.add(SaseipFluxUi.linkButton(
+                        "/provincias?paisId=" + URLEncoder.encode(pid, StandardCharsets.UTF_8),
+                        SaseipMessages.get("paises.btn.provincias"),
+                        "app-btn-secondary app-btn-sm",
+                        false));
+            }
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-pais", pid,
+                        nombre + (iso.isBlank() ? "" : " (" + iso + ")")));
+            }
+            if (rowBtns.isEmpty()) {
+                rowBtns.add(SaseipFluxUi.mutedInline("—"));
+            }
 
-            Widget provsBtn = SaseipFluxUi.linkButton(
-                    "/provincias?paisId=" + URLEncoder.encode(pid, StandardCharsets.UTF_8),
-                    SaseipMessages.get("paises.btn.provincias"),
-                    "app-btn-secondary app-btn-sm",
-                    false);
-
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-pais", pid,
-                    nombre + (iso.isBlank() ? "" : " (" + iso + ")"));
-
-            Widget actionsCell = Row.of(editBtn, provsBtn, delBtn)
+            Widget actionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             rows.add(List.of(
@@ -222,7 +238,16 @@ public final class GeografiaFluxView {
                 modalId, titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnRegister, btnSave, alertPrefix));
 
-        return Div.of(card, modal, deleteDialog, script);
+        List<Widget> out = new ArrayList<>();
+        out.add(card);
+        if (canCreate || canEdit) {
+            out.add(modal);
+            out.add(script);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     // ================= PROVINCIAS (/provincias) =================
@@ -449,17 +474,24 @@ public final class GeografiaFluxView {
         ).action("/distritos").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
 
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenGeoNuevo_distrito('" + escapeJs(effPaisId) + "','" + escapeJs(effProvId) + "')",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-distrito");
+        boolean canCreate = PermissionContext.canCreate("distritos");
+        boolean canEdit = PermissionContext.canEdit("distritos");
+        boolean canDelete = PermissionContext.canDelete("distritos");
+        boolean canReadCorr = PermissionContext.canRead("corregimientos");
 
-        Row actionsBar = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/distritos/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/distritos/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        List<Widget> distToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenGeoNuevo_distrito('" + escapeJs(effPaisId) + "','" + escapeJs(effProvId) + "')",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-distrito");
+            distToolbarBtns.add(newBtn);
+        }
+        distToolbarBtns.add(SaseipFluxUi.linkButton("/distritos/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        distToolbarBtns.add(SaseipFluxUi.linkButton("/distritos/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
+
+        Row actionsBar = Row.of(distToolbarBtns.toArray(new Widget[0]));
         actionsBar.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(filterForm, actionsBar);
@@ -478,27 +510,35 @@ public final class GeografiaFluxView {
             boolean activo = boolVal(d.get("activo"), true);
             String provLabel = provLabelById.getOrDefault(prid, prid);
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenGeoEditar_distrito(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(did))
-                    .attribute("data-pais-id", SaseipLayoutView.esc(pid))
-                    .attribute("data-parent-id", SaseipLayoutView.esc(prid))
-                    .attribute("data-codigo", SaseipLayoutView.esc(codigo))
-                    .attribute("data-nombre", SaseipLayoutView.esc(nombre))
-                    .attribute("data-activo", String.valueOf(activo))
-                    .cssClass("app-btn-primary app-btn-sm"));
+            List<Widget> distRowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenGeoEditar_distrito(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(did))
+                        .attribute("data-pais-id", SaseipLayoutView.esc(pid))
+                        .attribute("data-parent-id", SaseipLayoutView.esc(prid))
+                        .attribute("data-codigo", SaseipLayoutView.esc(codigo))
+                        .attribute("data-nombre", SaseipLayoutView.esc(nombre))
+                        .attribute("data-activo", String.valueOf(activo))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                distRowBtns.add(editBtn);
+            }
+            if (canReadCorr) {
+                distRowBtns.add(SaseipFluxUi.linkButton(
+                        "/corregimientos?distritoId=" + URLEncoder.encode(did, StandardCharsets.UTF_8),
+                        SaseipMessages.get("distritos.btn.corregimientos"),
+                        "app-btn-secondary app-btn-sm",
+                        false));
+            }
+            if (canDelete) {
+                distRowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-distrito", did,
+                        nombre + (codigo.isBlank() ? "" : " (" + codigo + ")")));
+            }
+            if (distRowBtns.isEmpty()) distRowBtns.add(SaseipFluxUi.mutedInline("—"));
 
-            Widget corrBtn = SaseipFluxUi.linkButton(
-                    "/corregimientos?distritoId=" + URLEncoder.encode(did, StandardCharsets.UTF_8),
-                    SaseipMessages.get("distritos.btn.corregimientos"),
-                    "app-btn-secondary app-btn-sm",
-                    false);
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-distrito", did,
-                    nombre + (codigo.isBlank() ? "" : " (" + codigo + ")"));
-
-            Widget actionsCell = Row.of(editBtn, corrBtn, delBtn)
+            Widget actionsCell = Row.of(distRowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             rows.add(List.of(
@@ -535,7 +575,16 @@ public final class GeografiaFluxView {
                 titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnRegister, btnSave, alertPrefix));
 
-        return Div.of(card, modal, deleteDialog, script);
+        List<Widget> out = new ArrayList<>();
+        out.add(card);
+        if (canCreate || canEdit) {
+            out.add(modal);
+            out.add(script);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     // ================= CORREGIMIENTOS (/corregimientos) — RF-08 Cascada País -> Provincia -> Distrito -> Corregimiento =================
@@ -784,17 +833,23 @@ public final class GeografiaFluxView {
         ).action("/corregimientos").method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
 
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenGeoNuevo_corregimiento('" + escapeJs(effPaisId) + "','" + escapeJs(effProvId) + "','" + escapeJs(effDistId) + "')",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-corregimiento");
+        boolean canCreate = PermissionContext.canCreate("corregimientos");
+        boolean canEdit = PermissionContext.canEdit("corregimientos");
+        boolean canDelete = PermissionContext.canDelete("corregimientos");
 
-        Row actionsBar = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/corregimientos/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/corregimientos/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        List<Widget> corrToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenGeoNuevo_corregimiento('" + escapeJs(effPaisId) + "','" + escapeJs(effProvId) + "','" + escapeJs(effDistId) + "')",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-corregimiento");
+            corrToolbarBtns.add(newBtn);
+        }
+        corrToolbarBtns.add(SaseipFluxUi.linkButton("/corregimientos/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        corrToolbarBtns.add(SaseipFluxUi.linkButton("/corregimientos/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
+
+        Row actionsBar = Row.of(corrToolbarBtns.toArray(new Widget[0]));
         actionsBar.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(filterForm, actionsBar);
@@ -814,23 +869,29 @@ public final class GeografiaFluxView {
             boolean activo = boolVal(c.get("activo"), true);
             String distLabel = distLabelById.getOrDefault(did, did);
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenGeoEditar_corregimiento(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(cid))
-                    .attribute("data-pais-id", SaseipLayoutView.esc(pid))
-                    .attribute("data-provincia-id", SaseipLayoutView.esc(prid))
-                    .attribute("data-parent-id", SaseipLayoutView.esc(did))
-                    .attribute("data-codigo", SaseipLayoutView.esc(codigo))
-                    .attribute("data-nombre", SaseipLayoutView.esc(nombre))
-                    .attribute("data-activo", String.valueOf(activo))
-                    .cssClass("app-btn-primary app-btn-sm"));
+            List<Widget> corrRowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenGeoEditar_corregimiento(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(cid))
+                        .attribute("data-pais-id", SaseipLayoutView.esc(pid))
+                        .attribute("data-provincia-id", SaseipLayoutView.esc(prid))
+                        .attribute("data-parent-id", SaseipLayoutView.esc(did))
+                        .attribute("data-codigo", SaseipLayoutView.esc(codigo))
+                        .attribute("data-nombre", SaseipLayoutView.esc(nombre))
+                        .attribute("data-activo", String.valueOf(activo))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                corrRowBtns.add(editBtn);
+            }
+            if (canDelete) {
+                corrRowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-corregimiento", cid,
+                        nombre + (codigo.isBlank() ? "" : " (" + codigo + ")")));
+            }
+            if (corrRowBtns.isEmpty()) corrRowBtns.add(SaseipFluxUi.mutedInline("—"));
 
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-corregimiento", cid,
-                    nombre + (codigo.isBlank() ? "" : " (" + codigo + ")"));
-
-            Widget actionsCell = Row.of(editBtn, delBtn)
+            Widget actionsCell = Row.of(corrRowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             rows.add(List.of(
@@ -867,7 +928,16 @@ public final class GeografiaFluxView {
                 titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnRegister, btnSave, alertPrefix));
 
-        return Div.of(card, modal, deleteDialog, script);
+        List<Widget> out = new ArrayList<>();
+        out.add(card);
+        if (canCreate || canEdit) {
+            out.add(modal);
+            out.add(script);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     /**
@@ -998,20 +1068,26 @@ public final class GeografiaFluxView {
         ).action(basePath).method("GET");
         filterForm.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap;"));
 
+        boolean canCreate = PermissionContext.canCreate(msgPrefix);
+        boolean canEdit = PermissionContext.canEdit(msgPrefix);
+        boolean canDelete = PermissionContext.canDelete(msgPrefix);
+
         String openNewFn = "saseipOpenGeoNuevo_" + key;
         String openEditFn = "saseipOpenGeoEditar_" + key;
         String safeDefaultParent = escapeJs(selectedParentId != null ? selectedParentId : "");
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                openNewFn + "('" + safeDefaultParent + "')",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-" + key);
+        List<Widget> hierToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    openNewFn + "('" + safeDefaultParent + "')",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-" + key);
+            hierToolbarBtns.add(newBtn);
+        }
+        hierToolbarBtns.add(SaseipFluxUi.linkButton(basePath + "/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        hierToolbarBtns.add(SaseipFluxUi.linkButton(basePath + "/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row actionsBar = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton(basePath + "/imprimir" + exportQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton(basePath + "/exportar-xls" + exportQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row actionsBar = Row.of(hierToolbarBtns.toArray(new Widget[0]));
         actionsBar.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(filterForm, actionsBar);
@@ -1029,28 +1105,30 @@ public final class GeografiaFluxView {
             boolean activo = boolVal(item.get("activo"), true);
             String parentLabel = parentLabelById.getOrDefault(pId, pId);
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", openEditFn + "(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(itemId))
-                    .attribute("data-parent-id", SaseipLayoutView.esc(pId))
-                    .attribute("data-codigo", SaseipLayoutView.esc(codigo))
-                    .attribute("data-nombre", SaseipLayoutView.esc(nombre))
-                    .attribute("data-activo", String.valueOf(activo))
-                    .cssClass("app-btn-primary app-btn-sm"));
-
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-" + key, itemId,
-                    nombre + (codigo.isBlank() ? "" : " (" + codigo + ")"));
-
             List<Widget> rowBtns = new ArrayList<>();
-            rowBtns.add(editBtn);
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", openEditFn + "(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(itemId))
+                        .attribute("data-parent-id", SaseipLayoutView.esc(pId))
+                        .attribute("data-codigo", SaseipLayoutView.esc(codigo))
+                        .attribute("data-nombre", SaseipLayoutView.esc(nombre))
+                        .attribute("data-activo", String.valueOf(activo))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
             if (childLinkPrefix != null && childBtnLabel != null) {
                 rowBtns.add(SaseipFluxUi.linkButton(
                         childLinkPrefix + URLEncoder.encode(itemId, StandardCharsets.UTF_8),
                         childBtnLabel, "app-btn-secondary app-btn-sm", false));
             }
-            rowBtns.add(delBtn);
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-" + key, itemId,
+                        nombre + (codigo.isBlank() ? "" : " (" + codigo + ")")));
+            }
+            if (rowBtns.isEmpty()) rowBtns.add(SaseipFluxUi.mutedInline("—"));
 
             Widget actionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
@@ -1093,7 +1171,16 @@ public final class GeografiaFluxView {
                 titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnRegister, btnSave, alertPrefix));
 
-        return Div.of(card, modal, deleteDialog, script);
+        List<Widget> out = new ArrayList<>();
+        out.add(card);
+        if (canCreate || canEdit) {
+            out.add(modal);
+            out.add(script);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     private static Alert buildEditingAlert(String alertId, String textId, boolean visible, String text) {

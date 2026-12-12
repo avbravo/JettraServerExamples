@@ -15,6 +15,7 @@ import io.jettra.saseip.web.client.SaseipApiClient;
 import io.jettra.saseip.web.flux.*;
 import io.jettra.saseip.web.model.Cliente;
 import io.jettra.saseip.web.security.EffectivePermissions;
+import io.jettra.saseip.web.security.PermissionContext;
 import io.jettra.saseip.web.security.SessionManager;
 import io.jettra.saseip.web.security.UserSession;
 import io.jettra.server.core.JettraServer;
@@ -1659,7 +1660,12 @@ public class App {
     private void withSession(HttpRequest req, HttpResponse res, AuthenticatedHandler handler) {
         UserSession session = sessionManager.resolve(req);
         if (session == null) {
-            redirect(res, "/login");
+            String p = req.getPath() != null ? req.getPath() : "";
+            if (p.startsWith("/api/")) {
+                res.status(401).json(Map.of("error", "Sesión requerida", "status", 401));
+            } else {
+                redirect(res, "/login");
+            }
             return;
         }
         try {
@@ -1675,12 +1681,18 @@ public class App {
 
             EffectivePermissions perms = EffectivePermissions.fromMap(apiClient.getEffectivePermissions(session.jwtToken()));
             req.setAttribute("effectivePermissions", perms);
+            PermissionContext.set(perms);
 
             if (perms.enforced()) {
                 if (reqFormCode != null && !"dashboard".equals(reqFormCode)) {
                     boolean allowed;
                     if ("GET".equalsIgnoreCase(reqMethod)) {
-                        allowed = perms.canRead(reqFormCode);
+                        String editId = req.getQueryParam("editId");
+                        if (editId != null && !editId.isBlank()) {
+                            allowed = perms.canRead(reqFormCode) && perms.canEdit(reqFormCode);
+                        } else {
+                            allowed = perms.canRead(reqFormCode);
+                        }
                     } else if (reqPath.endsWith("/editar") || reqPath.endsWith("/ajuste")) {
                         allowed = perms.canEdit(reqFormCode);
                     } else if (reqPath.endsWith("/eliminar") || reqPath.endsWith("/anular")) {
@@ -1723,6 +1735,8 @@ public class App {
         } catch (Exception e) {
             Widget errWidget = Alert.of(Text.of("Error interno en SASEIP Frontend: " + e.getMessage())).severity("danger");
             res.status(500).html(fluxRenderer.render(errWidget, "Error SASEIP"));
+        } finally {
+            PermissionContext.clear();
         }
     }
 

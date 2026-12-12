@@ -21,6 +21,7 @@ import io.jettra.flux.widgets.Text;
 import io.jettra.flux.widgets.TextInput;
 import io.jettra.json.JettraJson;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 import io.jettra.saseip.web.model.Cliente;
 
 import java.net.URLEncoder;
@@ -54,7 +55,10 @@ public final class ClientesProyectosFluxView {
         List<Map<String, Object>> safeEmpresas = empresas != null ? empresas : List.of();
         List<Map<String, Object>> safeSucursales = sucursales != null ? sucursales : List.of();
         Cliente editModel = Cliente.fromMap(editingCliente);
-        boolean isEditing = editingCliente != null && !editModel.id().isBlank();
+        boolean canCreate = PermissionContext.canCreate("clientes");
+        boolean canEdit = PermissionContext.canEdit("clientes");
+        boolean canDelete = PermissionContext.canDelete("clientes");
+        boolean isEditing = canEdit && editingCliente != null && !editModel.id().isBlank();
         String editId = isEditing ? editModel.id() : "";
         boolean isJuridico = isEditing && editModel.isJuridico();
         String editEmpresaId = isEditing ? editModel.empresaId() : "";
@@ -238,17 +242,19 @@ public final class ClientesProyectosFluxView {
         ).action("/clientes").method("GET");
         searchForm.modifier(new Modifier().cssClass("input-row search-form-row"));
 
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenClienteNuevo()",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-cliente");
+        List<Widget> cliToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenClienteNuevo()",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-cliente");
+            cliToolbarBtns.add(newBtn);
+        }
+        cliToolbarBtns.add(SaseipFluxUi.linkButton("/clientes/imprimir" + qQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        cliToolbarBtns.add(SaseipFluxUi.linkButton("/clientes/exportar-xls" + qQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row exportActions = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/clientes/imprimir" + qQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/clientes/exportar-xls" + qQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row exportActions = Row.of(cliToolbarBtns.toArray(new Widget[0]));
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(searchForm, exportActions);
@@ -299,27 +305,35 @@ public final class ClientesProyectosFluxView {
                 nameCell = SaseipFluxUi.bold(nombre);
             }
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenClienteEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(id))
-                    .attribute("data-tipo", SaseipLayoutView.esc(tipo.isBlank() ? "NATURAL" : tipo))
-                    .attribute("data-empresa-id", SaseipLayoutView.esc(empId))
-                    .attribute("data-sucursal-id", SaseipLayoutView.esc(sucId))
-                    .attribute("data-ident", SaseipLayoutView.esc(ident))
-                    .attribute("data-dv", SaseipLayoutView.esc(dv.isBlank() ? "0" : dv))
-                    .attribute("data-nombre", SaseipLayoutView.esc(nombreBase))
-                    .attribute("data-apellido", SaseipLayoutView.esc(apellido))
-                    .attribute("data-correo", SaseipLayoutView.esc(correo))
-                    .attribute("data-direccion", SaseipLayoutView.esc(dir))
-                    .attribute("data-telefono", SaseipLayoutView.esc(tel))
-                    .attribute("data-observacion", SaseipLayoutView.esc(obs))
-                    .cssClass("app-btn-primary app-btn-sm"));
+            List<Widget> rowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenClienteEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(id))
+                        .attribute("data-tipo", SaseipLayoutView.esc(tipo.isBlank() ? "NATURAL" : tipo))
+                        .attribute("data-empresa-id", SaseipLayoutView.esc(empId))
+                        .attribute("data-sucursal-id", SaseipLayoutView.esc(sucId))
+                        .attribute("data-ident", SaseipLayoutView.esc(ident))
+                        .attribute("data-dv", SaseipLayoutView.esc(dv.isBlank() ? "0" : dv))
+                        .attribute("data-nombre", SaseipLayoutView.esc(nombreBase))
+                        .attribute("data-apellido", SaseipLayoutView.esc(apellido))
+                        .attribute("data-correo", SaseipLayoutView.esc(correo))
+                        .attribute("data-direccion", SaseipLayoutView.esc(dir))
+                        .attribute("data-telefono", SaseipLayoutView.esc(tel))
+                        .attribute("data-observacion", SaseipLayoutView.esc(obs))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-cliente", id, nombre + " (" + ident + ")"));
+            }
+            if (rowBtns.isEmpty()) {
+                rowBtns.add(SaseipFluxUi.mutedInline("—"));
+            }
 
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-cliente", id, nombre + " (" + ident + ")");
-
-            Widget crudActionsCell = Row.of(editBtn, delBtn)
+            Widget crudActionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             tableRows.add(List.of(
@@ -366,7 +380,16 @@ public final class ClientesProyectosFluxView {
                 safeSucursales, modalId, titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnRegister, btnSaveChanges, alertEditPrefix));
 
-        return Div.of(directoryCard, clienteModal, deleteDialog, modalScript);
+        List<Widget> out = new ArrayList<>();
+        out.add(directoryCard);
+        if (canCreate || canEdit) {
+            out.add(clienteModal);
+            out.add(modalScript);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     public static Widget buildProyectos(List<Map<String, Object>> clientes,
@@ -375,7 +398,10 @@ public final class ClientesProyectosFluxView {
                                         Map<String, Object> editingProyecto,
                                         int page,
                                         int pageSize) {
-        boolean isEditing = editingProyecto != null && !str(editingProyecto.get("id")).isBlank();
+        boolean canCreate = PermissionContext.canCreate("proyectos");
+        boolean canEdit = PermissionContext.canEdit("proyectos");
+        boolean canDelete = PermissionContext.canDelete("proyectos");
+        boolean isEditing = canEdit && editingProyecto != null && !str(editingProyecto.get("id")).isBlank();
         String editId = isEditing ? str(editingProyecto.get("id")) : "";
         String editClienteId = isEditing ? str(editingProyecto.get("clienteId")) : (selectedClienteId != null ? selectedClienteId : "");
         String editNombre = isEditing ? str(editingProyecto.get("nombreProyecto")) : "";
@@ -505,17 +531,19 @@ public final class ClientesProyectosFluxView {
         filterForm.modifier(new Modifier().cssClass("input-row"));
 
         String safeDefaultCliente = escapeJs(selectedClienteId != null ? selectedClienteId : "");
-        Button newBtn = SaseipFluxUi.actionButton(
-                SaseipMessages.get("common.btn.new"),
-                "saseipOpenProyectoNuevo('" + safeDefaultCliente + "')",
-                "app-btn-primary app-btn-sm");
-        newBtn.id("btn-nuevo-proyecto");
+        List<Widget> pryToolbarBtns = new ArrayList<>();
+        if (canCreate) {
+            Button newBtn = SaseipFluxUi.actionButton(
+                    SaseipMessages.get("common.btn.new"),
+                    "saseipOpenProyectoNuevo('" + safeDefaultCliente + "')",
+                    "app-btn-primary app-btn-sm");
+            newBtn.id("btn-nuevo-proyecto");
+            pryToolbarBtns.add(newBtn);
+        }
+        pryToolbarBtns.add(SaseipFluxUi.linkButton("/proyectos/imprimir" + filterQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true));
+        pryToolbarBtns.add(SaseipFluxUi.linkButton("/proyectos/exportar-xls" + filterQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false));
 
-        Row exportActions = Row.of(
-                newBtn,
-                SaseipFluxUi.linkButton("/proyectos/imprimir" + filterQuery, SaseipMessages.get("common.btn.print"), "app-btn-secondary app-btn-sm", true),
-                SaseipFluxUi.linkButton("/proyectos/exportar-xls" + filterQuery, SaseipMessages.get("common.btn.export_xls"), "app-btn-success app-btn-sm", false)
-        );
+        Row exportActions = Row.of(pryToolbarBtns.toArray(new Widget[0]));
         exportActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; gap: 0.4rem;"));
 
         Row toolbar = Row.of(filterForm, exportActions);
@@ -563,25 +591,34 @@ public final class ClientesProyectosFluxView {
                             + " | Tel: " + (repTel.isBlank() ? "—" : repTel))
             ).modifier(new Modifier().style("display: flex; flex-direction: column;"));
 
-            Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
-            editBtn.modifier(new Modifier()
-                    .attribute("type", "button")
-                    .attribute("onclick", "saseipOpenProyectoEditar(this)")
-                    .attribute("data-id", SaseipLayoutView.esc(pid))
-                    .attribute("data-cliente-id", SaseipLayoutView.esc(cid))
-                    .attribute("data-codigo", SaseipLayoutView.esc(codigo))
-                    .attribute("data-nombre", SaseipLayoutView.esc(nombrePry))
-                    .attribute("data-ubicacion", SaseipLayoutView.esc(ubicacion))
-                    .attribute("data-telefono", SaseipLayoutView.esc(tel))
-                    .attribute("data-email", SaseipLayoutView.esc(email))
-                    .attribute("data-rep-nombre", SaseipLayoutView.esc(repNombre))
-                    .attribute("data-rep-ident", SaseipLayoutView.esc(repIdent))
-                    .attribute("data-rep-dv", SaseipLayoutView.esc(repDv))
-                    .attribute("data-rep-telefono", SaseipLayoutView.esc(repTel))
-                    .cssClass("app-btn-primary app-btn-sm"));
-            Button delBtn = SaseipFluxUi.confirmDeleteButton("confirm-delete-proyecto", pid, nombrePry + " (" + codigo + ")");
+            List<Widget> rowBtns = new ArrayList<>();
+            if (canEdit) {
+                Button editBtn = Button.of(SaseipMessages.get("common.btn.edit"));
+                editBtn.modifier(new Modifier()
+                        .attribute("type", "button")
+                        .attribute("onclick", "saseipOpenProyectoEditar(this)")
+                        .attribute("data-id", SaseipLayoutView.esc(pid))
+                        .attribute("data-cliente-id", SaseipLayoutView.esc(cid))
+                        .attribute("data-codigo", SaseipLayoutView.esc(codigo))
+                        .attribute("data-nombre", SaseipLayoutView.esc(nombrePry))
+                        .attribute("data-ubicacion", SaseipLayoutView.esc(ubicacion))
+                        .attribute("data-telefono", SaseipLayoutView.esc(tel))
+                        .attribute("data-email", SaseipLayoutView.esc(email))
+                        .attribute("data-rep-nombre", SaseipLayoutView.esc(repNombre))
+                        .attribute("data-rep-ident", SaseipLayoutView.esc(repIdent))
+                        .attribute("data-rep-dv", SaseipLayoutView.esc(repDv))
+                        .attribute("data-rep-telefono", SaseipLayoutView.esc(repTel))
+                        .cssClass("app-btn-primary app-btn-sm"));
+                rowBtns.add(editBtn);
+            }
+            if (canDelete) {
+                rowBtns.add(SaseipFluxUi.confirmDeleteButton("confirm-delete-proyecto", pid, nombrePry + " (" + codigo + ")"));
+            }
+            if (rowBtns.isEmpty()) {
+                rowBtns.add(SaseipFluxUi.mutedInline("—"));
+            }
 
-            Widget actionsCell = Row.of(editBtn, delBtn)
+            Widget actionsCell = Row.of(rowBtns.toArray(new Widget[0]))
                     .modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"));
 
             rows.add(List.of(
@@ -626,7 +663,16 @@ public final class ClientesProyectosFluxView {
                 modalId, titleCreate, titleEdit, subCreate, subEdit,
                 badgeCreate, badgeEdit, btnRegister, btnSaveChanges, alertEditPrefix));
 
-        return Div.of(listCard, proyectoModal, deleteDialog, modalScript);
+        List<Widget> out = new ArrayList<>();
+        out.add(listCard);
+        if (canCreate || canEdit) {
+            out.add(proyectoModal);
+            out.add(modalScript);
+        }
+        if (canDelete) {
+            out.add(deleteDialog);
+        }
+        return Div.of(out.toArray(new Widget[0]));
     }
 
     private static String buildClienteModalScript(List<Map<String, Object>> sucursales,

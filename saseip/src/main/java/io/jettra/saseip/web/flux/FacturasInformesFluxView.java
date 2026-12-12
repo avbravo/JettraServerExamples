@@ -13,6 +13,7 @@ import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
 import io.jettra.saseip.web.i18n.SaseipMessages;
+import io.jettra.saseip.web.security.PermissionContext;
 import io.jettra.saseip.web.security.UserSession;
 
 import java.util.ArrayList;
@@ -85,8 +86,16 @@ public final class FacturasInformesFluxView {
                 reimpForm
         );
 
-        Div topSplit = Div.of(facCard, reimpCard);
-        topSplit.modifier(new Modifier().cssClass("saseip-split").style("margin-bottom: 1.25rem;"));
+        Widget topSection;
+        if (PermissionContext.canCreate("facturas")) {
+            Div topSplit = Div.of(facCard, reimpCard);
+            topSplit.modifier(new Modifier().cssClass("saseip-split").style("margin-bottom: 1.25rem;"));
+            topSection = topSplit;
+        } else {
+            Div reimpWrap = Div.of(reimpCard);
+            reimpWrap.modifier(new Modifier().style("margin-bottom: 1.25rem;"));
+            topSection = reimpWrap;
+        }
 
         // ---- Tabla de Facturas Emitidas (JettraFlux Datatable) ----
         List<List<Widget>> facRows = new ArrayList<>();
@@ -123,7 +132,7 @@ public final class FacturasInformesFluxView {
                         SaseipMessages.get("facturas.empty"))
         );
 
-        return Column.of(topSplit, listCard)
+        return Column.of(topSection, listCard)
                 .modifier(new Modifier().style("width: 100%; display: flex; flex-direction: column;"));
     }
 
