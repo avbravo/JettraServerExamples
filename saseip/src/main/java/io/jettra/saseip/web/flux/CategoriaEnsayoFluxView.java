@@ -2,6 +2,8 @@ package io.jettra.saseip.web.flux;
 
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.sync.JettraPageSincronized;
+import io.jettra.flux.sync.SyncType;
 import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Button;
 import io.jettra.flux.widgets.Column;
@@ -29,6 +31,7 @@ import java.util.Map;
  * con diálogo modal estricto ({@link JettraFluxModal}) para crear y editar, tabla paginada,
  * confirmación de eliminación ({@code JettraConfirmDialog}), impresión y exportación XLS.
  */
+@JettraPageSincronized(SyncType.ALL)
 public final class CategoriaEnsayoFluxView {
 
     private CategoriaEnsayoFluxView() {

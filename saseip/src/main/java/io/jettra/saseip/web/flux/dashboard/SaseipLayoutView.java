@@ -3,6 +3,7 @@ package io.jettra.saseip.web.flux.dashboard;
 import io.jettra.flux.core.FluxView;
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.sync.JettraPageSincronized;
 import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Badge;
 import io.jettra.flux.widgets.Button;
@@ -15,6 +16,7 @@ import io.jettra.flux.widgets.RawScript;
 import io.jettra.flux.widgets.Row;
 import io.jettra.flux.widgets.Span;
 import io.jettra.flux.widgets.Text;
+import io.jettra.saseip.web.flux.PageSyncSupport;
 import io.jettra.saseip.web.i18n.SaseipMessages;
 import io.jettra.saseip.web.security.EffectivePermissions;
 import io.jettra.saseip.web.security.UserSession;
@@ -75,8 +77,9 @@ public class SaseipLayoutView extends FluxView {
         Widget topbar = buildTopBar();
         Widget layoutWrapper = buildLayoutWrapper();
         Widget footer = buildFooter();
+        Widget syncContainer = buildSyncPopupSupport();
 
-        Div pageRoot = Div.of(styles, scripts, backdrop, topbar, layoutWrapper, footer);
+        Div pageRoot = Div.of(styles, scripts, backdrop, topbar, layoutWrapper, footer, syncContainer);
         pageRoot.modifier(new Modifier()
                 .cssClass("app-body flux-template-body")
                 .style("margin: 0; display: flex; flex-direction: column; min-height: 100vh; width: 100%;"));
@@ -382,6 +385,121 @@ public class SaseipLayoutView extends FluxView {
         Div footer = Div.of(left, right);
         footer.modifier(new Modifier().cssClass("flux-layout-footer"));
         return footer;
+    }
+
+    /**
+     * RF-28: Diálogo flotante no invasivo activado automáticamente cuando la vista del formulario
+     * está anotada con {@link JettraPageSincronized}.
+     */
+    private Widget buildSyncPopupSupport() {
+        JettraPageSincronized syncAnno = PageSyncSupport.getSyncAnnotation(activeMenu);
+        if (syncAnno == null) {
+            return Div.of();
+        }
+        String entity = PageSyncSupport.resolveEntity(activeMenu);
+        String syncType = syncAnno.value().name();
+        String currentUser = session != null ? session.username() : "";
+        long loadTime = System.currentTimeMillis();
+
+        Div container = Div.of();
+        container.id("j-sync-popup-container");
+        container.modifier(new Modifier()
+                .attribute("aria-live", "polite")
+                .attribute("data-sync-entity", entity)
+                .attribute("data-sync-type", syncType));
+
+        String title = esc(SaseipMessages.get("sync.dialog.title"));
+        String question = esc(SaseipMessages.get("sync.dialog.question"));
+        String btnRefresh = esc(SaseipMessages.get("sync.dialog.btn.refresh"));
+        String btnDismiss = esc(SaseipMessages.get("sync.dialog.btn.dismiss"));
+
+        String js = """
+            (function() {
+              const J_SYNC_ENTITY = '%s';
+              const J_SYNC_TYPE = '%s';
+              const J_SYNC_CURRENT_USER = '%s';
+              let jSyncLastSeenTs = %d;
+              let jSyncDismissedTs = 0;
+
+              function actionLabel(type) {
+                switch (type) {
+                  case 'CREATE': return 'creó un nuevo registro';
+                  case 'UPDATE': return 'actualizó un registro';
+                  case 'DELETE': return 'eliminó un registro';
+                  case 'MOVE': return 'movió un registro';
+                  default: return 'realizó cambios';
+                }
+              }
+
+              function showJettraSyncPopup(data) {
+                const container = document.getElementById('j-sync-popup-container');
+                if (!container) return;
+                container.replaceChildren();
+
+                const box = document.createElement('div');
+                box.id = 'j-sync-toast';
+                box.setAttribute('role', 'status');
+                box.style.cssText = 'position:fixed;bottom:48px;right:20px;z-index:9999;max-width:390px;'
+                  + 'background:var(--bg-card);color:var(--text-main);border:1px solid var(--primary);'
+                  + 'border-radius:12px;padding:0.9rem 1rem;box-shadow:0 12px 32px rgba(0,0,0,0.42);'
+                  + 'display:flex;flex-direction:column;gap:0.55rem;font-size:0.82rem;';
+
+                const hdr = document.createElement('div');
+                hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-weight:800;color:var(--primary);';
+                hdr.textContent = '🔄 %s';
+
+                const body = document.createElement('div');
+                body.style.cssText = 'line-height:1.4;color:var(--text-main);';
+                const who = data.user || 'Otro usuario';
+                body.textContent = who + ' ' + actionLabel(data.type) + '. %s';
+
+                const actions = document.createElement('div');
+                actions.style.cssText = 'display:flex;justify-content:flex-end;gap:0.45rem;margin-top:0.15rem;';
+
+                const btnLater = document.createElement('button');
+                btnLater.type = 'button';
+                btnLater.className = 'app-btn-secondary app-btn-sm';
+                btnLater.textContent = '%s';
+                btnLater.addEventListener('click', function() {
+                  jSyncDismissedTs = data.ts || Date.now();
+                  container.replaceChildren();
+                });
+
+                const btnNow = document.createElement('button');
+                btnNow.type = 'button';
+                btnNow.className = 'app-btn-primary app-btn-sm';
+                btnNow.textContent = '%s';
+                btnNow.addEventListener('click', function() {
+                  window.location.reload();
+                });
+
+                actions.append(btnLater, btnNow);
+                box.append(hdr, body, actions);
+                container.appendChild(box);
+              }
+
+              function checkJettraSync() {
+                if (document.hidden) return;
+                fetch('/api/sync/check?entity=' + encodeURIComponent(J_SYNC_ENTITY), { credentials: 'same-origin' })
+                  .then(function(r) { return r.ok ? r.json() : null; })
+                  .then(function(data) {
+                    if (!data || !data.synchronized || !data.ts) return;
+                    if (data.actorUsername && J_SYNC_CURRENT_USER && data.actorUsername.toLowerCase() === J_SYNC_CURRENT_USER.toLowerCase()) return;
+                    if (data.ts > jSyncLastSeenTs && data.ts > jSyncDismissedTs) {
+                      if (J_SYNC_TYPE === 'ALL' || J_SYNC_TYPE === data.type) {
+                        jSyncLastSeenTs = data.ts;
+                        showJettraSyncPopup(data);
+                      }
+                    }
+                  })
+                  .catch(function() {});
+              }
+
+              setInterval(checkJettraSync, 4000);
+            })();
+            """.formatted(esc(entity), esc(syncType), esc(currentUser), loadTime, title, question, btnDismiss, btnRefresh);
+
+        return Div.of(container, RawScript.of(js));
     }
 
     private Link navLink(String href, String label, boolean active) {

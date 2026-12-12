@@ -1693,14 +1693,69 @@ public class SaseipWebTest {
         assertTrue(visitCliNowAllowed.body().contains("data-perm-create=\"true\"") && visitCliNowAllowed.body().contains("data-perm-delete=\"false\""));
     }
 
+    @Test
+    @DisplayName("RF-28: Sincronización de páginas de formularios con @JettraPageSincronized(SyncType.ALL) y diálogo no invasivo")
+    public void testJettraPageSincronizedEnFormularios() throws Exception {
+        // 1. Verificar anotación @JettraPageSincronized(SyncType.ALL) en todas las vistas de formularios
+        for (Class<?> viewClass : List.of(
+                io.jettra.saseip.web.flux.ClientesProyectosFluxView.class,
+                io.jettra.saseip.web.flux.EmpresasSucursalesFluxView.class,
+                io.jettra.saseip.web.flux.TecnicosNormasFluxView.class,
+                io.jettra.saseip.web.flux.CotizacionOrdenFluxView.class,
+                io.jettra.saseip.web.flux.FacturasInformesFluxView.class,
+                io.jettra.saseip.web.flux.OrganizacionFluxView.class,
+                io.jettra.saseip.web.flux.GeografiaFluxView.class,
+                io.jettra.saseip.web.flux.AcuerdosFluxView.class,
+                io.jettra.saseip.web.flux.CategoriaEnsayoFluxView.class,
+                io.jettra.saseip.web.flux.PermisosFluxView.class)) {
+            io.jettra.flux.sync.JettraPageSincronized ann = viewClass.getAnnotation(io.jettra.flux.sync.JettraPageSincronized.class);
+            assertNotNull(ann, viewClass.getSimpleName() + " debe tener @JettraPageSincronized");
+            assertEquals(io.jettra.flux.sync.SyncType.ALL, ann.value(), viewClass.getSimpleName() + " debe usar SyncType.ALL");
+        }
+
+        // 2. Dos operadores simultáneos en la misma página (/clientes)
+        String cookieOp1 = loginAndGetCookie("lsema.recepcion", "lsema2025");
+        String cookieOp2 = loginAndGetCookie("operador2", "op2025");
+
+        HttpResponse<String> cliOp2 = getWithCookie("/clientes", cookieOp2);
+        assertEquals(200, cliOp2.statusCode());
+        assertTrue(cliOp2.body().contains("id=\"j-sync-popup-container\""), "Debe incluir contenedor del diálogo no invasivo");
+        assertTrue(cliOp2.body().contains("data-sync-entity=\"clientes\"") && cliOp2.body().contains("data-sync-type=\"ALL\""));
+        assertTrue(cliOp2.body().contains("checkJettraSync") && cliOp2.body().contains("showJettraSyncPopup"));
+        assertTrue(cliOp2.body().contains("Actualizar") && cliOp2.body().contains("Más tarde"));
+
+        // 3. Operador 1 actualiza un registro en /clientes -> Operador 2 recibe notificación de cambio
+        HttpResponse<String> editRes = postFormWithCookie("/clientes/editar", cookieOp1,
+                "clienteId=CLI-02&tipoCliente=NATURAL&identificacion=7-700-0002"
+                        + "&digitoVerificador=0&nombreORazonSocial=Cliente+Paginado+2&correoElectronico=sync2@lsema.utp.pa");
+        assertEquals(302, editRes.statusCode());
+
+        HttpResponse<String> syncApi = getWithCookie("/api/sync/check?entity=clientes", cookieOp2);
+        assertEquals(200, syncApi.statusCode());
+        assertTrue(syncApi.body().contains("\"synchronized\":true"));
+        assertTrue(syncApi.body().contains("\"entity\":\"clientes\""));
+        assertTrue(syncApi.body().contains("\"type\":\"UPDATE\""));
+        assertTrue(syncApi.body().contains("\"actorUsername\":\"lsema.recepcion\""));
+        assertTrue(syncApi.body().contains("Cindy"));
+
+        // 4. También soporta ?_jtSyncCheck=true directamente sobre la ruta del formulario
+        HttpResponse<String> syncDirect = getWithCookie("/clientes?_jtSyncCheck=true", cookieOp2);
+        assertEquals(200, syncDirect.statusCode());
+        assertTrue(syncDirect.body().contains("\"entity\":\"clientes\"") && syncDirect.body().contains("\"type\":\"UPDATE\""));
+    }
+
     private static String loginAndGetCookie(String user, String pass) throws Exception {
-        HttpResponse<String> res = HTTP.send(
-                HttpRequest.newBuilder()
-                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login"))
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .POST(HttpRequest.BodyPublishers.ofString("username=" + user + "&password=" + pass))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + webPort + "/login"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("username=" + user + "&password=" + pass))
+                .build();
+        HttpResponse<String> res;
+        try {
+            res = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        } catch (java.io.IOException e) {
+            res = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        }
         assertEquals(302, res.statusCode());
         return res.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
     }

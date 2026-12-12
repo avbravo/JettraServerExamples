@@ -2,6 +2,8 @@ package io.jettra.saseip.web.flux;
 
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.sync.JettraPageSincronized;
+import io.jettra.flux.sync.SyncType;
 import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Button;
 import io.jettra.flux.widgets.Column;
@@ -38,6 +40,7 @@ import java.util.Set;
  *   <li>{@code /usuarios}: Administración de Usuarios, Roles y asignación Multi-Campus / Multi-Departamento</li>
  * </ul>
  */
+@JettraPageSincronized(SyncType.ALL)
 public final class OrganizacionFluxView {
 
     private static final JettraJson JSON = new JettraJson();

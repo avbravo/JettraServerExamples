@@ -3,6 +3,8 @@ package io.jettra.saseip.web.flux;
 import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.sync.JettraPageSincronized;
+import io.jettra.flux.sync.SyncType;
 import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Badge;
 import io.jettra.flux.widgets.Button;
@@ -36,6 +38,7 @@ import java.util.Map;
  * exportación XLS, diálogo {@link JettraFluxModal} (Nuevo / Editar) y confirmación
  * {@code JettraConfirmDialog} (Eliminar).
  */
+@JettraPageSincronized(SyncType.ALL)
 public final class GeografiaFluxView {
 
     private static final JettraJson JSON = new JettraJson();

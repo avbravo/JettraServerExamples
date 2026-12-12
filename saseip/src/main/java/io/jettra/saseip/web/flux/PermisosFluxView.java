@@ -2,6 +2,8 @@ package io.jettra.saseip.web.flux;
 
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.sync.JettraPageSincronized;
+import io.jettra.flux.sync.SyncType;
 import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Button;
 import io.jettra.flux.widgets.Column;
@@ -24,6 +26,7 @@ import java.util.Map;
  * de permisos por rol (RF-26): menús principales, submenús, formularios y acciones CRUD
  * (Lectura, Crear, Editar, Eliminar).
  */
+@JettraPageSincronized(SyncType.ALL)
 public final class PermisosFluxView {
 
     private static final JettraJson JSON = new JettraJson();

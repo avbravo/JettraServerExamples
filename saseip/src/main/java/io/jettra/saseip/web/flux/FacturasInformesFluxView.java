@@ -3,6 +3,8 @@ package io.jettra.saseip.web.flux;
 import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.sync.JettraPageSincronized;
+import io.jettra.flux.sync.SyncType;
 import io.jettra.flux.widgets.Column;
 import io.jettra.flux.widgets.Div;
 import io.jettra.flux.widgets.Form;
@@ -21,6 +23,7 @@ import java.util.Map;
  * Vistas 100% JettraFlux para Facturación Externa, Reimpresión Universal,
  * Matriz Anual RA-LSEMA-0002 y Exportación Excel (.xlsx).
  */
+@JettraPageSincronized(SyncType.ALL)
 public final class FacturasInformesFluxView {
 
     private FacturasInformesFluxView() {

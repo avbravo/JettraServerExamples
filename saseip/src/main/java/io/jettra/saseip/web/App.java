@@ -5,6 +5,7 @@ import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.saseip.web.flux.dashboard.DashboardFluxView;
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.sync.SyncType;
 import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Column;
 import io.jettra.flux.widgets.Div;
@@ -220,12 +221,19 @@ public class App {
             if (saved != null && saved.containsKey("error")) {
                 res.status(403).json(saved);
             } else {
+                PageSyncSupport.notifyChange("permisos", SyncType.UPDATE, session.username(), session.displayName());
                 res.json(saved != null ? saved : Map.of("ok", true));
             }
         }));
 
         server.get("/api/permisos/efectivos", (req, res) -> withSession(req, res, session ->
                 res.json(apiClient.getEffectivePermissions(session.jwtToken()))));
+
+        // ---- RF-28: Endpoint de verificación de sincronización @JettraPageSincronized ----
+        server.get("/api/sync/check", (req, res) -> withSession(req, res, session -> {
+            String entity = req.getQueryParam("entity");
+            res.json(PageSyncSupport.buildSyncStatus(entity));
+        }));
 
         server.get("/api/jwt-status", (req, res) -> withSession(req, res, session -> {
             Map<String, Object> ping = apiClient.pingBackend();
@@ -1655,35 +1663,42 @@ public class App {
             return;
         }
         try {
+            String reqPath = req.getPath() != null ? req.getPath() : "";
+            String reqMethod = req.getMethod() != null ? req.getMethod().name() : "GET";
+            String reqFormCode = resolveFormCodeForPath(reqPath);
+
+            // RF-28: Soportar ?_jtSyncCheck=true directamente sobre cualquier ruta de formulario
+            if ("GET".equalsIgnoreCase(reqMethod) && "true".equalsIgnoreCase(req.getQueryParam("_jtSyncCheck"))) {
+                res.json(PageSyncSupport.buildSyncStatus(reqFormCode));
+                return;
+            }
+
             EffectivePermissions perms = EffectivePermissions.fromMap(apiClient.getEffectivePermissions(session.jwtToken()));
             req.setAttribute("effectivePermissions", perms);
 
             if (perms.enforced()) {
-                String path = req.getPath() != null ? req.getPath() : "";
-                String method = req.getMethod() != null ? req.getMethod().name() : "GET";
-                String formCode = resolveFormCodeForPath(path);
-                if (formCode != null && !"dashboard".equals(formCode)) {
+                if (reqFormCode != null && !"dashboard".equals(reqFormCode)) {
                     boolean allowed;
-                    if ("GET".equalsIgnoreCase(method)) {
-                        allowed = perms.canRead(formCode);
-                    } else if (path.endsWith("/editar") || path.endsWith("/ajuste")) {
-                        allowed = perms.canEdit(formCode);
-                    } else if (path.endsWith("/eliminar") || path.endsWith("/anular")) {
-                        allowed = perms.canDelete(formCode);
+                    if ("GET".equalsIgnoreCase(reqMethod)) {
+                        allowed = perms.canRead(reqFormCode);
+                    } else if (reqPath.endsWith("/editar") || reqPath.endsWith("/ajuste")) {
+                        allowed = perms.canEdit(reqFormCode);
+                    } else if (reqPath.endsWith("/eliminar") || reqPath.endsWith("/anular")) {
+                        allowed = perms.canDelete(reqFormCode);
                     } else {
-                        allowed = perms.canCreate(formCode);
+                        allowed = perms.canCreate(reqFormCode);
                     }
                     if (!allowed) {
-                        if ("GET".equalsIgnoreCase(method)) {
-                            Widget denied = PermisosFluxView.buildAccessDenied(formCode, path);
+                        if ("GET".equalsIgnoreCase(reqMethod)) {
+                            Widget denied = PermisosFluxView.buildAccessDenied(reqFormCode, reqPath);
                             SaseipLayoutView layout = new SaseipLayoutView(
-                                    "Acceso Denegado", formCode, session, apiClient.getBaseUrl(), null, null, denied, perms);
+                                    "Acceso Denegado", reqFormCode, session, apiClient.getBaseUrl(), null, null, denied, perms);
                             res.status(403).html(fluxRenderer.render(layout, "SASEIP — Acceso Denegado"));
                         } else {
                             req.getBodyAsString();
                             res.status(403).json(Map.of(
                                     "error", "Acceso Denegado",
-                                    "message", "Su rol no tiene permiso para esta acción sobre '" + formCode + "'",
+                                    "message", "Su rol no tiene permiso para esta acción sobre '" + reqFormCode + "'",
                                     "status", 403));
                         }
                         return;
@@ -1692,6 +1707,19 @@ public class App {
             }
 
             handler.handle(session);
+
+            // RF-28: Emitir notificación @JettraPageSincronized tras mutación POST en formularios sincronizados
+            if ("POST".equalsIgnoreCase(reqMethod) && reqFormCode != null && PageSyncSupport.isSynchronized(reqFormCode)) {
+                SyncType syncType;
+                if (reqPath.endsWith("/editar") || reqPath.endsWith("/ajuste") || reqPath.endsWith("/corregir-identificacion")) {
+                    syncType = SyncType.UPDATE;
+                } else if (reqPath.endsWith("/eliminar") || reqPath.endsWith("/anular")) {
+                    syncType = SyncType.DELETE;
+                } else {
+                    syncType = SyncType.CREATE;
+                }
+                PageSyncSupport.notifyChange(reqFormCode, syncType, session.username(), session.displayName());
+            }
         } catch (Exception e) {
             Widget errWidget = Alert.of(Text.of("Error interno en SASEIP Frontend: " + e.getMessage())).severity("danger");
             res.status(500).html(fluxRenderer.render(errWidget, "Error SASEIP"));

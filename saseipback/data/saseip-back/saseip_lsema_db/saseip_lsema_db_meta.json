@@ -1,7 +1,7 @@
 {
   "databaseName": "saseip_lsema_db",
   "storageMode": "OFF-HEAP",
-  "savedAt": 1797101731275,
+  "savedAt": 1797102747378,
   "memTableUsedBytes": 192,
   "buckets": ["Acuerdos", "Campuses", "CategoriasEnsayo", "Clausulas", "Clientes", "Corregimientos", "Cotizaciones", "Departaments", "Distritos", "Empresas", "Facturas", "Institutions", "NormasEnsayo", "OrdenesTrabajo", "Paises", "Provincias", "Proyectos", "RoleDefinitions", "RolePermissions", "Sucursales", "Tecnicos", "UserAccounts", "Usuarios"],
   "bucketSchemas": [
@@ -84,7 +84,7 @@
       {"descripcion":"Agrimensura","activo":true,"id":"CAT-07","_version":1,"_updatedAt":"2026-12-12T18:49:35.971173814Z","codigo":"AGRIMENSURA","_id":"CAT-07"}
     ],
     "Empresas": [
-      {"dv":"0","direccionSedeCentral":"2424","id":"6b1a0e905a10ae9b9953d193b2f40131","ruc":"2424","nombre":"r234234","siglas":"242","_id":"6b1a0e905a10ae9b9953d193b2f40131"}
+      {"dv":"0","direccionSedeCentral":"2424","id":"6b1a0e905a10ae9b9953d193b2f40131","ruc":"2424","_version":2,"_updatedAt":"2026-12-12T19:12:27.361901926Z","nombre":"GRUPO MOSTER","siglas":"GM","_id":"6b1a0e905a10ae9b9953d193b2f40131"}
     ],
     "Acuerdos": [
 
@@ -214,7 +214,7 @@
     {"bucketName": "Cotizaciones", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Cotizaciones", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
     {"bucketName": "Departaments", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Departaments", "pageCount": 1, "recordCount": 4, "totalPageBytes": 1326, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Distritos", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Distritos", "pageCount": 1, "recordCount": 4, "totalPageBytes": 773, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
-    {"bucketName": "Empresas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Empresas", "pageCount": 1, "recordCount": 1, "totalPageBytes": 258, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
+    {"bucketName": "Empresas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Empresas", "pageCount": 1, "recordCount": 1, "totalPageBytes": 321, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "Facturas", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Facturas", "pageCount": 0, "recordCount": 0, "totalPageBytes": 0, "checksumVerified": true, "pageFiles": []},
     {"bucketName": "Institutions", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/Institutions", "pageCount": 1, "recordCount": 1, "totalPageBytes": 330, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},
     {"bucketName": "NormasEnsayo", "engineType": "DOCUMENT", "directoryPath": "/home/avbravo/NetBeansProjects/jettrastack_local/JettraServerExamples/saseipback/data/saseip-back/saseip_lsema_db/buckets/NormasEnsayo", "pageCount": 1, "recordCount": 10, "totalPageBytes": 3533, "checksumVerified": true, "pageFiles": ["page_000001.jettra"]},

@@ -3,6 +3,8 @@ package io.jettra.saseip.web.flux;
 import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.sync.JettraPageSincronized;
+import io.jettra.flux.sync.SyncType;
 import io.jettra.flux.widgets.Button;
 import io.jettra.flux.widgets.Column;
 import io.jettra.flux.widgets.Datatable;
@@ -27,6 +29,7 @@ import java.util.Map;
  * Vistas 100% JettraFlux para Cotizaciones Dinámicas (RC-LSEMA-001)
  * y Órdenes de Trabajo (RC-LSEMA-002 / RA-LSEMA-018).
  */
+@JettraPageSincronized(SyncType.ALL)
 public final class CotizacionOrdenFluxView {
 
     private static final JettraJson JSON = new JettraJson();

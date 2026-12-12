@@ -3,6 +3,8 @@ package io.jettra.saseip.web.flux;
 import io.jettra.saseip.web.flux.dashboard.SaseipLayoutView;
 import io.jettra.flux.core.Modifier;
 import io.jettra.flux.core.Widget;
+import io.jettra.flux.sync.JettraPageSincronized;
+import io.jettra.flux.sync.SyncType;
 import io.jettra.flux.widgets.Alert;
 import io.jettra.flux.widgets.Button;
 import io.jettra.flux.widgets.Column;
@@ -31,6 +33,7 @@ import java.util.Map;
  * con paginación, CRUD completo, confirmación con {@code JettraConfirmDialog},
  * impresión y exportación a XLS.
  */
+@JettraPageSincronized(SyncType.ALL)
 public final class TecnicosNormasFluxView {
 
     private static final String[][] CATEGORIAS = {
