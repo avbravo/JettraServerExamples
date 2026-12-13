@@ -1,7 +1,7 @@
 {
   "databaseName": "saseip_lsema_db",
   "storageMode": "OFF-HEAP",
-  "savedAt": 1797102747378,
+  "savedAt": 1797107272120,
   "memTableUsedBytes": 192,
   "buckets": ["Acuerdos", "Campuses", "CategoriasEnsayo", "Clausulas", "Clientes", "Corregimientos", "Cotizaciones", "Departaments", "Distritos", "Empresas", "Facturas", "Institutions", "NormasEnsayo", "OrdenesTrabajo", "Paises", "Provincias", "Proyectos", "RoleDefinitions", "RolePermissions", "Sucursales", "Tecnicos", "UserAccounts", "Usuarios"],
   "bucketSchemas": [
