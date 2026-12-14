@@ -1,4 +1,4 @@
 [
-  {"name":"Veraguas","phone":"998-3950","active":true,"province":"Veraguas","address":"Santiago de Veraguas, Vía Interamericana","id":"CAMP-VERAGUAS","institutionId":"INST-UTP","_updatedAt":"2026-12-14T20:05:18.644560209Z","code":"VERAGUAS","_version":1,"_id":"CAMP-VERAGUAS"},
-  {"name":"Azuero","phone":"926-0560 / 0561 / 0562","active":true,"province":"Los Santos","address":"La Villa de Los Santos, Barriada La Heroica","id":"CAMP-AZUERO","institutionId":"INST-UTP","_updatedAt":"2026-12-14T20:05:18.872521294Z","code":"AZUERO","_version":1,"_id":"CAMP-AZUERO"}
+  {"name":"Veraguas","phone":"998-3950","active":true,"institutionId":"INST-UTP","province":"Veraguas","id":"CAMP-VERAGUAS","address":"Santiago de Veraguas, Vía Interamericana","_updatedAt":"2026-12-14T20:05:18.644560209Z","code":"VERAGUAS","_version":1,"_id":"CAMP-VERAGUAS"},
+  {"name":"Azuero","phone":"926-0560 / 0561 / 0562","active":true,"institutionId":"INST-UTP","province":"Los Santos","id":"CAMP-AZUERO","address":"La Villa de Los Santos, Barriada La Heroica","_updatedAt":"2026-12-14T20:05:18.872521294Z","code":"AZUERO","_version":1,"_id":"CAMP-AZUERO"}
 ]
