@@ -493,10 +493,11 @@ public class RolePermissionService {
                 .map(m -> new MenuPermission(m.menuCode(), true)).toList();
         List<SubmenuPermission> subs = menuCatalog.stream()
                 .flatMap(m -> m.submenus().stream().map(s ->
-                        new SubmenuPermission(s.submenuCode(), m.menuCode(), !"SUBMENU_PERMISOS".equals(s.submenuCode()))))
+                        new SubmenuPermission(s.submenuCode(), m.menuCode(),
+                                !"SUBMENU_PERMISOS".equals(s.submenuCode()) && !"SUBMENU_BACKUP".equals(s.submenuCode()))))
                 .toList();
         List<FormPermission> forms = formCatalog.stream()
-                .map(f -> "permisos".equals(f.formCode())
+                .map(f -> ("permisos".equals(f.formCode()) || "backup".equals(f.formCode()))
                         ? FormPermission.denied(f.formCode(), f.menuCode(), f.submenuCode())
                         : new FormPermission(f.formCode(), f.menuCode(), f.submenuCode(),
                         true, f.supportsCrud(), f.supportsCrud(), f.supportsCrud()))
@@ -509,10 +510,11 @@ public class RolePermissionService {
                 .map(m -> new MenuPermission(m.menuCode(), true)).toList();
         List<SubmenuPermission> subs = menuCatalog.stream()
                 .flatMap(m -> m.submenus().stream().map(s ->
-                        new SubmenuPermission(s.submenuCode(), m.menuCode(), !"SUBMENU_PERMISOS".equals(s.submenuCode()))))
+                        new SubmenuPermission(s.submenuCode(), m.menuCode(),
+                                !"SUBMENU_PERMISOS".equals(s.submenuCode()) && !"SUBMENU_BACKUP".equals(s.submenuCode()))))
                 .toList();
         List<FormPermission> forms = formCatalog.stream()
-                .map(f -> "permisos".equals(f.formCode())
+                .map(f -> ("permisos".equals(f.formCode()) || "backup".equals(f.formCode()))
                         ? FormPermission.denied(f.formCode(), f.menuCode(), f.submenuCode())
                         : new FormPermission(f.formCode(), f.menuCode(), f.submenuCode(),
                         true, f.supportsCrud(), f.supportsCrud(), f.supportsCrud()))
@@ -543,7 +545,8 @@ public class RolePermissionService {
                         new SubmenuResource("SUBMENU_CAMPUS", MENU_ORGANIZACION, "Campus / Sedes", "/campus", "campus"),
                         new SubmenuResource("SUBMENU_DEPARTAMENTS", MENU_ORGANIZACION, "Departamentos", "/departaments", "departaments"),
                         new SubmenuResource("SUBMENU_USUARIOS", MENU_ORGANIZACION, "Usuarios y Roles", "/usuarios", "usuarios"),
-                        new SubmenuResource("SUBMENU_PERMISOS", MENU_ORGANIZACION, "Permisos por Rol", "/permisos", "permisos")
+                        new SubmenuResource("SUBMENU_PERMISOS", MENU_ORGANIZACION, "Permisos por Rol", "/permisos", "permisos"),
+                        new SubmenuResource("SUBMENU_BACKUP", MENU_ORGANIZACION, "Backup y Restore", "/backup", "backup")
                 )),
                 new MenuResource(MENU_OPERACION_LSEMA, "general", "MENU OPERACION LSEMA", List.of(
                         new SubmenuResource("SUBMENU_DASHBOARD", MENU_OPERACION_LSEMA, "Inicio / Dashboard", "/dashboard", "dashboard"),

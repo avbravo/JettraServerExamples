@@ -197,7 +197,8 @@ public class SaseipLayoutView extends FluxView {
                 permittedLink("SUBMENU_CAMPUS", "/campus", SaseipMessages.get("layout.menu.campus"), isActive("campus")),
                 permittedLink("SUBMENU_DEPARTAMENTS", "/departaments", SaseipMessages.get("layout.menu.departaments"), isActive("departaments")),
                 permittedLink("SUBMENU_USUARIOS", "/usuarios", SaseipMessages.get("layout.menu.usuarios"), isActive("usuarios")),
-                permittedLink("SUBMENU_PERMISOS", "/permisos", SaseipMessages.get("layout.menu.permisos"), isActive("permisos"))
+                permittedLink("SUBMENU_PERMISOS", "/permisos", SaseipMessages.get("layout.menu.permisos"), isActive("permisos")),
+                permittedLink("SUBMENU_BACKUP", "/backup", SaseipMessages.get("layout.menu.backup"), isActive("backup"))
         );
 
         addCategoryIfAllowed(sidebarItems, "MENU_OPERACION_LSEMA", "general", SaseipMessages.get("layout.menu.group.general"),

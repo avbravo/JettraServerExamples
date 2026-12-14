@@ -350,3 +350,39 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
   - `App.withSession` bloquea acceso directo a rutas no autorizadas (`403 Acceso Denegado`) y mutaciones `CREATE/UPDATE/DELETE` sin permiso.
   - `/usuarios` (`OrganizacionFluxView`) incluye el rol `VISITANTE` junto a los roles institucionales para asignarlos a usuarios en múltiples Campus (`Azuero`, `Veraguas`) y Departamentos (`LSEMA`, `TALLER DE PRODUCCION`, `FATLAB`).
   - Endpoints proxy en `saseip`: `/api/permisos/catalogo`, `/api/permisos/roles`, `/api/permisos/roles/{roleId}`, `/api/permisos/rol/{rolId}`, `POST /api/permisos`, `DELETE /api/permisos/rol/{rolId}` y `/api/permisos/efectivos`.
+
+---
+
+## 26. RF-27: Backup/Restore de Base de Datos (`/backup`) y Login Simplificado en Dos Pasos (Multi-Rol)
+
+- **Acción-0 — Backup y Restore de Base de Datos (`BackupRestoreFluxView`, 100% JettraFlux, `@JettraPageSincronized(SyncType.ALL)`):**
+  - Nueva opción **💾 Backup y Restore** en el menú lateral (`SUBMENU_BACKUP` bajo **🏛️ Estructura Institucional**, restringida a roles con permiso sobre `backup`).
+  - **Exportación (`GET /backup` y `GET /backup/descargar`):** muestra KPIs de la base de datos (`saseip_lsema_db`, total de buckets y registros), tabla paginada de registros por bucket (`#backup-buckets-table`) y botón `#btn-download-backup` para descargar el respaldo completo `saseip_backup_YYYYMMDD_HHMMSS.json`.
+  - **Restauración (`POST /backup/restaurar`):** permite cargar un archivo `.json` local (`#restore-file-input`) o pegar el JSON (`#restore-json-payload`), seleccionar modo `MERGE` o `REPLACE` (`#restore-mode`) y confirmar mediante un diálogo estrictamente modal `JettraFluxModal` (`#confirm-restore-modal`, `.closeOnClickOutside(false).closeOnEsc(false)`).
+- **Acción-1 — Login Simplificado en Dos Pasos (`LoginFluxView`, `SessionManager`, `App`):**
+  - **Paso 1 (`GET /login` → `POST /login`):** El formulario inicial (`#saseip-login-step1-form`) muestra únicamente **Identificador (login)** y **Contraseña** (sin mostrar Institución, Campus ni Departamento Operativo) manteniendo el diseño centrado y tema oscuro.
+  - Al pulsar **🔒 Entrar al Sistema**:
+    - Si el usuario tiene **1 solo rol de negocio definido** (filtrando roles técnicos base mediante `SessionManager.resolveSelectableRoles`), resuelve automáticamente su Institución/Campus/Departamento asignado, crea la sesión y redirige directamente a `/dashboard`.
+    - Si el usuario tiene **múltiples roles definidos**, crea un contexto temporal `SessionManager.PendingLogin` (TTL 10 min, sin emitir cookie aún) y redirige a **Paso 2** (`GET /login/context?token=...`).
+  - **Paso 2 (`GET /login/context` → `POST /login/context`):** Muestra el formulario `#saseip-login-step2-form` con cuatro `JettraFluxSelect` filtrados exclusivamente a las entidades a las que pertenece el usuario:
+    1. **Institución** (`#login-institution`)
+    2. **Campus / Sede Regional** (`#login-campus`, en cascada desde Institución)
+    3. **Departamento Operativo** (`#login-departament`, en cascada desde Campus)
+    4. **Rol de Acceso** (`#login-role`, listando los roles configurados del usuario)
+  - Al confirmar el Paso 2, la sesión almacena el contexto institucional y el rol seleccionado, y `App.withSession` consulta `GET /api/v1/permisos/efectivos?activeRole=<rolSeleccionado>` para aplicar dinámicamente el menú y permisos correspondientes a ese rol.
+- **Verificación (`JettraTest`):** `SaseipWebTest.testLoginScreenAndAuthRedirect()` y `SaseipWebTest.testBackupRestoreAndTwoStepMultiRoleLoginRf27()` validan el Paso 1 simplificado, el redireccionamiento directo para 1 rol, el Paso 2 filtrado para usuarios multi-rol, la aplicación de permisos por rol seleccionado y el flujo completo de `/backup`, `/backup/descargar` y `/backup/restaurar`.
+
+---
+
+## 27. RF-29: Administración de Roles por Departamento (`/usuarios`) y Login por Lista `Institución + Sede + Departamento + Rol`
+
+- **Acción-0 y Acción-1 — Formulario `/usuarios` (`OrganizacionFluxView.buildUsuarios` + `App.java`, 100% JettraFlux):**
+  - Dentro del diálogo modal estricto `#usuario-form-modal`, el usuario se configura mediante un constructor interactivo de asignaciones con la estructura **`Institución + Sede + Departamento + Rol`**:
+    - Cuatro `JettraFluxSelect` en cascada: `#usr-assign-inst` → `#usr-assign-campus` → `#usr-assign-dept` + `#usr-assign-role` (incluye roles institucionales, `VISITANTE` y roles personalizados de `/permisos`).
+    - Botón **➕ Agregar Rol por Departamento** (`#btn-add-role-assignment`): añade la tupla a `#usr-assignments-list` validando en cliente y servidor que **solo exista un rol por departamento** (rechaza duplicar el mismo departamento y permite quitar/reemplazar asignaciones antes de guardar).
+  - La tabla paginada de `/usuarios` muestra todas las combinaciones `Institución • Sede • Departamento — Rol` asignadas a cada usuario y las precarga al pulsar **✏️ Editar**.
+- **Acción-2 — Validación de Login por Lista `Institución + Sede + Departamento + Rol` (`LoginFluxView`, `SessionManager`, `App.java`):**
+  - Al pulsar **[🔒 Entrar al Sistema]** en `/login` con credenciales válidas:
+    - Si el usuario tiene **una sola asignación/rol**, entra **directamente al Dashboard** (`/dashboard`) con esa Institución, Sede, Departamento y Rol activos.
+    - Si el usuario tiene **varios roles/asignaciones**, redirige al Paso 2 (`/login/context`) mostrando el `JettraFluxSelect` `#login-role-assignment` (`name="selectedAssignment"`) con la lista de sus combinaciones **`Institución — Sede — Departamento — Rol`** (ej. `UTP — Azuero — LSEMA — ADMINISTRADOR`, `UTP — Veraguas — FATLAB — VISITANTE`) para que seleccione con cuál ingresar y se apliquen de inmediato el contexto departamental y los permisos efectivos de ese rol.
+- **Verificación (`JettraTest`):** `SaseipWebTest` valida el constructor de asignaciones en `/usuarios`, el rechazo de departamentos duplicados, el acceso directo para 1 rol y la selección de la lista `Institución — Sede — Departamento — Rol` en `/login/context`.

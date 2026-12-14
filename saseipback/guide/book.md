@@ -341,3 +341,37 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
   - `GET /api/v1/permisos/rol/{rolId}` y `PUT /api/v1/permisos/rol/{rolId}`: consulta/actualiza la `MatrizPermisosResponse` (soportando tanto formato jerárquico `menus/submenus/forms` como `permisos` CRUD por recurso).
   - `POST /api/v1/permisos`: persiste `GuardarPermisosRequest`.
   - `DELETE /api/v1/permisos/rol/{rolId}` / `DELETE /api/v1/permisos/roles/{roleId}`: elimina permisos de un rol en `JettraStore`.
+
+---
+
+## 19. RF-27: Backup y Restore de Base de Datos JettraStore y Selección de Rol Activo (`?activeRole=`)
+
+- **Acción-0 — Exportación (Backup) y Restauración (Restore) de `saseip_lsema_db`:**
+  - `SaseipJettraRepository.exportDatabaseBackup(String exportedBy)` recorre de forma ordenada los 23 buckets del modelo (`Institutions`, `Campuses`, `Departaments`, `UserAccounts`, `RoleDefinitions`, `RolePermissions`, `Paises`, `Provincias`, `Distritos`, `Corregimientos`, `Empresas`, `Sucursales`, `Clientes`, `Proyectos`, `Acuerdos`, `Tecnicos`, `CategoriasEnsayo`, `NormasEnsayo`, `Clausulas`, `Cotizaciones`, `OrdenesTrabajo`, `Facturas`, `Counters`) y construye el paquete JSON `SASEIP_JETTRASTORE_BACKUP` (`version: 1`, `countsByBucket`, `totalRecords`, `buckets`).
+  - `SaseipJettraRepository.restoreDatabaseBackup(Map<?, ?> payload, String mode, String restoredBy)` soporta dos modos:
+    - `MERGE` (por defecto): inserta o actualiza los registros contenidos en el respaldo sin borrar registros existentes fuera del archivo.
+    - `REPLACE`: limpia cada bucket presente en el respaldo antes de importar los registros.
+    - En ambos modos elimina metadatos internos `_version` antes de persistir, convierte de forma recursiva objetos `JsonObject`/`JsonArray` y resincroniza las secuencias autoincrementales por departamento mediante `syncSequencesFromPersistedData()`.
+  - **Endpoints REST (`SaseipCatalogResource`, protegidos exclusivamente para `ADMIN` / `ADMINISTRADOR` en `App.setupSecurityFilter()` y expuestos en Swagger-UI):**
+    - `GET /api/v1/system/backup` (admite `?download=true` para añadir `Content-Disposition: attachment; filename="saseip_backup_YYYYMMDD_HHMMSS.json"`).
+    - `POST /api/v1/system/restore`: recibe el respaldo JSON y el parámetro `mode` (`MERGE` / `REPLACE`).
+  - **Registro en el Árbol de Permisos (`RolePermissionService`):** Se registra `SUBMENU_BACKUP` (`/backup`, `formCode = "backup"`) bajo `MENU_ORGANIZACION` (habilitado por defecto únicamente para `ADMINISTRADOR`).
+- **Acción-1 — Soporte de Rol Activo para Login Multi-Rol:**
+  - `GET /api/v1/usuario/actual` devuelve los roles combinados de `JUser` y `UserAccount` junto con `institutionIds`, `campusIds` y `departamentIds` asignados al usuario.
+  - `GET /api/v1/permisos/efectivos?activeRole=<ROL>` (`RolePermissionResource.effective(...)`) valida que `activeRole` pertenezca al usuario autenticado y calcula los permisos efectivos exclusivamente para ese rol seleccionado (incluyendo `activeRole` en la respuesta JSON).
+- **Verificación (`JettraTest`):** `SaseipBackTest.testBackupRestoreAndActiveRoleRf27()` valida seguridad (`401`/`403`/`200`), ciclo completo de backup/eliminación/restore de `PAIS-BK27`, `?activeRole=` para usuarios multi-rol y exposición en `/swagger-ui`.
+
+---
+
+## 20. RF-29: Roles por Departamento (`Institución + Sede + Departamento + Rol`)
+
+- **Nuevo Java Record (`io.jettra.saseip.domain.UserRoleAssignment`):**
+  - Estructura inmutable `(institutionId, campusId, departamentId, role)` que asocia cada rol de usuario a una combinación institucional concreta `Institución + Sede (Campus) + Departamento + Rol`.
+- **Evolución de `UserAccount` y Regla de Unicidad por Departamento:**
+  - `UserAccount` incorpora `List<UserRoleAssignment> roleAssignments`.
+  - **Validación estricta:** un usuario **solo puede tener un rol por departamento** (no se permite duplicar `departamentId` en `roleAssignments`, retornando HTTP `400 Bad Request` en `POST`/`PUT /api/v1/usuarios`), pero puede acumular múltiples asignaciones en distintos departamentos, sedes o instituciones.
+  - Los campos `roles`, `institutionIds`, `campusIds` y `departamentIds` se derivan automáticamente de `roleAssignments` para mantener plena compatibilidad con `JettraSecurityService`, filtros de departamento y auditoría.
+- **Migración y Perfil Enriquecido (`DataInitializer`, `SaseipCatalogResource`):**
+  - `DataInitializer` siembra y migra automáticamente las cuentas semilla hacia `roleAssignments` (por ejemplo `saseip.admin` con 1 asignación para acceso directo y `admin` / `operador2` con múltiples asignaciones en distintos departamentos).
+  - `GET /api/v1/usuario/actual` devuelve `roleAssignments` enriquecidos con `institutionCode`, `campusName`, `departamentName`, `role` y la etiqueta legible `label` (ej. `UTP — Azuero — LSEMA — ADMINISTRADOR`).
+- **Verificación (`JettraTest`):** `SaseipBackTest.testUserRoleAssignmentsPerDepartamentRf29()` valida creación multi-departamento, rechazo `400` ante departamento duplicado, etiquetas enriquecidas en `/api/v1/usuario/actual` y migración de cuentas semilla.

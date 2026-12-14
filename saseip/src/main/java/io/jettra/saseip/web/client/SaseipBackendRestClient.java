@@ -20,6 +20,16 @@ public interface SaseipBackendRestClient extends AutoCloseable {
     @Path("/system/info")
     Map<String, Object> getSystemInfo();
 
+    // ---- RF-27: Backup y Restore de Base de Datos ----
+
+    @GET
+    @Path("/system/backup")
+    Map<String, Object> exportBackup(@HeaderParam("Authorization") String auth);
+
+    @POST
+    @Path("/system/restore")
+    Map<String, Object> restoreBackup(@HeaderParam("Authorization") String auth, Map<String, Object> payload);
+
     // ---- RF-25 / RF-26: Gestión Granular de Permisos por Rol ----
 
     @GET

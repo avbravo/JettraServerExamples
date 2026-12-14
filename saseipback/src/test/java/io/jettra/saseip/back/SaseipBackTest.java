@@ -1552,6 +1552,197 @@ public class SaseipBackTest {
         assertEquals(200, delCustom.statusCode(), delCustom.body());
     }
 
+    @Test
+    @DisplayName("RF-27: Backup y Restore de Base de Datos JettraStore y selección de rol activo (?activeRole=)")
+    public void testBackupRestoreAndActiveRoleRf27() throws Exception {
+        String visitanteToken = login("visitante", "visita2025");
+
+        // 1. Seguridad: /api/v1/system/backup sin JWT -> 401; con VISITANTE -> 403; con ADMIN -> 200
+        HttpResponse<String> unauthBk = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, unauthBk.statusCode(), "RF-27: Backup sin JWT debe retornar 401");
+
+        HttpResponse<String> visitBk = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup"))
+                        .header("Authorization", "Bearer " + visitanteToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, visitBk.statusCode(), "RF-27: Backup con rol VISITANTE debe retornar 403");
+
+        // 2. Crear registro temporal PAIS-BK27, tomar backup completo, eliminarlo y restaurarlo vía POST /api/v1/system/restore
+        String bkPaisId = "PAIS-BK27";
+        HttpResponse<String> createPais = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + bkPaisId + "\",\"codigoIso\":\"B7\",\"nombre\":\"Pais Backup RF27\",\"codigoTelefonico\":\"+597\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createPais.statusCode(), createPais.body());
+
+        HttpResponse<String> exportRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup?download=true"))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, exportRes.statusCode(), exportRes.body());
+        assertTrue(exportRes.headers().firstValue("Content-Disposition").orElse("").contains("attachment"),
+                "RF-27: ?download=true debe incluir Content-Disposition attachment");
+        assertTrue(exportRes.body().contains("SASEIP_JETTRASTORE_BACKUP"));
+        assertTrue(exportRes.body().contains(bkPaisId), "RF-27: El backup exportado debe contener PAIS-BK27");
+        Map<?, ?> bkMap = JSON.fromJson(exportRes.body(), Map.class);
+        assertTrue(((Number) bkMap.get("totalRecords")).intValue() > 0);
+
+        // Eliminar PAIS-BK27 y verificar 404
+        HttpResponse<String> delPais = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + bkPaisId))
+                        .header("Authorization", "Bearer " + adminToken).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, delPais.statusCode());
+        HttpResponse<String> missingPais = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + bkPaisId))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(404, missingPais.statusCode());
+
+        // Restaurar en modo MERGE y verificar que PAIS-BK27 vuelve a existir
+        Map<String, Object> restoreReq = new java.util.LinkedHashMap<>();
+        restoreReq.put("mode", "MERGE");
+        restoreReq.put("buckets", bkMap.get("buckets"));
+        HttpResponse<String> restoreRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/restore"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(restoreReq)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, restoreRes.statusCode(), restoreRes.body());
+        assertTrue(restoreRes.body().contains("\"restored\":true") || restoreRes.body().contains("\"restored\": true"));
+
+        HttpResponse<String> restoredPais = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + bkPaisId))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, restoredPais.statusCode(), "RF-27: PAIS-BK27 debe quedar restaurado tras POST /api/v1/system/restore");
+        assertTrue(restoredPais.body().contains("Pais Backup RF27"));
+
+        // Limpiar PAIS-BK27
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + bkPaisId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+
+        // 3. RF-27 Accion-1: ?activeRole= en /api/v1/permisos/efectivos para usuario multi-rol (admin tiene ADMINISTRADOR + JEFE_LABORATORIO)
+        String multiAdminToken = login("admin", "admin");
+        HttpResponse<String> effJefe = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/efectivos?activeRole=JEFE_LABORATORIO"))
+                        .header("Authorization", "Bearer " + multiAdminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, effJefe.statusCode(), effJefe.body());
+        Map<?, ?> effJefeMap = JSON.fromJson(effJefe.body(), Map.class);
+        assertEquals(false, effJefeMap.get("superAdmin"),
+                "RF-27: Cuando usuario multi-rol elige activeRole=JEFE_LABORATORIO, superAdmin debe ser false");
+        assertEquals("JEFE_LABORATORIO", effJefeMap.get("activeRole"));
+
+        HttpResponse<String> effAdmin = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/efectivos?activeRole=ADMINISTRADOR"))
+                        .header("Authorization", "Bearer " + multiAdminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, effAdmin.statusCode(), effAdmin.body());
+        Map<?, ?> effAdminMap = JSON.fromJson(effAdmin.body(), Map.class);
+        assertEquals(true, effAdminMap.get("superAdmin"),
+                "RF-27: Cuando usuario multi-rol elige activeRole=ADMINISTRADOR, superAdmin debe ser true");
+
+        // 4. Swagger-UI expone /api/v1/system/backup y /api/v1/system/restore
+        HttpResponse<String> swg = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, swg.statusCode());
+        assertTrue(swg.body().contains("/api/v1/system/backup"));
+        assertTrue(swg.body().contains("/api/v1/system/restore"));
+    }
+
+    @Test
+    @DisplayName("RF-29: Asignación de roles por departamento (Institución + Sede + Departamento + Rol), unicidad por departamento y perfil enriquecido")
+    public void testUserRoleAssignmentsPerDepartamentRf29() throws Exception {
+        String tag = String.valueOf(System.currentTimeMillis() % 100000);
+        String uname = "rf29.multi." + tag;
+
+        // 1. Crear usuario con 2 asignaciones válidas en distintos departamentos
+        HttpResponse<String> createOk = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/usuarios"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "username": "%s",
+                                  "fullName": "Usuario Multi Dept RF29",
+                                  "password": "rf29pass",
+                                  "email": "%s@utp.ac.pa",
+                                  "active": true,
+                                  "roleAssignments": [
+                                    {"institutionId":"INST-UTP","campusId":"CAMP-AZUERO","departamentId":"DEPT-AZUERO-LSEMA","role":"ADMINISTRADOR"},
+                                    {"institutionId":"INST-UTP","campusId":"CAMP-VERAGUAS","departamentId":"DEPT-VERAGUAS-FATLAB","role":"VISITANTE"}
+                                  ]
+                                }
+                                """.formatted(uname, uname)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createOk.statusCode(), createOk.body());
+        Map<?, ?> createdMap = JSON.fromJson(createOk.body(), Map.class);
+        String userId = String.valueOf(createdMap.get("id"));
+        List<?> persistedAssignments = io.jettra.saseip.back.util.DomainMapper.asList(createdMap.get("roleAssignments"));
+        assertEquals(2, persistedAssignments.size(), "RF-29: Debe persistir las 2 asignaciones Institución+Sede+Departamento+Rol");
+        assertTrue(createOk.body().contains("DEPT-AZUERO-LSEMA") && createOk.body().contains("DEPT-VERAGUAS-FATLAB"));
+
+        // 2. Regla RF-29: Rechazar 2 roles para el MISMO departamento (400 Bad Request)
+        HttpResponse<String> dupDeptRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/usuarios"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "username": "rf29.dup.%s",
+                                  "fullName": "Usuario Duplicado Dept",
+                                  "active": true,
+                                  "roleAssignments": [
+                                    {"institutionId":"INST-UTP","campusId":"CAMP-AZUERO","departamentId":"DEPT-AZUERO-LSEMA","role":"ADMINISTRADOR"},
+                                    {"institutionId":"INST-UTP","campusId":"CAMP-AZUERO","departamentId":"DEPT-AZUERO-LSEMA","role":"JEFE_LABORATORIO"}
+                                  ]
+                                }
+                                """.formatted(tag)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, dupDeptRes.statusCode(), "RF-29: Debe rechazar más de un rol en el mismo departamento");
+        assertTrue(dupDeptRes.body().toLowerCase().contains("un rol por departamento"),
+                "RF-29: El mensaje de error debe explicar la unicidad de rol por departamento, recibido: " + dupDeptRes.body());
+
+        // 3. Autenticar el usuario recién creado y verificar GET /api/v1/usuario/actual con etiquetas enriquecidas
+        String multiToken = login(uname, "rf29pass");
+        HttpResponse<String> meRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/usuario/actual"))
+                        .header("Authorization", "Bearer " + multiToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, meRes.statusCode(), meRes.body());
+        assertTrue(meRes.body().contains("UTP — Azuero — LSEMA — ADMINISTRADOR"),
+                "RF-29: /api/v1/usuario/actual debe devolver etiqueta enriquecida Institución — Sede — Departamento — Rol");
+        assertTrue(meRes.body().contains("UTP — Veraguas — FATLAB — VISITANTE"),
+                "RF-29: /api/v1/usuario/actual debe devolver la segunda asignación enriquecida");
+
+        // 4. Verificar usuarios semilla: saseip.admin tiene 1 asignación; admin tiene 2 asignaciones
+        HttpResponse<String> meSingle = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/usuario/actual"))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, meSingle.statusCode());
+        Map<?, ?> singleMap = JSON.fromJson(meSingle.body(), Map.class);
+        assertEquals(1, io.jettra.saseip.back.util.DomainMapper.asList(singleMap.get("roleAssignments")).size(),
+                "RF-29: saseip.admin debe tener 1 sola asignación de rol por departamento, recibido: " + meSingle.body());
+
+        // Limpiar usuario de prueba
+        assertEquals(200, HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/usuarios/" + userId))
+                        .header("Authorization", "Bearer " + adminToken).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode());
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);

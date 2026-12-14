@@ -56,9 +56,16 @@ public class SaseipApiClient implements SaseipBackendRestClient {
 
     public record LoginResult(boolean ok, String username, String fullName, String jwtToken,
                               List<String> roles, List<String> institutionIds,
-                              List<String> campusIds, List<String> departamentIds, String error) {
+                              List<String> campusIds, List<String> departamentIds,
+                              List<Map<String, Object>> roleAssignments, String error) {
         public LoginResult(boolean ok, String username, String fullName, String jwtToken, List<String> roles, String error) {
-            this(ok, username, fullName, jwtToken, roles, List.of(), List.of(), List.of(), error);
+            this(ok, username, fullName, jwtToken, roles, List.of(), List.of(), List.of(), List.of(), error);
+        }
+
+        public LoginResult(boolean ok, String username, String fullName, String jwtToken,
+                           List<String> roles, List<String> institutionIds,
+                           List<String> campusIds, List<String> departamentIds, String error) {
+            this(ok, username, fullName, jwtToken, roles, institutionIds, campusIds, departamentIds, List.of(), error);
         }
     }
 
@@ -80,26 +87,44 @@ public class SaseipApiClient implements SaseipBackendRestClient {
                 List<String> institutionIds = List.of();
                 List<String> campusIds = List.of();
                 List<String> departamentIds = List.of();
+                List<Map<String, Object>> roleAssignments = List.of();
                 if (rawToken != null && !rawToken.isBlank()) {
                     Map<String, Object> profile = getCurrentUserProfile(rawToken);
                     if (fullName.isBlank()) {
                         fullName = extractFullName(profile);
                     }
+                    List<String> profileRoles = toStringList(profile.get("roles"));
+                    if (!profileRoles.isEmpty()) {
+                        Set<String> merged = new LinkedHashSet<>(roles);
+                        merged.addAll(profileRoles);
+                        roles = new ArrayList<>(merged);
+                    }
                     institutionIds = toStringList(profile.get("institutionIds"));
                     campusIds = toStringList(profile.get("campusIds"));
                     departamentIds = toStringList(profile.get("departamentIds"));
+                    roleAssignments = toMapList(profile.get("roleAssignments"));
                 }
                 if (fullName.isBlank() && rawToken != null && !rawToken.isBlank()) {
                     Map<String, Object> me = verifyJwtToken(rawToken);
                     fullName = extractFullName(me);
                 }
                 String displayName = io.jettra.saseip.web.security.UserSession.resolveDisplayName(resolvedUsername, fullName);
-                return new LoginResult(true, resolvedUsername, displayName, rawToken, roles, institutionIds, campusIds, departamentIds, null);
+                return new LoginResult(true, resolvedUsername, displayName, rawToken, roles,
+                        institutionIds, campusIds, departamentIds, roleAssignments, null);
             }
             return new LoginResult(false, username, null, null, List.of(), extractError(res.body(), "Credenciales inválidas"));
         } catch (Exception e) {
             return new LoginResult(false, username, null, null, List.of(), "No se pudo conectar con SASEIPBACK (" + baseUrl + "): " + e.getMessage());
         }
+    }
+
+    private static List<Map<String, Object>> toMapList(Object raw) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object it : asList(raw)) {
+            if (it instanceof JsonObject jo) out.add(toStringKeyMap(jo.getMap()));
+            else if (it instanceof Map<?, ?> m) out.add(toStringKeyMap(m));
+        }
+        return out;
     }
 
     private static List<String> toStringList(Object raw) {
@@ -153,7 +178,26 @@ public class SaseipApiClient implements SaseipBackendRestClient {
 
     @Override
     public Map<String, Object> getEffectivePermissions(String auth) {
-        return getMap("/api/v1/permisos/efectivos", auth);
+        return getEffectivePermissions(auth, null);
+    }
+
+    public Map<String, Object> getEffectivePermissions(String auth, String activeRole) {
+        String path = (activeRole != null && !activeRole.isBlank())
+                ? "/api/v1/permisos/efectivos?activeRole=" + enc(activeRole)
+                : "/api/v1/permisos/efectivos";
+        return getMap(path, auth);
+    }
+
+    // ================= BACKUP Y RESTORE DE BASE DE DATOS (RF-27) =================
+
+    @Override
+    public Map<String, Object> exportBackup(String auth) {
+        return getMap("/api/v1/system/backup", auth);
+    }
+
+    @Override
+    public Map<String, Object> restoreBackup(String auth, Map<String, Object> payload) {
+        return postMap("/api/v1/system/restore", auth, payload);
     }
 
     private static String extractFullName(Map<String, Object> map) {

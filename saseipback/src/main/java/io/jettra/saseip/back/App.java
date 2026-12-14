@@ -160,8 +160,9 @@ public class App {
             String method = req.getMethod() != null ? req.getMethod().name() : "";
 
             // Rutas públicas y rutas gestionadas directamente por RestResourceRegistrar (/api/v1/tecnicos)
+            boolean isBackupOrRestore = path.equals("/api/v1/system/backup") || path.equals("/api/v1/system/restore");
             boolean isPublic = !path.startsWith("/api/v1/")
-                    || path.startsWith("/api/v1/system/")
+                    || (path.startsWith("/api/v1/system/") && !isBackupOrRestore)
                     || path.startsWith("/api/v1/tecnicos")
                     || ("GET".equalsIgnoreCase(method) && (
                             path.equals("/api/v1/institutions")
@@ -199,15 +200,17 @@ public class App {
             JUser user = userOpt.get();
             req.setAttribute("currentUser", user);
 
-            // RF-25 / RF-26: Gestión de matriz de permisos y roles exclusiva de ADMINISTRADOR
+            // RF-25 / RF-26 / RF-27: Gestión de matriz de permisos, roles y Backup/Restore exclusiva de ADMINISTRADOR
             boolean isPermWrite = (path.equals("/api/v1/permisos")
                     || path.startsWith("/api/v1/permisos/roles")
                     || path.startsWith("/api/v1/permisos/rol/"))
                     && !"GET".equalsIgnoreCase(method);
-            if (isPermWrite && !hasAnyRole(user, ADMIN_ONLY_ROLES)) {
+            if ((isPermWrite || isBackupOrRestore) && !hasAnyRole(user, ADMIN_ONLY_ROLES)) {
                 res.status(403).json(Map.of(
                         "error", "Permisos insuficientes",
-                        "message", "La modificación de permisos por rol está restringida a ADMINISTRADOR",
+                        "message", isBackupOrRestore
+                                ? "Las operaciones de Backup y Restore están restringidas a ADMINISTRADOR"
+                                : "La modificación de permisos por rol está restringida a ADMINISTRADOR",
                         "status", 403
                 ));
                 return;
@@ -251,9 +254,11 @@ public class App {
                                 AcuerdoResource acuerdo, InstitutionResource institution,
                                 CampusResource campus, DepartamentResource departament,
                                 UserAccountResource userAccount, RolePermissionResource rolePermission) {
-        // Sistema y perfil del usuario autenticado
+        // Sistema, Backup/Restore (RF-27) y perfil del usuario autenticado
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
+        server.get("/api/v1/system/backup", cat::exportBackup);
+        server.post("/api/v1/system/restore", cat::restoreBackup);
         server.get("/api/v1/usuario/actual", cat::currentUserProfile);
 
         // Gestión Granular de Permisos por Rol (RF-25 / RF-26)

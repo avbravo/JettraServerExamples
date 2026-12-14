@@ -291,35 +291,112 @@ public class SaseipService {
         String fullName = DomainMapper.strOr(payload, "fullName", DomainMapper.strOr(payload, "nombreCompleto", username)).trim();
         String email = DomainMapper.strOr(payload, "email", "").trim();
         String phone = DomainMapper.strOr(payload, "phone", "").trim();
-        List<String> roles = DomainMapper.parseStringList(payload != null ? payload.get("roles") : null);
-        if (roles.isEmpty()) roles = List.of("SECRETARIA_RECEPCION");
-        List<String> departamentIds = DomainMapper.parseStringList(payload != null ? payload.get("departamentIds") : null);
-        List<String> campusIds = new ArrayList<>(DomainMapper.parseStringList(payload != null ? payload.get("campusIds") : null));
-        List<String> institutionIds = new ArrayList<>(DomainMapper.parseStringList(payload != null ? payload.get("institutionIds") : null));
 
-        // Derivar automáticamente campusIds e institutionIds a partir de los departamentIds asignados
-        for (String depId : departamentIds) {
-            Departament dep = repo.findDepartamentById(depId);
-            if (dep != null) {
-                if (!campusIds.contains(dep.campusId())) campusIds.add(dep.campusId());
-                if (!institutionIds.contains(dep.institutionId())) institutionIds.add(dep.institutionId());
+        // RF-29: Asignaciones estructuradas Institución + Sede (Campus) + Departamento + Rol (1 rol por departamento)
+        List<?> rawAssignments = payload != null ? DomainMapper.asList(payload.get("roleAssignments")) : List.of();
+        List<UserRoleAssignment> resolvedAssignments = new ArrayList<>();
+        List<String> roles;
+        List<String> departamentIds;
+        List<String> campusIds;
+        List<String> institutionIds;
+
+        if (!rawAssignments.isEmpty()) {
+            Set<String> seenDepts = new LinkedHashSet<>();
+            Set<String> roleSet = new LinkedHashSet<>();
+            Set<String> instSet = new LinkedHashSet<>();
+            Set<String> campSet = new LinkedHashSet<>();
+            Set<String> deptSet = new LinkedHashSet<>();
+
+            for (Object item : rawAssignments) {
+                Map<?, ?> am = DomainMapper.asMap(item);
+                if (am == null || am.isEmpty()) continue;
+                String depId = DomainMapper.strOr(am, "departamentId", "").trim();
+                String role = DomainMapper.strOr(am, "role", "").trim().toUpperCase(Locale.ROOT);
+                if (depId.isBlank()) {
+                    throw new IllegalArgumentException("Cada asignación de rol debe incluir un departamento válido.");
+                }
+                if (role.isBlank()) {
+                    throw new IllegalArgumentException("Cada asignación de rol debe incluir un rol válido.");
+                }
+                String depKey = depId.toUpperCase(Locale.ROOT);
+                if (!seenDepts.add(depKey)) {
+                    throw new IllegalArgumentException(
+                            "Solo se permite asignar un rol por departamento. El departamento '" + depId + "' está repetido.");
+                }
+
+                String instId = DomainMapper.strOr(am, "institutionId", "").trim();
+                String campId = DomainMapper.strOr(am, "campusId", "").trim();
+                Departament dep = repo.findDepartamentById(depId);
+                if (dep != null) {
+                    if (!instId.isBlank() && !instId.equalsIgnoreCase(dep.institutionId())) {
+                        throw new IllegalArgumentException("El departamento '" + dep.name() + "' no pertenece a la institución indicada.");
+                    }
+                    if (!campId.isBlank() && !campId.equalsIgnoreCase(dep.campusId())) {
+                        throw new IllegalArgumentException("El departamento '" + dep.name() + "' no pertenece a la sede/campus indicada.");
+                    }
+                    instId = dep.institutionId();
+                    campId = dep.campusId();
+                } else {
+                    if (instId.isBlank()) instId = DomainMapper.DEFAULT_INSTITUTION_ID;
+                    if (campId.isBlank()) campId = DomainMapper.DEFAULT_CAMPUS_ID;
+                }
+
+                resolvedAssignments.add(new UserRoleAssignment(instId, campId, depId, role));
+                roleSet.add(role);
+                instSet.add(instId);
+                campSet.add(campId);
+                deptSet.add(depId);
             }
-        }
-        for (String cId : new ArrayList<>(campusIds)) {
-            Campus camp = repo.findCampusById(cId);
-            if (camp != null && !institutionIds.contains(camp.institutionId())) {
-                institutionIds.add(camp.institutionId());
+            if (resolvedAssignments.isEmpty()) {
+                throw new IllegalArgumentException("Debe asignar al menos un rol por departamento (Institución + Sede + Departamento + Rol).");
+            }
+            roles = new ArrayList<>(roleSet);
+            institutionIds = new ArrayList<>(instSet);
+            campusIds = new ArrayList<>(campSet);
+            departamentIds = new ArrayList<>(deptSet);
+        } else {
+            // Compatibilidad con payloads legacy (roles + departamentIds)
+            roles = DomainMapper.parseStringList(payload != null ? payload.get("roles") : null);
+            if (roles.isEmpty()) roles = List.of("SECRETARIA_RECEPCION");
+            departamentIds = DomainMapper.parseStringList(payload != null ? payload.get("departamentIds") : null);
+            campusIds = new ArrayList<>(DomainMapper.parseStringList(payload != null ? payload.get("campusIds") : null));
+            institutionIds = new ArrayList<>(DomainMapper.parseStringList(payload != null ? payload.get("institutionIds") : null));
+
+            String primaryRoleForLegacy = roles.stream()
+                    .filter(r -> !"USER".equalsIgnoreCase(r) && !"ADMIN".equalsIgnoreCase(r) && !"MANAGER".equalsIgnoreCase(r))
+                    .findFirst()
+                    .orElse(roles.get(0));
+            Set<String> seenDepts = new LinkedHashSet<>();
+            for (String depId : departamentIds) {
+                if (depId == null || depId.isBlank()) continue;
+                String depKey = depId.trim().toUpperCase(Locale.ROOT);
+                if (!seenDepts.add(depKey)) continue;
+                Departament dep = repo.findDepartamentById(depId);
+                String iId = dep != null ? dep.institutionId() : DomainMapper.DEFAULT_INSTITUTION_ID;
+                String cId = dep != null ? dep.campusId() : DomainMapper.DEFAULT_CAMPUS_ID;
+                if (!campusIds.contains(cId)) campusIds.add(cId);
+                if (!institutionIds.contains(iId)) institutionIds.add(iId);
+                resolvedAssignments.add(new UserRoleAssignment(iId, cId, depId.trim(), primaryRoleForLegacy));
+            }
+            for (String cId : new ArrayList<>(campusIds)) {
+                Campus camp = repo.findCampusById(cId);
+                if (camp != null && !institutionIds.contains(camp.institutionId())) {
+                    institutionIds.add(camp.institutionId());
+                }
             }
         }
 
         boolean active = DomainMapper.bool(payload, "active", true);
         UserAccount saved = repo.saveUserAccount(new UserAccount(
-                id, username, fullName, email, phone, roles, institutionIds, campusIds, departamentIds, active));
+                id, username, fullName, email, phone, roles, institutionIds, campusIds, departamentIds, active, resolvedAssignments));
 
         // Sincronizar en JettraSecurityService si está disponible
         if (securityService != null) {
             String password = DomainMapper.strOr(payload, "password", "").trim();
             Set<String> roleSet = new LinkedHashSet<>(roles);
+            if (roleSet.contains("ADMINISTRADOR")) {
+                roleSet.add("ADMIN");
+            }
             if (securityService.findUser(username).isEmpty()) {
                 String pwd = password.isBlank() ? "saseip2026" : password;
                 try {

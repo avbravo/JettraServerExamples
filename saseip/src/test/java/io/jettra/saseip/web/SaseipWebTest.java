@@ -51,6 +51,8 @@ public class SaseipWebTest {
                 java.util.Set.of("ADMIN", "ADMINISTRADOR"));
         mockBackend.getSecurityService().registerUser("visitante", "visita2025", "visitante@utp.ac.pa", "926-0564",
                 java.util.Set.of("VISITANTE"));
+        mockBackend.getSecurityService().registerUser("multi.user", "multi2025", "multi@utp.ac.pa", "926-0565",
+                java.util.Set.of("ADMIN", "ADMINISTRADOR", "VISITANTE"));
 
         // Mock RF-26: Permisos granulares por rol
         java.util.concurrent.atomic.AtomicBoolean visitanteCanClientes = new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -108,14 +110,18 @@ public class SaseipWebTest {
             String auth = req.getHeader("Authorization");
             String uname = mockBackend.getSecurityService().validateTokenAndGetUser(auth)
                     .map(u -> u.username()).orElse("");
-            if (!"visitante".equalsIgnoreCase(uname)) {
-                res.json(Map.of()); // fallback allowAll para operadores existentes
+            String activeRole = req.getQueryParam("activeRole");
+            boolean effectiveVisitante = "visitante".equalsIgnoreCase(uname)
+                    || ("multi.user".equalsIgnoreCase(uname) && "VISITANTE".equalsIgnoreCase(activeRole));
+            if (!effectiveVisitante) {
+                res.json(Map.of()); // fallback allowAll para operadores existentes y ADMINISTRADOR
                 return;
             }
             boolean allowCli = visitanteCanClientes.get();
             res.json(Map.of(
-                    "username", "visitante",
+                    "username", uname,
                     "roles", List.of("VISITANTE"),
+                    "activeRole", "VISITANTE",
                     "superAdmin", false,
                     "hierarchyPolicy", "STRICT_CASCADE",
                     "menuAccess", Map.of(
@@ -129,18 +135,49 @@ public class SaseipWebTest {
                     "submenuAccess", Map.of(
                             "SUBMENU_CLIENTES", allowCli,
                             "SUBMENU_PAISES", true,
-                            "SUBMENU_INFORMES", true
+                            "SUBMENU_INFORMES", true,
+                            "SUBMENU_BACKUP", false
                     ),
                     "formPermissions", Map.of(
                             "clientes", Map.of("canRead", allowCli, "canCreate", allowCli, "canEdit", false, "canDelete", false),
                             "paises", Map.of("canRead", true, "canCreate", false, "canEdit", false, "canDelete", false),
                             "informes", Map.of("canRead", true, "canCreate", false, "canEdit", false, "canDelete", false),
-                            "permisos", Map.of("canRead", false, "canCreate", false, "canEdit", false, "canDelete", false)
+                            "permisos", Map.of("canRead", false, "canCreate", false, "canEdit", false, "canDelete", false),
+                            "backup", Map.of("canRead", false, "canCreate", false, "canEdit", false, "canDelete", false)
                     )
             ));
         });
         mockBackend.get("/api/v1/system/ping", (req, res) -> res.json(Map.of(
                 "status", "UP", "database", "saseip_lsema_db", "serverTimeUtc5", "2026-12-09 14:45:00 UTC-5")));
+        mockBackend.get("/api/v1/system/backup", (req, res) -> {
+            String auth = req.getHeader("Authorization");
+            String uname = mockBackend.getSecurityService().validateTokenAndGetUser(auth)
+                    .map(u -> u.username()).orElse("admin");
+            res.json(Map.of(
+                    "format", "SASEIP_JETTRASTORE_BACKUP",
+                    "version", "1.0",
+                    "database", "saseip_lsema_db",
+                    "exportedAt", "2026-12-14T12:00:00",
+                    "exportedBy", uname,
+                    "bucketCount", 2,
+                    "totalRecords", 3,
+                    "countsByBucket", Map.of("clientes", 2, "paises", 1),
+                    "buckets", Map.of(
+                            "clientes", List.of(Map.of("id", "CLI-01", "nombreORazonSocial", "Instel Ing S.A.")),
+                            "paises", List.of(Map.of("id", "PAIS-PA", "codigoIso", "PA", "nombre", "Panamá"))
+                    )
+            ));
+        });
+        mockBackend.post("/api/v1/system/restore", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String mode = body != null && body.get("mode") != null ? String.valueOf(body.get("mode")) : "MERGE";
+            res.json(Map.of(
+                    "restored", true,
+                    "mode", mode,
+                    "restoredBuckets", 2,
+                    "restoredRecords", 3
+            ));
+        });
         mockBackend.get("/api/v1/usuario/actual", (req, res) -> {
             String auth = req.getHeader("Authorization");
             String uname = mockBackend.getSecurityService().validateTokenAndGetUser(auth)
@@ -149,9 +186,35 @@ public class SaseipWebTest {
                 case "saseip.admin" -> "Administrador SASEIP";
                 case "lsema.recepcion" -> "Cindy Santamaría";
                 case "operador2" -> "Roger Rodríguez";
+                case "multi.user" -> "Usuario Multi Rol";
                 default -> uname;
             };
-            res.json(Map.of("username", uname, "nombreCompleto", full));
+            if ("multi.user".equalsIgnoreCase(uname)) {
+                res.json(Map.of(
+                        "username", uname,
+                        "nombreCompleto", full,
+                        "roles", List.of("ADMINISTRADOR", "VISITANTE"),
+                        "institutionIds", List.of("INST-UTP"),
+                        "campusIds", List.of("CAMP-AZUERO", "CAMP-VERAGUAS"),
+                        "departamentIds", List.of("DEPT-AZUERO-LSEMA", "DEPT-VERAGUAS-FATLAB"),
+                        "roleAssignments", List.of(
+                                Map.of(
+                                        "institutionId", "INST-UTP", "institutionCode", "UTP",
+                                        "campusId", "CAMP-AZUERO", "campusName", "Azuero",
+                                        "departamentId", "DEPT-AZUERO-LSEMA", "departamentName", "LSEMA",
+                                        "role", "ADMINISTRADOR",
+                                        "label", "UTP — Azuero — LSEMA — ADMINISTRADOR"),
+                                Map.of(
+                                        "institutionId", "INST-UTP", "institutionCode", "UTP",
+                                        "campusId", "CAMP-VERAGUAS", "campusName", "Veraguas",
+                                        "departamentId", "DEPT-VERAGUAS-FATLAB", "departamentName", "FATLAB",
+                                        "role", "VISITANTE",
+                                        "label", "UTP — Veraguas — FATLAB — VISITANTE")
+                        )
+                ));
+            } else {
+                res.json(Map.of("username", uname, "nombreCompleto", full));
+            }
         });
         mockBackend.get("/api/v1/system/info", (req, res) -> res.json(Map.of(
                 "clientesCount", 2, "proyectosCount", 2, "tecnicosCount", 4,
@@ -855,16 +918,18 @@ public class SaseipWebTest {
         assertTrue(loginPage.body().contains("espresso-center"), "El login debe usar el componente JettraFlux Center");
         assertTrue(loginPage.body().contains("saseip-login-screen"), "El login debe centrarse a pantalla completa");
         assertTrue(loginPage.body().contains("#090d16"), "El login debe aplicar tema oscuro");
-        // RF-22 Accion-3: Cascada Institution -> Campus -> Departament en LoginFluxView
-        assertTrue(loginPage.body().contains("id=\"login-institution\"")
-                        && loginPage.body().contains("id=\"login-campus\"")
-                        && loginPage.body().contains("id=\"login-departament\"")
-                        && loginPage.body().contains("saseipLoginCascadeInstitution()")
-                        && loginPage.body().contains("saseipLoginCascadeCampus()"),
-                "RF-22: LoginFluxView debe incluir selects en cascada Institution -> Campus -> Departament");
-        assertTrue(loginPage.body().contains("UTP") && loginPage.body().contains("Azuero")
-                && loginPage.body().contains("LSEMA") && loginPage.body().contains("TALLER DE PRODUCCION")
-                && loginPage.body().contains("FATLAB"));
+        // RF-27 Accion-1: El formulario inicial de /login es simplificado (solo Identificador y Contraseña,
+        // sin mostrar Institución, Campus ni Departamento Operativo en el Paso 1)
+        assertTrue(loginPage.body().contains("id=\"saseip-login-step1-form\"")
+                        && loginPage.body().contains("id=\"login-username\"")
+                        && loginPage.body().contains("id=\"login-password\""),
+                "RF-27: Paso 1 de LoginFluxView debe mostrar Identificador y Contraseña");
+        assertFalse(loginPage.body().contains("id=\"login-institution\""),
+                "RF-27: Paso 1 de LoginFluxView no debe mostrar selector de Institución");
+        assertFalse(loginPage.body().contains("id=\"login-campus\""),
+                "RF-27: Paso 1 de LoginFluxView no debe mostrar selector de Campus");
+        assertFalse(loginPage.body().contains("id=\"login-departament\""),
+                "RF-27: Paso 1 de LoginFluxView no debe mostrar selector de Departamento");
         assertTrue(loginPage.body().contains("select, select option, select optgroup"),
                 "RF-09: Login debe declarar contraste explícito en select y option");
         assertFalse(loginPage.body().contains("cdn.tailwindcss.com"), "El login debe usar JettraFlux puro sin CDN externo");
@@ -1627,7 +1692,12 @@ public class SaseipWebTest {
         HttpResponse<String> usrPage = getWithCookie("/usuarios", cookieVeraguas);
         assertEquals(200, usrPage.statusCode());
         assertTrue(usrPage.body().contains("usuario-form-modal") && usrPage.body().contains("saseip.admin")
-                && usrPage.body().contains("name=\"departamentIds\"") && usrPage.body().contains("name=\"roles\""));
+                && usrPage.body().contains("id=\"usr-assign-inst\"")
+                && usrPage.body().contains("id=\"usr-assign-campus\"")
+                && usrPage.body().contains("id=\"usr-assign-dept\"")
+                && usrPage.body().contains("id=\"usr-assign-role\"")
+                && usrPage.body().contains("id=\"btn-add-role-assignment\"")
+                && usrPage.body().contains("name=\"roleAssignmentsJson\""));
         assertEquals(302, postFormWithCookie("/usuarios", cookieVeraguas,
                 "username=multi.web&fullName=Carlos+Multi&email=carlos@utp.ac.pa&roles=SECRETARIA_RECEPCION&departamentIds=DEPT-AZUERO-LSEMA&departamentIds=DEPT-VERAGUAS-FATLAB&active=true").statusCode());
         assertTrue(getWithCookie("/usuarios", cookieVeraguas).body().contains("Carlos Multi"));
@@ -1659,11 +1729,11 @@ public class SaseipWebTest {
                 "RF-12/RF-25: El modal de cambios sin guardar en /permisos debe ser estrictamente modal");
         assertFalse(permPage.body().contains("thead.innerHTML"),
                 "RF-25: /permisos debe construir la tabla con DOM API limpio sin raw innerHTML");
-        // RF-25: /usuarios debe permitir asignar el rol VISITANTE junto a los roles institucionales
+        // RF-25 / RF-29: /usuarios debe permitir asignar el rol VISITANTE junto a los roles institucionales en #usr-assign-role
         HttpResponse<String> usrRolesPage = getWithCookie("/usuarios", adminCookie);
         assertEquals(200, usrRolesPage.statusCode());
-        assertTrue(usrRolesPage.body().contains("id=\"usr-role-VISITANTE\""),
-                "RF-25: /usuarios debe incluir el rol VISITANTE para asignarlo a usuarios y departamentos");
+        assertTrue(usrRolesPage.body().contains("id=\"usr-assign-role\"") && usrRolesPage.body().contains("value=\"VISITANTE\""),
+                "RF-25/RF-29: /usuarios debe incluir el rol VISITANTE en el selector de asignaciones por departamento");
         // RF-25: Alias proxy GET /api/permisos/rol/{rolId}
         HttpResponse<String> rolProxy = getWithCookie("/api/permisos/rol/VISITANTE", adminCookie);
         assertEquals(200, rolProxy.statusCode(), "RF-25: GET /api/permisos/rol/VISITANTE debe retornar 200");
@@ -1755,7 +1825,8 @@ public class SaseipWebTest {
                 io.jettra.saseip.web.flux.GeografiaFluxView.class,
                 io.jettra.saseip.web.flux.AcuerdosFluxView.class,
                 io.jettra.saseip.web.flux.CategoriaEnsayoFluxView.class,
-                io.jettra.saseip.web.flux.PermisosFluxView.class)) {
+                io.jettra.saseip.web.flux.PermisosFluxView.class,
+                io.jettra.saseip.web.flux.BackupRestoreFluxView.class)) {
             io.jettra.flux.sync.JettraPageSincronized ann = viewClass.getAnnotation(io.jettra.flux.sync.JettraPageSincronized.class);
             assertNotNull(ann, viewClass.getSimpleName() + " debe tener @JettraPageSincronized");
             assertEquals(io.jettra.flux.sync.SyncType.ALL, ann.value(), viewClass.getSimpleName() + " debe usar SyncType.ALL");
@@ -1790,6 +1861,151 @@ public class SaseipWebTest {
         HttpResponse<String> syncDirect = getWithCookie("/clientes?_jtSyncCheck=true", cookieOp2);
         assertEquals(200, syncDirect.statusCode());
         assertTrue(syncDirect.body().contains("\"entity\":\"clientes\"") && syncDirect.body().contains("\"type\":\"UPDATE\""));
+    }
+
+    @Test
+    @DisplayName("RF-27: Backup/Restore JettraFlux y Login en 2 pasos (1 rol -> Dashboard; múltiples roles -> selector Institución/Campus/Departamento/Rol)")
+    public void testBackupRestoreAndTwoStepMultiRoleLoginRf27() throws Exception {
+        // 1. Accion-1: Usuario con 1 solo rol (saseip.admin) redirige directamente a /dashboard con cookie
+        HttpResponse<String> singleLoginRes = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString("username=saseip.admin&password=pass123"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(302, singleLoginRes.statusCode());
+        assertEquals("/dashboard", singleLoginRes.headers().firstValue("Location").orElse(""),
+                "RF-27: Usuario con 1 rol debe redirigir directamente a /dashboard");
+        String adminCookie = singleLoginRes.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+
+        // 2. Accion-1: Usuario con múltiples roles (multi.user: ADMINISTRADOR + VISITANTE) redirige a /login/context?token=...
+        HttpResponse<String> multiStep1 = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString("username=multi.user&password=multi2025"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(302, multiStep1.statusCode());
+        String ctxLoc = multiStep1.headers().firstValue("Location").orElse("");
+        assertTrue(ctxLoc.startsWith("/login/context?token="),
+                "RF-27: Usuario con varios roles debe pasar al Paso 2 (/login/context), recibido: " + ctxLoc);
+        assertTrue(multiStep1.headers().firstValue("Set-Cookie").isEmpty(),
+                "RF-27: No debe emitir cookie de sesión antes de elegir departamento y rol");
+
+        // 3. Consultar Paso 2 (/login/context?token=...) y verificar lista Institución + Sede + Departamento + Rol (RF-29 Accion-2)
+        HttpResponse<String> ctxPage = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + webPort + ctxLoc)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, ctxPage.statusCode());
+        assertTrue(ctxPage.body().contains("id=\"saseip-login-step2-form\""));
+        assertTrue(ctxPage.body().contains("id=\"login-role-assignment\"")
+                && ctxPage.body().contains("name=\"selectedAssignment\""),
+                "RF-29: Paso 2 debe mostrar el selector de lista Institución — Sede — Departamento — Rol");
+        assertTrue(ctxPage.body().contains("UTP — Azuero — LSEMA — ADMINISTRADOR"),
+                "RF-29: Lista del Paso 2 debe mostrar la asignación UTP — Azuero — LSEMA — ADMINISTRADOR");
+        assertTrue(ctxPage.body().contains("UTP — Veraguas — FATLAB — VISITANTE"),
+                "RF-29: Lista del Paso 2 debe mostrar la asignación UTP — Veraguas — FATLAB — VISITANTE");
+        assertFalse(ctxPage.body().contains("TALLER DE PRODUCCION"),
+                "RF-29: No debe mostrar departamentos a los que multi.user no pertenece");
+
+        // Extraer token pendiente y completar Paso 2 eligiendo UTP — Veraguas — FATLAB — VISITANTE
+        String pendingToken = ctxLoc.substring("/login/context?token=".length());
+        String selectedVisit = java.net.URLEncoder.encode(
+                "INST-UTP|CAMP-VERAGUAS|DEPT-VERAGUAS-FATLAB|VISITANTE", java.nio.charset.StandardCharsets.UTF_8);
+        HttpResponse<String> multiStep2 = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login/context"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                "pendingLoginId=" + pendingToken + "&selectedAssignment=" + selectedVisit))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(302, multiStep2.statusCode());
+        assertEquals("/dashboard", multiStep2.headers().firstValue("Location").orElse(""));
+        String multiVisitCookie = multiStep2.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+
+        HttpResponse<String> multiDash = getWithCookie("/dashboard", multiVisitCookie);
+        assertEquals(200, multiDash.statusCode());
+        assertTrue(multiDash.body().contains("Veraguas") && multiDash.body().contains("FATLAB"),
+                "RF-29: Dashboard debe reflejar el Campus y Departamento de la asignación elegida");
+        assertFalse(multiDash.body().contains("id=\"nav-section-organizacion\""),
+                "RF-29: Al elegir la asignación con rol VISITANTE, deben aplicarse los permisos de VISITANTE");
+        assertEquals(403, getWithCookie("/backup", multiVisitCookie).statusCode(),
+                "RF-29: Con rol activo VISITANTE no debe poder acceder a /backup");
+
+        // 3b. Segundo login de multi.user eligiendo UTP — Azuero — LSEMA — ADMINISTRADOR -> acceso completo
+        HttpResponse<String> multiStep1b = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString("username=multi.user&password=multi2025"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(302, multiStep1b.statusCode());
+        String pendingTokenB = multiStep1b.headers().firstValue("Location").orElse("").substring("/login/context?token=".length());
+        String selectedAdmin = java.net.URLEncoder.encode(
+                "INST-UTP|CAMP-AZUERO|DEPT-AZUERO-LSEMA|ADMINISTRADOR", java.nio.charset.StandardCharsets.UTF_8);
+        HttpResponse<String> multiStep2b = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login/context"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                "pendingLoginId=" + pendingTokenB + "&selectedAssignment=" + selectedAdmin))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(302, multiStep2b.statusCode());
+        String multiAdminCookie = multiStep2b.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+        assertEquals(200, getWithCookie("/backup", multiAdminCookie).statusCode(),
+                "RF-29: Al elegir la asignación con rol ADMINISTRADOR, debe tener acceso a /backup");
+
+        // 3c. RF-29 Accion-0/1: POST /usuarios con roleAssignmentsJson válido vs departamento duplicado
+        String validAssignmentsJson = java.net.URLEncoder.encode(
+                "[{\"institutionId\":\"INST-UTP\",\"campusId\":\"CAMP-AZUERO\",\"departamentId\":\"DEPT-AZUERO-LSEMA\",\"role\":\"JEFE_LABORATORIO\"},"
+                        + "{\"institutionId\":\"INST-UTP\",\"campusId\":\"CAMP-VERAGUAS\",\"departamentId\":\"DEPT-VERAGUAS-FATLAB\",\"role\":\"VISITANTE\"}]",
+                java.nio.charset.StandardCharsets.UTF_8);
+        HttpResponse<String> createRf29Usr = postFormWithCookie("/usuarios", adminCookie,
+                "username=rf29.ui&fullName=Ana+RF29&email=ana@utp.ac.pa&active=true&roleAssignmentsJson=" + validAssignmentsJson);
+        assertEquals(302, createRf29Usr.statusCode());
+        assertTrue(createRf29Usr.headers().firstValue("Location").orElse("").startsWith("/usuarios?ok="),
+                "RF-29: Creación con 2 asignaciones en distintos departamentos debe redirigir con ?ok=");
+        HttpResponse<String> usrListAfter = getWithCookie("/usuarios", adminCookie);
+        assertTrue(usrListAfter.body().contains("Ana RF29") && usrListAfter.body().contains("JEFE_LABORATORIO") && usrListAfter.body().contains("VISITANTE"));
+
+        String dupDeptAssignmentsJson = java.net.URLEncoder.encode(
+                "[{\"institutionId\":\"INST-UTP\",\"campusId\":\"CAMP-AZUERO\",\"departamentId\":\"DEPT-AZUERO-LSEMA\",\"role\":\"ADMINISTRADOR\"},"
+                        + "{\"institutionId\":\"INST-UTP\",\"campusId\":\"CAMP-AZUERO\",\"departamentId\":\"DEPT-AZUERO-LSEMA\",\"role\":\"VISITANTE\"}]",
+                java.nio.charset.StandardCharsets.UTF_8);
+        HttpResponse<String> dupRf29Usr = postFormWithCookie("/usuarios", adminCookie,
+                "username=rf29.dup&fullName=Dup+RF29&email=dup@utp.ac.pa&active=true&roleAssignmentsJson=" + dupDeptAssignmentsJson);
+        assertEquals(302, dupRf29Usr.statusCode());
+        assertTrue(dupRf29Usr.headers().firstValue("Location").orElse("").contains("err="),
+                "RF-29: Asignar 2 roles en el mismo departamento debe rechazarse con ?err=");
+
+        // 4. Accion-0: Vista /backup, descarga JSON y restauración para ADMINISTRADOR
+        HttpResponse<String> backupPage = getWithCookie("/backup", adminCookie);
+        assertEquals(200, backupPage.statusCode());
+        assertTrue(backupPage.body().contains("id=\"btn-download-backup\"")
+                && backupPage.body().contains("id=\"backup-buckets-table\"")
+                && backupPage.body().contains("id=\"saseip-restore-form\"")
+                && backupPage.body().contains("id=\"confirm-restore-modal\"")
+                && backupPage.body().contains("saseip_lsema_db"),
+                "RF-27: /backup debe renderizar exportación, tabla de buckets, formulario de restore y modal estricto");
+        assertFalse(backupPage.body().contains("if(event.target===this){JettraFluxModal.close("),
+                "RF-12/RF-27: El modal de confirmación de Restore debe ser estrictamente modal");
+
+        HttpResponse<String> dlRes = getWithCookie("/backup/descargar", adminCookie);
+        assertEquals(200, dlRes.statusCode());
+        assertTrue(dlRes.headers().firstValue("Content-Disposition").orElse("").contains("saseip_backup_"));
+        assertTrue(dlRes.body().contains("SASEIP_JETTRASTORE_BACKUP") && dlRes.body().contains("buckets"));
+
+        String encodedJson = java.net.URLEncoder.encode(dlRes.body(), java.nio.charset.StandardCharsets.UTF_8);
+        HttpResponse<String> restoreRes = postFormWithCookie("/backup/restaurar", adminCookie,
+                "mode=MERGE&backupJson=" + encodedJson);
+        assertEquals(302, restoreRes.statusCode());
+        assertTrue(restoreRes.headers().firstValue("Location").orElse("").startsWith("/backup?ok="),
+                "RF-27: POST /backup/restaurar debe redirigir con ?ok=, recibido: " + restoreRes.headers().firstValue("Location").orElse(""));
     }
 
     private static String loginAndGetCookie(String user, String pass) throws Exception {

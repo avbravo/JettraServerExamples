@@ -90,14 +90,11 @@ public class App {
     }
 
     private void registerRoutes() {
-        // ---- Login & Logout (RF-22: Cascada Institution -> Campus -> Departament) ----
+        // ---- Login & Logout (RF-27 Accion-1: Login en 2 pasos según roles asignados + RF-22 contexto) ----
         server.get("/login", (req, res) -> {
             String err = req.getQueryParam("err");
-            List<Map<String, Object>> institutions = apiClient.listInstitutions(null, null);
-            List<Map<String, Object>> campuses = apiClient.listCampuses(null, null, null);
-            List<Map<String, Object>> departaments = apiClient.listDepartaments(null, null, null, null);
             String html = fluxRenderer.render(
-                    new LoginFluxView(err, apiClient.getBaseUrl(), institutions, campuses, departaments),
+                    new LoginFluxView(err, apiClient.getBaseUrl()),
                     "SASEIP — Acceso Personal Autorizado");
             res.html(html);
         });
@@ -106,9 +103,11 @@ public class App {
             Map<String, List<String>> form = parseForm(req);
             String user = first(form, "username", "");
             String pass = first(form, "password", "");
-            String institutionId = first(form, "institutionId", UserSession.DEFAULT_INSTITUTION_ID);
-            String campusId = first(form, "campusId", UserSession.DEFAULT_CAMPUS_ID);
-            String departamentId = first(form, "departamentId", UserSession.DEFAULT_DEPARTAMENT_ID);
+            String explicitInstId = first(form, "institutionId", "");
+            String explicitCampId = first(form, "campusId", "");
+            String explicitDeptId = first(form, "departamentId", "");
+            String explicitSelectedRole = first(form, "selectedRole", "");
+            String explicitAssignment = first(form, "selectedAssignment", "");
 
             var login = apiClient.authenticate(user, pass);
             if (!login.ok()) {
@@ -116,53 +115,135 @@ public class App {
                 return;
             }
 
-            // Verificar asignación de departamento si el usuario tiene departamentos explícitos (y no es ADMIN)
-            boolean isAdmin = login.roles().stream().anyMatch(r -> "ADMIN".equalsIgnoreCase(r) || "ADMINISTRADOR".equalsIgnoreCase(r));
+            List<String> selectableRoles = SessionManager.resolveSelectableRoles(login.roles());
+            List<Map<String, Object>> assignments = resolveLoginAssignments(login, selectableRoles);
+
+            // RF-29 Accion-2: Si el usuario tiene varios roles/asignaciones (Institución + Sede + Departamento + Rol)
+            // y todavía no seleccionó uno de la lista, pasar al Paso 2 (/login/context).
+            if (assignments.size() > 1 && explicitAssignment.isBlank() && explicitSelectedRole.isBlank()) {
+                SessionManager.PendingLogin pending = sessionManager.createPendingLogin(
+                        login.username(), login.fullName(), login.jwtToken(),
+                        selectableRoles,
+                        login.institutionIds(), login.campusIds(), login.departamentIds(),
+                        assignments);
+                redirect(res, "/login/context?token=" + enc(pending.pendingId()));
+                return;
+            }
+
+            // Un solo rol/asignación (o selección explícita): entrar directo al Dashboard
+            Map<String, Object> chosenAssignment = null;
+            if (!explicitAssignment.isBlank()) {
+                chosenAssignment = matchAssignment(assignments, explicitAssignment, explicitDeptId, explicitSelectedRole);
+            } else if (assignments.size() == 1) {
+                chosenAssignment = assignments.get(0);
+            } else if (!assignments.isEmpty() && !explicitSelectedRole.isBlank()) {
+                chosenAssignment = matchAssignment(assignments, "", explicitDeptId, explicitSelectedRole);
+            }
+
+            String chosenRole;
+            String departamentId;
+            String institutionId;
+            String campusId;
+
+            if (chosenAssignment != null) {
+                chosenRole = String.valueOf(chosenAssignment.getOrDefault("role", selectableRoles.get(0))).trim().toUpperCase(Locale.ROOT);
+                departamentId = !explicitDeptId.isBlank()
+                        ? explicitDeptId
+                        : String.valueOf(chosenAssignment.getOrDefault("departamentId", UserSession.DEFAULT_DEPARTAMENT_ID)).trim();
+                institutionId = !explicitInstId.isBlank()
+                        ? explicitInstId
+                        : String.valueOf(chosenAssignment.getOrDefault("institutionId", UserSession.DEFAULT_INSTITUTION_ID)).trim();
+                campusId = !explicitCampId.isBlank()
+                        ? explicitCampId
+                        : String.valueOf(chosenAssignment.getOrDefault("campusId", UserSession.DEFAULT_CAMPUS_ID)).trim();
+            } else {
+                chosenRole = selectableRoles.get(0);
+                if (!explicitSelectedRole.isBlank()) {
+                    for (String r : selectableRoles) {
+                        if (r.equalsIgnoreCase(explicitSelectedRole)) {
+                            chosenRole = r;
+                            break;
+                        }
+                    }
+                }
+                departamentId = !explicitDeptId.isBlank()
+                        ? explicitDeptId
+                        : (!login.departamentIds().isEmpty() ? login.departamentIds().get(0) : UserSession.DEFAULT_DEPARTAMENT_ID);
+                institutionId = !explicitInstId.isBlank()
+                        ? explicitInstId
+                        : (!login.institutionIds().isEmpty() ? login.institutionIds().get(0) : UserSession.DEFAULT_INSTITUTION_ID);
+                campusId = !explicitCampId.isBlank()
+                        ? explicitCampId
+                        : (!login.campusIds().isEmpty() ? login.campusIds().get(0) : UserSession.DEFAULT_CAMPUS_ID);
+            }
+
+            boolean isAdmin = "ADMIN".equalsIgnoreCase(chosenRole) || "ADMINISTRADOR".equalsIgnoreCase(chosenRole);
             if (!isAdmin && !login.departamentIds().isEmpty()) {
-                boolean allowed = login.departamentIds().stream().anyMatch(d -> d.equalsIgnoreCase(departamentId));
+                final String targetDept = departamentId;
+                boolean allowed = login.departamentIds().stream().anyMatch(d -> d.equalsIgnoreCase(targetDept));
                 if (!allowed) {
                     redirect(res, "/login?err=" + enc("El usuario '" + login.username() + "' no tiene permiso asignado para el departamento seleccionado."));
                     return;
                 }
             }
 
-            // Resolver nombres/códigos reales de Institution, Campus y Departament
-            String instName = UserSession.DEFAULT_INSTITUTION_NAME;
-            String campName = UserSession.DEFAULT_CAMPUS_NAME;
-            String deptCode = UserSession.DEFAULT_DEPARTAMENT_CODE;
-            String deptName = UserSession.DEFAULT_DEPARTAMENT_NAME;
+            completeLoginSession(
+                    res, login.username(), login.fullName(), login.jwtToken(),
+                    institutionId, campusId, departamentId,
+                    login.departamentIds(), List.of(chosenRole));
+        });
 
-            Map<String, Object> instObj = apiClient.getInstitution(login.jwtToken(), institutionId);
-            if (instObj != null && !instObj.containsKey("error") && instObj.get("name") != null) {
-                String code = String.valueOf(instObj.getOrDefault("code", "")).trim();
-                String name = String.valueOf(instObj.getOrDefault("name", "")).trim();
-                instName = !code.isBlank() ? code : name;
-            }
-            Map<String, Object> campObj = apiClient.getCampus(login.jwtToken(), campusId);
-            if (campObj != null && !campObj.containsKey("error") && campObj.get("name") != null) {
-                campName = String.valueOf(campObj.get("name")).trim();
-            }
-            Map<String, Object> deptObj = apiClient.getDepartament(login.jwtToken(), departamentId);
-            if (deptObj != null && !deptObj.containsKey("error") && deptObj.get("name") != null) {
-                deptCode = String.valueOf(deptObj.getOrDefault("code", deptCode)).trim();
-                deptName = String.valueOf(deptObj.getOrDefault("name", deptName)).trim();
-                if (deptObj.get("institutionId") != null && !String.valueOf(deptObj.get("institutionId")).isBlank()) {
-                    institutionId = String.valueOf(deptObj.get("institutionId")).trim();
-                }
-                if (deptObj.get("campusId") != null && !String.valueOf(deptObj.get("campusId")).isBlank()) {
-                    campusId = String.valueOf(deptObj.get("campusId")).trim();
-                }
+        server.get("/login/context", (req, res) -> {
+            String token = req.getQueryParam("token");
+            String err = req.getQueryParam("err");
+            SessionManager.PendingLogin pending = sessionManager.getPendingLogin(token);
+            if (pending == null) {
+                redirect(res, "/login?err=" + enc("La sesión de selección de rol ha expirado. Ingrese sus credenciales nuevamente."));
+                return;
             }
 
-            UserSession session = sessionManager.createSession(
-                    login.username(), login.fullName(),
-                    institutionId, instName,
-                    campusId, campName,
-                    departamentId, deptCode, deptName,
-                    login.departamentIds(),
-                    login.roles(), login.jwtToken());
-            sessionManager.attachCookie(res, session);
-            redirect(res, "/dashboard");
+            String html = fluxRenderer.render(
+                    LoginFluxView.forRoleAssignmentSelection(
+                            pending.pendingId(), pending.username(), pending.fullName(),
+                            pending.roleAssignments(), err, apiClient.getBaseUrl()),
+                    "SASEIP — Selección de Rol por Departamento");
+            res.html(html);
+        });
+
+        server.post("/login/context", (req, res) -> {
+            Map<String, List<String>> form = parseForm(req);
+            String pendingId = first(form, "pendingLoginId", "");
+            String selectedAssignment = first(form, "selectedAssignment", "");
+            String fallbackDeptId = first(form, "departamentId", "");
+            String fallbackRole = first(form, "selectedRole", "");
+
+            SessionManager.PendingLogin pending = sessionManager.getPendingLogin(pendingId);
+            if (pending == null) {
+                redirect(res, "/login?err=" + enc("La sesión de selección de rol ha expirado. Ingrese sus credenciales nuevamente."));
+                return;
+            }
+
+            Map<String, Object> matched = matchAssignment(
+                    pending.roleAssignments(), selectedAssignment, fallbackDeptId, fallbackRole);
+            if (matched == null && !pending.roleAssignments().isEmpty()) {
+                matched = pending.roleAssignments().get(0);
+            }
+            if (matched == null) {
+                redirect(res, "/login/context?token=" + enc(pending.pendingId())
+                        + "&err=" + enc("Seleccione una combinación válida de Institución, Sede, Departamento y Rol."));
+                return;
+            }
+
+            String institutionId = String.valueOf(matched.getOrDefault("institutionId", UserSession.DEFAULT_INSTITUTION_ID)).trim();
+            String campusId = String.valueOf(matched.getOrDefault("campusId", UserSession.DEFAULT_CAMPUS_ID)).trim();
+            String departamentId = String.valueOf(matched.getOrDefault("departamentId", UserSession.DEFAULT_DEPARTAMENT_ID)).trim();
+            String chosenRole = String.valueOf(matched.getOrDefault("role", "OPERADOR")).trim().toUpperCase(Locale.ROOT);
+
+            sessionManager.consumePendingLogin(pendingId);
+            completeLoginSession(
+                    res, pending.username(), pending.fullName(), pending.jwtToken(),
+                    institutionId, campusId, departamentId,
+                    pending.departamentIds(), List.of(chosenRole));
         });
 
         server.get("/logout", (req, res) -> {
@@ -250,8 +331,68 @@ public class App {
             sendApiMapResponse(res, deleted);
         }));
 
-        server.get("/api/permisos/efectivos", (req, res) -> withSession(req, res, session ->
-                res.json(apiClient.getEffectivePermissions(session.jwtToken()))));
+        server.get("/api/permisos/efectivos", (req, res) -> withSession(req, res, session -> {
+            String activeRole = req.getQueryParam("activeRole");
+            if (activeRole == null || activeRole.isBlank()) {
+                activeRole = session.primaryRole();
+            }
+            res.json(apiClient.getEffectivePermissions(session.jwtToken(), activeRole));
+        }));
+
+        // ---- RF-27 Accion-0: Backup y Restore de Base de Datos (JettraStore) ----
+        server.get("/backup", (req, res) -> withSession(req, res, session -> {
+            EffectivePermissions perms = getRequestPermissions(req);
+            Map<String, Object> preview = apiClient.exportBackup(session.jwtToken());
+            boolean canRestore = perms.superAdmin() || perms.canCreate("backup") || perms.canEdit("backup");
+            Widget content = BackupRestoreFluxView.buildBackupRestore(preview, canRestore);
+            renderPage(res, "Backup y Restore de Base de Datos", "backup", session, req, content);
+        }));
+
+        server.get("/backup/descargar", (req, res) -> withSession(req, res, session -> {
+            Map<String, Object> backup = apiClient.exportBackup(session.jwtToken());
+            if (backup == null || backup.containsKey("error")) {
+                String msg = backup != null ? String.valueOf(backup.get("error")) : "Error exportando backup";
+                redirectError(res, "/backup", msg);
+                return;
+            }
+            String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+            res.header("Content-Type", "application/json; charset=UTF-8")
+                    .header("Content-Disposition", "attachment; filename=\"saseip_backup_" + ts + ".json\"")
+                    .body(JSON.toJson(backup));
+        }));
+
+        server.post("/backup/restaurar", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String mode = first(form, "mode", "MERGE").toUpperCase(Locale.ROOT);
+            if (!"REPLACE".equals(mode)) {
+                mode = "MERGE";
+            }
+            String backupJson = first(form, "backupJson", "");
+            if (backupJson.isBlank()) {
+                redirectError(res, "/backup", "Debe seleccionar un archivo JSON o pegar el contenido del respaldo antes de restaurar.");
+                return;
+            }
+            try {
+                Map<String, Object> parsed = SaseipApiClient.toStringKeyMap(JSON.fromJson(backupJson, Map.class));
+                if (parsed.isEmpty() || !(parsed.get("buckets") instanceof Map<?, ?>)) {
+                    redirectError(res, "/backup", "El contenido JSON no tiene el formato de respaldo SASEIP (falta el nodo 'buckets').");
+                    return;
+                }
+                Map<String, Object> payload = new LinkedHashMap<>(parsed);
+                payload.put("mode", mode);
+                Map<String, Object> result = apiClient.restoreBackup(session.jwtToken(), payload);
+                if (result != null && result.containsKey("error")) {
+                    redirectError(res, "/backup", String.valueOf(result.get("error")));
+                    return;
+                }
+                Object restoredRecords = result != null ? result.getOrDefault("restoredRecords", 0) : 0;
+                Object restoredBuckets = result != null ? result.getOrDefault("restoredBuckets", 0) : 0;
+                redirect(res, "/backup?ok=" + enc("Restauración completada en modo " + mode
+                        + ": " + restoredRecords + " registro(s) en " + restoredBuckets + " bucket(s)."));
+            } catch (Exception ex) {
+                redirectError(res, "/backup", "JSON de respaldo inválido: " + ex.getMessage());
+            }
+        }));
 
         // ---- RF-28: Endpoint de verificación de sincronización @JettraPageSincronized ----
         server.get("/api/sync/check", (req, res) -> withSession(req, res, session -> {
@@ -392,22 +533,37 @@ public class App {
             List<Map<String, Object>> campuses = apiClient.listCampuses(session.jwtToken(), null, null);
             List<Map<String, Object>> departaments = apiClient.listDepartaments(session.jwtToken(), null, null, null);
             List<Map<String, Object>> usuarios = apiClient.listUsuarios(session.jwtToken(), deptId, q);
+            List<String> availableRoles = new ArrayList<>();
+            try {
+                for (Map<String, Object> rd : apiClient.listRoleDefinitions(session.jwtToken())) {
+                    String rid = String.valueOf(rd.getOrDefault("id", rd.getOrDefault("name", ""))).trim();
+                    if (!rid.isBlank()) availableRoles.add(rid);
+                }
+            } catch (Exception ignored) {}
             Map<String, Object> editing = findById(usuarios, editId);
             renderPage(res, "Usuarios, Roles y Asignación de Departamentos", "usuarios", session, req,
-                    OrganizacionFluxView.buildUsuarios(institutions, campuses, departaments, usuarios, deptId, editing, q, page, size));
+                    OrganizacionFluxView.buildUsuarios(institutions, campuses, departaments, usuarios, availableRoles, deptId, editing, q, page, size));
         }));
 
         server.post("/usuarios", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
-            Map<String, Object> result = apiClient.createUsuario(session.jwtToken(), buildUsuarioPayload(form));
-            redirectResult(res, "/usuarios", result, "Usuario y asignaciones registrados correctamente.");
+            try {
+                Map<String, Object> result = apiClient.createUsuario(session.jwtToken(), buildUsuarioPayload(form));
+                redirectResult(res, "/usuarios", result, "Usuario y asignaciones registrados correctamente.");
+            } catch (IllegalArgumentException ex) {
+                redirectError(res, "/usuarios", ex.getMessage());
+            }
         }));
 
         server.post("/usuarios/editar", (req, res) -> withSession(req, res, session -> {
             Map<String, List<String>> form = parseForm(req);
             String id = first(form, "usuarioId", "");
-            Map<String, Object> result = apiClient.updateUsuario(session.jwtToken(), id, buildUsuarioPayload(form));
-            redirectResult(res, "/usuarios", result, "Usuario actualizado correctamente.");
+            try {
+                Map<String, Object> result = apiClient.updateUsuario(session.jwtToken(), id, buildUsuarioPayload(form));
+                redirectResult(res, "/usuarios", result, "Usuario actualizado correctamente.");
+            } catch (IllegalArgumentException ex) {
+                redirectError(res, "/usuarios", ex.getMessage());
+            }
         }));
 
         server.post("/usuarios/eliminar", (req, res) -> withSession(req, res, session -> {
@@ -1702,7 +1858,8 @@ public class App {
                 return;
             }
 
-            EffectivePermissions perms = EffectivePermissions.fromMap(apiClient.getEffectivePermissions(session.jwtToken()));
+            EffectivePermissions perms = EffectivePermissions.fromMap(
+                    apiClient.getEffectivePermissions(session.jwtToken(), session.primaryRole()));
             req.setAttribute("effectivePermissions", perms);
             PermissionContext.set(perms);
 
@@ -1746,7 +1903,8 @@ public class App {
             // RF-28: Emitir notificación @JettraPageSincronized tras mutación POST en formularios sincronizados
             if ("POST".equalsIgnoreCase(reqMethod) && reqFormCode != null && PageSyncSupport.isSynchronized(reqFormCode)) {
                 SyncType syncType;
-                if (reqPath.endsWith("/editar") || reqPath.endsWith("/ajuste") || reqPath.endsWith("/corregir-identificacion")) {
+                if (reqPath.endsWith("/editar") || reqPath.endsWith("/ajuste")
+                        || reqPath.endsWith("/corregir-identificacion") || reqPath.endsWith("/restaurar")) {
                     syncType = SyncType.UPDATE;
                 } else if (reqPath.endsWith("/eliminar") || reqPath.endsWith("/anular")) {
                     syncType = SyncType.DELETE;
@@ -1804,6 +1962,7 @@ public class App {
         if (path == null || path.isBlank() || path.startsWith("/api/")) return null;
         if (path.equals("/dashboard")) return "dashboard";
         if (path.equals("/permisos") || path.startsWith("/permisos/")) return "permisos";
+        if (path.equals("/backup") || path.startsWith("/backup/")) return "backup";
         if (path.equals("/institutions") || path.startsWith("/institutions/")) return "institutions";
         if (path.equals("/campus") || path.startsWith("/campus/")) return "campus";
         if (path.equals("/departaments") || path.startsWith("/departaments/")) return "departaments";
@@ -1882,9 +2041,77 @@ public class App {
         if (!pwd.isBlank()) payload.put("password", pwd);
         payload.put("email", first(form, "email", ""));
         payload.put("phone", first(form, "phone", ""));
-        payload.put("roles", form.getOrDefault("roles", List.of("SECRETARIA_RECEPCION")));
-        payload.put("departamentIds", form.getOrDefault("departamentIds", List.of()));
         payload.put("active", !"false".equalsIgnoreCase(first(form, "active", "true")));
+
+        // RF-29: Parsear asignaciones estructuradas Institución + Sede + Departamento + Rol (1 rol por departamento)
+        String rawAssignmentsJson = first(form, "roleAssignmentsJson", "");
+        if (!rawAssignmentsJson.isBlank()) {
+            List<?> rawList;
+            try {
+                rawList = JSON.fromJson(rawAssignmentsJson, List.class);
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Formato inválido de asignaciones de rol por departamento.");
+            }
+            List<Map<String, Object>> assignments = new ArrayList<>();
+            Set<String> seenDepts = new LinkedHashSet<>();
+            Set<String> roles = new LinkedHashSet<>();
+            Set<String> instIds = new LinkedHashSet<>();
+            Set<String> campIds = new LinkedHashSet<>();
+            Set<String> deptIds = new LinkedHashSet<>();
+            for (Object item : SaseipApiClient.asList(rawList)) {
+                Map<String, Object> m = item instanceof io.jettra.json.JsonObject jo
+                        ? SaseipApiClient.toStringKeyMap(jo.getMap())
+                        : (item instanceof Map<?, ?> map ? SaseipApiClient.toStringKeyMap(map) : Map.of());
+                String depId = String.valueOf(m.getOrDefault("departamentId", "")).trim();
+                String role = String.valueOf(m.getOrDefault("role", "")).trim().toUpperCase(Locale.ROOT);
+                String instId = String.valueOf(m.getOrDefault("institutionId", "")).trim();
+                String campId = String.valueOf(m.getOrDefault("campusId", "")).trim();
+                if (depId.isBlank() || role.isBlank()) continue;
+                if (!seenDepts.add(depId.toUpperCase(Locale.ROOT))) {
+                    throw new IllegalArgumentException("Solo se permite asignar un rol por departamento. Departamento duplicado: " + depId);
+                }
+                Map<String, Object> clean = new LinkedHashMap<>();
+                clean.put("institutionId", instId);
+                clean.put("campusId", campId);
+                clean.put("departamentId", depId);
+                clean.put("role", role);
+                assignments.add(clean);
+                roles.add(role);
+                if (!instId.isBlank()) instIds.add(instId);
+                if (!campId.isBlank()) campIds.add(campId);
+                deptIds.add(depId);
+            }
+            if (assignments.isEmpty()) {
+                throw new IllegalArgumentException("Debe agregar al menos una asignación Institución + Sede + Departamento + Rol.");
+            }
+            payload.put("roleAssignments", assignments);
+            payload.put("roles", new ArrayList<>(roles));
+            payload.put("institutionIds", new ArrayList<>(instIds));
+            payload.put("campusIds", new ArrayList<>(campIds));
+            payload.put("departamentIds", new ArrayList<>(deptIds));
+        } else {
+            // Compatibilidad legacy (roles + departamentIds)
+            List<String> roles = form.getOrDefault("roles", List.of("SECRETARIA_RECEPCION"));
+            List<String> deptIds = form.getOrDefault("departamentIds", List.of());
+            payload.put("roles", roles);
+            payload.put("departamentIds", deptIds);
+            if (!deptIds.isEmpty()) {
+                String primaryRole = roles.isEmpty() ? "SECRETARIA_RECEPCION" : roles.get(0);
+                List<Map<String, Object>> derived = new ArrayList<>();
+                Set<String> seen = new LinkedHashSet<>();
+                for (String d : deptIds) {
+                    if (d != null && !d.isBlank() && seen.add(d.trim().toUpperCase(Locale.ROOT))) {
+                        derived.add(Map.of(
+                                "institutionId", UserSession.DEFAULT_INSTITUTION_ID,
+                                "campusId", UserSession.DEFAULT_CAMPUS_ID,
+                                "departamentId", d.trim(),
+                                "role", primaryRole.trim().toUpperCase(Locale.ROOT)
+                        ));
+                    }
+                }
+                payload.put("roleAssignments", derived);
+            }
+        }
         return payload;
     }
 
@@ -2611,6 +2838,190 @@ public class App {
         return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
     }
 
+    private List<Map<String, Object>> resolveLoginAssignments(SaseipApiClient.LoginResult login, List<String> selectableRoles) {
+        List<Map<String, Object>> raw = login.roleAssignments();
+        List<Map<String, Object>> out = new ArrayList<>();
+
+        List<Map<String, Object>> allInsts = List.of();
+        List<Map<String, Object>> allCamps = List.of();
+        List<Map<String, Object>> allDepts = List.of();
+        boolean needsLookup = raw.stream().anyMatch(m -> String.valueOf(m.getOrDefault("label", "")).isBlank())
+                || (raw.isEmpty() && selectableRoles.size() > 1);
+        if (needsLookup) {
+            allInsts = apiClient.listInstitutions(login.jwtToken(), null);
+            allCamps = apiClient.listCampuses(login.jwtToken(), null, null);
+            allDepts = apiClient.listDepartaments(login.jwtToken(), null, null, null);
+        }
+        Map<String, Map<String, Object>> instMap = new LinkedHashMap<>();
+        for (Map<String, Object> i : allInsts) instMap.put(String.valueOf(i.getOrDefault("id", "")).toUpperCase(Locale.ROOT), i);
+        Map<String, Map<String, Object>> campMap = new LinkedHashMap<>();
+        for (Map<String, Object> c : allCamps) campMap.put(String.valueOf(c.getOrDefault("id", "")).toUpperCase(Locale.ROOT), c);
+        Map<String, Map<String, Object>> deptMap = new LinkedHashMap<>();
+        for (Map<String, Object> d : allDepts) deptMap.put(String.valueOf(d.getOrDefault("id", "")).toUpperCase(Locale.ROOT), d);
+
+        if (!raw.isEmpty()) {
+            for (Map<String, Object> item : raw) {
+                String did = String.valueOf(item.getOrDefault("departamentId", UserSession.DEFAULT_DEPARTAMENT_ID)).trim();
+                String role = String.valueOf(item.getOrDefault("role", "")).trim().toUpperCase(Locale.ROOT);
+                if (did.isBlank() || role.isBlank()) continue;
+                Map<String, Object> dep = deptMap.get(did.toUpperCase(Locale.ROOT));
+                String iid = String.valueOf(item.getOrDefault("institutionId", "")).trim();
+                if (iid.isBlank()) iid = dep != null ? String.valueOf(dep.getOrDefault("institutionId", UserSession.DEFAULT_INSTITUTION_ID)) : UserSession.DEFAULT_INSTITUTION_ID;
+                String cid = String.valueOf(item.getOrDefault("campusId", "")).trim();
+                if (cid.isBlank()) cid = dep != null ? String.valueOf(dep.getOrDefault("campusId", UserSession.DEFAULT_CAMPUS_ID)) : UserSession.DEFAULT_CAMPUS_ID;
+
+                String label = String.valueOf(item.getOrDefault("label", "")).trim();
+                if (label.isBlank()) {
+                    label = buildAssignmentLabel(iid, cid, did, role, instMap, campMap, deptMap);
+                }
+                Map<String, Object> enriched = new LinkedHashMap<>(item);
+                enriched.put("institutionId", iid);
+                enriched.put("campusId", cid);
+                enriched.put("departamentId", did);
+                enriched.put("role", role);
+                enriched.put("label", label);
+                out.add(enriched);
+            }
+            return out;
+        }
+
+        // Fallback para usuarios sin roleAssignments explícitos pero con múltiples roles en JettraSecurityDB
+        if (selectableRoles.size() > 1) {
+            List<String> targetDepts = !login.departamentIds().isEmpty()
+                    ? login.departamentIds()
+                    : List.of(UserSession.DEFAULT_DEPARTAMENT_ID);
+            for (String role : selectableRoles) {
+                for (String did : targetDepts) {
+                    Map<String, Object> dep = deptMap.get(did.toUpperCase(Locale.ROOT));
+                    String iid = dep != null ? String.valueOf(dep.getOrDefault("institutionId", UserSession.DEFAULT_INSTITUTION_ID))
+                            : (!login.institutionIds().isEmpty() ? login.institutionIds().get(0) : UserSession.DEFAULT_INSTITUTION_ID);
+                    String cid = dep != null ? String.valueOf(dep.getOrDefault("campusId", UserSession.DEFAULT_CAMPUS_ID))
+                            : (!login.campusIds().isEmpty() ? login.campusIds().get(0) : UserSession.DEFAULT_CAMPUS_ID);
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("institutionId", iid);
+                    item.put("campusId", cid);
+                    item.put("departamentId", did);
+                    item.put("role", role);
+                    item.put("label", buildAssignmentLabel(iid, cid, did, role, instMap, campMap, deptMap));
+                    out.add(item);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String buildAssignmentLabel(String iid, String cid, String did, String role,
+                                               Map<String, Map<String, Object>> instMap,
+                                               Map<String, Map<String, Object>> campMap,
+                                               Map<String, Map<String, Object>> deptMap) {
+        Map<String, Object> inst = instMap.get(iid.toUpperCase(Locale.ROOT));
+        Map<String, Object> camp = campMap.get(cid.toUpperCase(Locale.ROOT));
+        Map<String, Object> dep = deptMap.get(did.toUpperCase(Locale.ROOT));
+        String iLbl = inst != null ? String.valueOf(inst.getOrDefault("code", inst.getOrDefault("name", iid))) : iid;
+        String cLbl = camp != null ? String.valueOf(camp.getOrDefault("name", cid)) : cid;
+        String dLbl = dep != null ? String.valueOf(dep.getOrDefault("name", did)) : did;
+        return iLbl + " — " + cLbl + " — " + dLbl + " — " + role;
+    }
+
+    private static Map<String, Object> matchAssignment(List<Map<String, Object>> assignments,
+                                                       String selectedAssignment,
+                                                       String fallbackDeptId,
+                                                       String fallbackRole) {
+        if (assignments == null || assignments.isEmpty()) return null;
+        if (selectedAssignment != null && !selectedAssignment.isBlank()) {
+            String[] parts = selectedAssignment.split("\\|", -1);
+            if (parts.length == 4) {
+                String pInst = parts[0].trim();
+                String pCamp = parts[1].trim();
+                String pDept = parts[2].trim();
+                String pRole = parts[3].trim();
+                for (Map<String, Object> a : assignments) {
+                    if (pDept.equalsIgnoreCase(String.valueOf(a.getOrDefault("departamentId", "")).trim())
+                            && pRole.equalsIgnoreCase(String.valueOf(a.getOrDefault("role", "")).trim())
+                            && (pInst.isBlank() || pInst.equalsIgnoreCase(String.valueOf(a.getOrDefault("institutionId", "")).trim()))
+                            && (pCamp.isBlank() || pCamp.equalsIgnoreCase(String.valueOf(a.getOrDefault("campusId", "")).trim()))) {
+                        return a;
+                    }
+                }
+            }
+        }
+        if ((fallbackDeptId != null && !fallbackDeptId.isBlank()) || (fallbackRole != null && !fallbackRole.isBlank())) {
+            for (Map<String, Object> a : assignments) {
+                boolean deptOk = fallbackDeptId == null || fallbackDeptId.isBlank()
+                        || fallbackDeptId.equalsIgnoreCase(String.valueOf(a.getOrDefault("departamentId", "")).trim());
+                boolean roleOk = fallbackRole == null || fallbackRole.isBlank()
+                        || fallbackRole.equalsIgnoreCase(String.valueOf(a.getOrDefault("role", "")).trim());
+                if (deptOk && roleOk) return a;
+            }
+        }
+        return null;
+    }
+
+    private void completeLoginSession(HttpResponse res,
+                                      String username,
+                                      String fullName,
+                                      String jwtToken,
+                                      String institutionId,
+                                      String campusId,
+                                      String departamentId,
+                                      List<String> allowedDepartamentIds,
+                                      List<String> roles) {
+        String resolvedInstId = (institutionId != null && !institutionId.isBlank()) ? institutionId : UserSession.DEFAULT_INSTITUTION_ID;
+        String resolvedCampId = (campusId != null && !campusId.isBlank()) ? campusId : UserSession.DEFAULT_CAMPUS_ID;
+        String resolvedDeptId = (departamentId != null && !departamentId.isBlank()) ? departamentId : UserSession.DEFAULT_DEPARTAMENT_ID;
+
+        String instName = UserSession.DEFAULT_INSTITUTION_NAME;
+        String campName = UserSession.DEFAULT_CAMPUS_NAME;
+        String deptCode = UserSession.DEFAULT_DEPARTAMENT_CODE;
+        String deptName = UserSession.DEFAULT_DEPARTAMENT_NAME;
+
+        Map<String, Object> deptObj = apiClient.getDepartament(jwtToken, resolvedDeptId);
+        if (deptObj != null && !deptObj.containsKey("error") && deptObj.get("name") != null) {
+            deptCode = String.valueOf(deptObj.getOrDefault("code", deptCode)).trim();
+            deptName = String.valueOf(deptObj.getOrDefault("name", deptName)).trim();
+            if (deptObj.get("institutionId") != null && !String.valueOf(deptObj.get("institutionId")).isBlank()) {
+                resolvedInstId = String.valueOf(deptObj.get("institutionId")).trim();
+            }
+            if (deptObj.get("campusId") != null && !String.valueOf(deptObj.get("campusId")).isBlank()) {
+                resolvedCampId = String.valueOf(deptObj.get("campusId")).trim();
+            }
+        }
+        Map<String, Object> instObj = apiClient.getInstitution(jwtToken, resolvedInstId);
+        if (instObj != null && !instObj.containsKey("error") && instObj.get("name") != null) {
+            String code = String.valueOf(instObj.getOrDefault("code", "")).trim();
+            String name = String.valueOf(instObj.getOrDefault("name", "")).trim();
+            instName = !code.isBlank() ? code : name;
+        }
+        Map<String, Object> campObj = apiClient.getCampus(jwtToken, resolvedCampId);
+        if (campObj != null && !campObj.containsKey("error") && campObj.get("name") != null) {
+            campName = String.valueOf(campObj.get("name")).trim();
+        }
+
+        UserSession session = sessionManager.createSession(
+                username, fullName,
+                resolvedInstId, instName,
+                resolvedCampId, campName,
+                resolvedDeptId, deptCode, deptName,
+                allowedDepartamentIds,
+                roles, jwtToken);
+        sessionManager.attachCookie(res, session);
+        redirect(res, "/dashboard");
+    }
+
+    private static List<Map<String, Object>> filterByIdsOrAll(List<Map<String, Object>> items, List<String> allowedIds) {
+        if (items == null) return List.of();
+        if (allowedIds == null || allowedIds.isEmpty()) return items;
+        Set<String> allowed = new HashSet<>();
+        for (String id : allowedIds) {
+            if (id != null && !id.isBlank()) allowed.add(id.trim().toLowerCase(Locale.ROOT));
+        }
+        if (allowed.isEmpty()) return items;
+        List<Map<String, Object>> filtered = items.stream()
+                .filter(m -> allowed.contains(String.valueOf(m.getOrDefault("id", "")).trim().toLowerCase(Locale.ROOT)))
+                .toList();
+        return filtered.isEmpty() ? items : filtered;
+    }
+
     private void printBanner(int port) {
         System.out.println("==================================================================================");
         System.out.println(" [SASEIP] Frontend Web JettraFlux (UTP Azuero - LSEMA) | Java 25+");
@@ -2626,6 +3037,7 @@ public class App {
         System.out.println(" -> Órdenes (RA-LSEMA-018)      : http://localhost:" + port + "/centro-ei/ordenes");
         System.out.println(" -> Facturas & Reimpresión      : http://localhost:" + port + "/centro-ei/facturas");
         System.out.println(" -> Informes & Excel (.xlsx)    : http://localhost:" + port + "/informes");
+        System.out.println(" -> Backup & Restore BD (RF-27) : http://localhost:" + port + "/backup");
         System.out.println(" -> Estado Token JWT            : http://localhost:" + port + "/jwt-status");
         System.out.println(" -> Backend SASEIPBACK          : " + apiClient.getBaseUrl());
         System.out.println("==================================================================================");

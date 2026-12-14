@@ -133,29 +133,53 @@ public class DataInitializer {
         seedUsuarioPerfil("USR-OPERADOR2", "operador2", "Roger Rodríguez", "operador2.lsema@utp.ac.pa", RolUsuario.TECNICO_ANALISTA);
         seedUsuarioPerfil("USR-VISITANTE", "visitante", "Visitante Externo LSEMA", "visitante.lsema@utp.ac.pa", RolUsuario.VISITANTE);
 
-        List<String> allInst = List.of(DomainMapper.DEFAULT_INSTITUTION_ID);
-        List<String> allCampuses = List.of(DomainMapper.DEFAULT_CAMPUS_ID, "CAMP-VERAGUAS");
-        List<String> allDepts = List.of(DomainMapper.DEFAULT_DEPARTAMENT_ID, "DEPT-AZUERO-TALLER", "DEPT-AZUERO-FATLAB", "DEPT-VERAGUAS-FATLAB");
-        List<String> azueroDepts = List.of(DomainMapper.DEFAULT_DEPARTAMENT_ID, "DEPT-AZUERO-TALLER", "DEPT-AZUERO-FATLAB");
+        String utp = DomainMapper.DEFAULT_INSTITUTION_ID;
+        String azuero = DomainMapper.DEFAULT_CAMPUS_ID;
+        String veraguas = "CAMP-VERAGUAS";
+        String lsema = DomainMapper.DEFAULT_DEPARTAMENT_ID;
 
+        // RF-29: Cada asignación sigue la estructura Institución + Sede + Departamento + Rol (1 rol por departamento)
         seedUserAccount("UACC-ADMIN", "admin", "Administrador del Sistema", "admin@utp.ac.pa", "926-0560",
-                List.of("ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO"), allInst, allCampuses, allDepts);
+                List.of(
+                        new UserRoleAssignment(utp, azuero, lsema, "ADMINISTRADOR"),
+                        new UserRoleAssignment(utp, veraguas, "DEPT-VERAGUAS-FATLAB", "JEFE_LABORATORIO")
+                ));
         seedUserAccount("UACC-SASEIP-ADMIN", "saseip.admin", "Administrador SASEIP", "auditor@utp.ac.pa", "926-0560",
-                List.of("ADMIN", "ADMINISTRADOR"), allInst, allCampuses, allDepts);
+                List.of(
+                        new UserRoleAssignment(utp, azuero, lsema, "ADMINISTRADOR")
+                ));
         seedUserAccount("UACC-RECEPCION", "lsema.recepcion", "Cindy Santamaría", "cindy.santamaria@utp.ac.pa", "926-0561",
-                List.of("SECRETARIA_RECEPCION"), allInst, List.of(DomainMapper.DEFAULT_CAMPUS_ID), azueroDepts);
+                List.of(
+                        new UserRoleAssignment(utp, azuero, lsema, "SECRETARIA_RECEPCION")
+                ));
         seedUserAccount("UACC-JEFE-LAB", "ing.lab", "Ing. Jefe de Laboratorio LSEMA", "jefe.lsema@utp.ac.pa", "926-0562",
-                List.of("JEFE_LABORATORIO"), allInst, allCampuses, allDepts);
+                List.of(
+                        new UserRoleAssignment(utp, azuero, lsema, "JEFE_LABORATORIO")
+                ));
         seedUserAccount("UACC-OPERADOR2", "operador2", "Roger Rodríguez", "operador2.lsema@utp.ac.pa", "926-0563",
-                List.of("SECRETARIA_RECEPCION", "TECNICO_ANALISTA"), allInst, List.of(DomainMapper.DEFAULT_CAMPUS_ID), azueroDepts);
+                List.of(
+                        new UserRoleAssignment(utp, azuero, lsema, "SECRETARIA_RECEPCION"),
+                        new UserRoleAssignment(utp, azuero, "DEPT-AZUERO-TALLER", "TECNICO_ANALISTA")
+                ));
         seedUserAccount("UACC-VISITANTE", "visitante", "Visitante Externo LSEMA", "visitante.lsema@utp.ac.pa", "926-0564",
-                List.of("VISITANTE"), allInst, List.of(DomainMapper.DEFAULT_CAMPUS_ID), azueroDepts);
+                List.of(
+                        new UserRoleAssignment(utp, azuero, lsema, "VISITANTE")
+                ));
     }
 
     private void seedUserAccount(String id, String username, String fullName, String email, String phone,
-                                 List<String> roles, List<String> instIds, List<String> campIds, List<String> deptIds) {
-        if (repo.findUserAccountByUsername(username) == null) {
-            repo.saveUserAccount(new UserAccount(id, username, fullName, email, phone, roles, instIds, campIds, deptIds, true));
+                                 List<UserRoleAssignment> assignments) {
+        UserAccount existing = repo.findUserAccountByUsername(username);
+        if (existing == null) {
+            repo.saveUserAccount(new UserAccount(
+                    id, username, fullName, email, phone,
+                    List.of(), List.of(), List.of(), List.of(), true, assignments));
+        } else if (existing.roleAssignments().isEmpty() && assignments != null && !assignments.isEmpty()) {
+            // Migración automática RF-29 para cuentas semilla persistidas antes de roleAssignments
+            repo.saveUserAccount(new UserAccount(
+                    existing.id(), existing.username(), existing.fullName(), existing.email(), existing.phone(),
+                    existing.roles(), existing.institutionIds(), existing.campusIds(), existing.departamentIds(),
+                    existing.active(), assignments));
         }
     }
 

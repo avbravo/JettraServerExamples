@@ -225,6 +225,40 @@ public final class DomainMapper {
         return DEFAULT_DEPARTAMENT;
     }
 
+    public static Map<String, Object> toMap(UserRoleAssignment a) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("institutionId", a.institutionId());
+        m.put("campusId", a.campusId());
+        m.put("departamentId", a.departamentId());
+        m.put("role", a.role());
+        return m;
+    }
+
+    public static UserRoleAssignment toUserRoleAssignment(Map<?, ?> m) {
+        if (m == null || m.isEmpty()) return null;
+        String depId = strOr(m, "departamentId", "").trim();
+        String role = strOr(m, "role", "").trim();
+        if (depId.isBlank() || role.isBlank()) return null;
+        return new UserRoleAssignment(
+                strOr(m, "institutionId", DEFAULT_INSTITUTION_ID),
+                strOr(m, "campusId", DEFAULT_CAMPUS_ID),
+                depId,
+                role
+        );
+    }
+
+    public static List<UserRoleAssignment> parseRoleAssignments(Object raw) {
+        List<UserRoleAssignment> out = new ArrayList<>();
+        for (Object item : asList(raw)) {
+            Map<?, ?> m = asMap(item);
+            if (m != null && !m.isEmpty()) {
+                UserRoleAssignment a = toUserRoleAssignment(m);
+                if (a != null) out.add(a);
+            }
+        }
+        return out;
+    }
+
     public static Map<String, Object> toMap(UserAccount u) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", u.id());
@@ -236,11 +270,13 @@ public final class DomainMapper {
         m.put("institutionIds", u.institutionIds());
         m.put("campusIds", u.campusIds());
         m.put("departamentIds", u.departamentIds());
+        m.put("roleAssignments", u.roleAssignments().stream().map(DomainMapper::toMap).toList());
         m.put("active", u.active());
         return m;
     }
 
     public static UserAccount toUserAccount(Map<?, ?> m, String fallbackId) {
+        List<UserRoleAssignment> assignments = parseRoleAssignments(m.get("roleAssignments"));
         return new UserAccount(
                 strOr(m, "id", fallbackId),
                 strOr(m, "username", ""),
@@ -251,7 +287,8 @@ public final class DomainMapper {
                 parseStringList(m.get("institutionIds")),
                 parseStringList(m.get("campusIds")),
                 parseStringList(m.get("departamentIds")),
-                bool(m, "active", true)
+                bool(m, "active", true),
+                assignments
         );
     }
 

@@ -47,6 +47,32 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     public static final String BUCKET_ROLE_DEFINITIONS = "RoleDefinitions";
     public static final String BUCKET_ROLE_PERMISSIONS = "RolePermissions";
 
+    public static final List<String> ALL_BUCKETS = List.of(
+            BUCKET_USUARIOS,
+            BUCKET_USER_ACCOUNTS,
+            BUCKET_INSTITUTIONS,
+            BUCKET_CAMPUSES,
+            BUCKET_DEPARTAMENTS,
+            BUCKET_PAISES,
+            BUCKET_PROVINCIAS,
+            BUCKET_DISTRITOS,
+            BUCKET_CORREGIMIENTOS,
+            BUCKET_EMPRESAS,
+            BUCKET_SUCURSALES,
+            BUCKET_TECNICOS,
+            BUCKET_CATEGORIAS_ENSAYO,
+            BUCKET_NORMAS,
+            BUCKET_CLAUSULAS,
+            BUCKET_CLIENTES,
+            BUCKET_ACUERDOS,
+            BUCKET_PROYECTOS,
+            BUCKET_COTIZACIONES,
+            BUCKET_ORDENES,
+            BUCKET_FACTURAS,
+            BUCKET_ROLE_DEFINITIONS,
+            BUCKET_ROLE_PERMISSIONS
+    );
+
     private final JettraClient client;
     private final String database;
 
@@ -295,7 +321,8 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
         String id = (u.id() != null && !u.id().isBlank()) ? u.id().trim() : nextId(BUCKET_USER_ACCOUNTS);
         UserAccount saved = new UserAccount(
                 id, u.username(), u.fullName(), u.email(), u.phone(),
-                u.roles(), u.institutionIds(), u.campusIds(), u.departamentIds(), u.active());
+                u.roles(), u.institutionIds(), u.campusIds(), u.departamentIds(), u.active(),
+                u.roleAssignments());
         upsertByIdOrLogicalId(BUCKET_USER_ACCOUNTS, id, DomainMapper.toMap(saved));
         return saved;
     }
@@ -1072,5 +1099,153 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     public boolean deleteRolePermissionMatrixByRoleId(String roleId) {
         if (roleId == null || roleId.isBlank()) return false;
         return deleteDocByIdOrLogicalId(BUCKET_ROLE_PERMISSIONS, roleId.trim().toUpperCase(Locale.ROOT));
+    }
+
+    // ================= BACKUP Y RESTORE DE BASE DE DATOS (RF-27) =================
+
+    public Map<String, Object> exportDatabaseBackup(String exportedBy) {
+        Map<String, Object> bucketsData = new LinkedHashMap<>();
+        Map<String, Integer> countsByBucket = new LinkedHashMap<>();
+        int totalRecords = 0;
+
+        for (String bucket : ALL_BUCKETS) {
+            List<Map<String, Object>> rawRecords = client.findAllBucketRecords(database, bucket);
+            List<Map<String, Object>> cleaned = new ArrayList<>();
+            if (rawRecords != null) {
+                for (Map<String, Object> rec : rawRecords) {
+                    if (rec == null) continue;
+                    Map<String, Object> copy = new LinkedHashMap<>(rec);
+                    cleaned.add(copy);
+                }
+            }
+            bucketsData.put(bucket, cleaned);
+            countsByBucket.put(bucket, cleaned.size());
+            totalRecords += cleaned.size();
+        }
+
+        Map<String, Object> backup = new LinkedHashMap<>();
+        backup.put("format", "SASEIP_JETTRASTORE_BACKUP");
+        backup.put("version", 1);
+        backup.put("database", database);
+        backup.put("exportedAt", java.time.Instant.now().toString());
+        backup.put("exportedBy", (exportedBy != null && !exportedBy.isBlank()) ? exportedBy.trim() : "system");
+        backup.put("bucketCount", ALL_BUCKETS.size());
+        backup.put("totalRecords", totalRecords);
+        backup.put("countsByBucket", countsByBucket);
+        backup.put("buckets", bucketsData);
+        return backup;
+    }
+
+    public Map<String, Object> restoreDatabaseBackup(Map<?, ?> backupPayload, String mode, String restoredBy) {
+        if (backupPayload == null) {
+            throw new IllegalArgumentException("El archivo o contenido JSON de respaldo es obligatorio.");
+        }
+        Map<?, ?> bucketsMap = DomainMapper.asMap(backupPayload.get("buckets"));
+        if (bucketsMap == null || bucketsMap.isEmpty()) {
+            throw new IllegalArgumentException("El respaldo JSON no contiene el nodo 'buckets' con datos válidos.");
+        }
+
+        String normalizedMode = (mode != null && "REPLACE".equalsIgnoreCase(mode.trim())) ? "REPLACE" : "MERGE";
+        Set<String> allowedBuckets = new LinkedHashSet<>(ALL_BUCKETS);
+        Map<String, Integer> countsByBucket = new LinkedHashMap<>();
+        int restoredBuckets = 0;
+        int totalRecordsRestored = 0;
+
+        for (String bucket : ALL_BUCKETS) {
+            if (!bucketsMap.containsKey(bucket)) {
+                continue;
+            }
+            if (!allowedBuckets.contains(bucket)) {
+                continue;
+            }
+            List<?> records = DomainMapper.asList(bucketsMap.get(bucket));
+
+            if ("REPLACE".equals(normalizedMode)) {
+                List<Map<String, Object>> existing = client.findAllBucketRecords(database, bucket);
+                if (existing != null) {
+                    for (Map<String, Object> doc : existing) {
+                        if (doc == null) continue;
+                        Object delId = doc.get("_id") != null ? doc.get("_id") : doc.get("id");
+                        if (delId != null && !String.valueOf(delId).isBlank()) {
+                            client.deleteBucketRecord(database, ENGINE, bucket, String.valueOf(delId).trim());
+                        }
+                    }
+                }
+            }
+
+            int restoredInBucket = 0;
+            for (Object item : records) {
+                Map<?, ?> rawRec = DomainMapper.asMap(item);
+                if (rawRec == null || rawRec.isEmpty()) continue;
+                Map<String, Object> doc = new LinkedHashMap<>();
+                rawRec.forEach((k, v) -> {
+                    String key = String.valueOf(k);
+                    if (!"_version".equals(key)) {
+                        doc.put(key, unwrapBackupValue(v));
+                    }
+                });
+                String logicalId = DomainMapper.str(doc, "id", "");
+                if (logicalId.isBlank()) {
+                    logicalId = DomainMapper.str(doc, "_id", "");
+                }
+                if (logicalId.isBlank()) {
+                    logicalId = nextId(bucket);
+                    doc.put("id", logicalId);
+                }
+                upsertByIdOrLogicalId(bucket, logicalId, doc);
+                restoredInBucket++;
+            }
+            countsByBucket.put(bucket, restoredInBucket);
+            restoredBuckets++;
+            totalRecordsRestored += restoredInBucket;
+        }
+
+        if (restoredBuckets == 0) {
+            throw new IllegalArgumentException("Ningún bucket reconocido de SASEIP fue encontrado en el respaldo.");
+        }
+
+        syncSequencesFromPersistedData();
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("ok", true);
+        summary.put("restored", true);
+        summary.put("database", database);
+        summary.put("mode", normalizedMode);
+        summary.put("restoredAt", java.time.Instant.now().toString());
+        summary.put("restoredBy", (restoredBy != null && !restoredBy.isBlank()) ? restoredBy.trim() : "system");
+        summary.put("restoredBuckets", restoredBuckets);
+        summary.put("restoredRecords", totalRecordsRestored);
+        summary.put("totalRecordsRestored", totalRecordsRestored);
+        summary.put("countsByBucket", countsByBucket);
+        return summary;
+    }
+
+    private static Object unwrapBackupValue(Object value) {
+        if (value == null) return null;
+        if (value instanceof io.jettra.json.JsonObject jo) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            jo.getMap().forEach((k, v) -> out.put(String.valueOf(k), unwrapBackupValue(v)));
+            return out;
+        }
+        if (value instanceof io.jettra.json.JsonArray ja) {
+            List<Object> out = new ArrayList<>();
+            for (Object it : ja.getList()) {
+                out.add(unwrapBackupValue(it));
+            }
+            return out;
+        }
+        if (value instanceof Map<?, ?> m) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            m.forEach((k, v) -> out.put(String.valueOf(k), unwrapBackupValue(v)));
+            return out;
+        }
+        if (value instanceof List<?> l) {
+            List<Object> out = new ArrayList<>();
+            for (Object it : l) {
+                out.add(unwrapBackupValue(it));
+            }
+            return out;
+        }
+        return value;
     }
 }

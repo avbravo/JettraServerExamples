@@ -54,23 +54,73 @@ public class SaseipCatalogResource {
 
     @GET
     @Path("/usuario/actual")
-    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA"})
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA", "VISITANTE"})
     @Operation(summary = "Obtener perfil y nombre completo del usuario autenticado")
     public void currentUserProfile(HttpRequest req, HttpResponse res) {
         Object attr = req.getAttribute("currentUser");
         if (attr instanceof io.jettra.server.core.security.entity.JUser u) {
-            List<String> roles = u.jRoles() != null
-                    ? u.jRoles().stream().filter(Objects::nonNull).map(r -> r.name()).toList()
-                    : List.of();
+            Set<String> mergedRoles = new LinkedHashSet<>();
+            if (u.jRoles() != null) {
+                u.jRoles().stream().filter(Objects::nonNull).map(r -> r.name()).forEach(mergedRoles::add);
+            }
+            UserAccount ua = service.getRepository().findUserAccountByUsername(u.username());
+            if (ua != null && ua.roles() != null) {
+                mergedRoles.addAll(ua.roles());
+            }
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("username", u.username());
             body.put("nombreCompleto", service.resolverNombreUsuario(u));
             body.put("email", u.email() != null ? u.email() : "");
-            body.put("roles", roles);
-            UserAccount ua = service.getRepository().findUserAccountByUsername(u.username());
+            body.put("roles", List.copyOf(mergedRoles));
             body.put("institutionIds", ua != null ? ua.institutionIds() : List.of());
             body.put("campusIds", ua != null ? ua.campusIds() : List.of());
             body.put("departamentIds", ua != null ? ua.departamentIds() : List.of());
+            List<Map<String, Object>> enrichedAssignments = new ArrayList<>();
+            if (ua != null) {
+                var repo = service.getRepository();
+                List<UserRoleAssignment> effectiveAssignments = ua.roleAssignments();
+                if ((effectiveAssignments == null || effectiveAssignments.isEmpty()) && !ua.departamentIds().isEmpty()) {
+                    // Fallback para cuentas heredadas sin roleAssignments explícitos
+                    String fallbackRole = ua.roles().stream()
+                            .filter(r -> !"USER".equalsIgnoreCase(r) && !"ADMIN".equalsIgnoreCase(r)
+                                    && !"MANAGER".equalsIgnoreCase(r) && !"DEMO".equalsIgnoreCase(r))
+                            .findFirst()
+                            .orElse(ua.roles().isEmpty() ? "SECRETARIA_RECEPCION" : ua.roles().get(0));
+                    List<UserRoleAssignment> derived = new ArrayList<>();
+                    for (String depId : ua.departamentIds()) {
+                        Departament dep = repo.findDepartamentById(depId);
+                        derived.add(new UserRoleAssignment(
+                                dep != null ? dep.institutionId() : DomainMapper.DEFAULT_INSTITUTION_ID,
+                                dep != null ? dep.campusId() : DomainMapper.DEFAULT_CAMPUS_ID,
+                                depId,
+                                fallbackRole));
+                    }
+                    effectiveAssignments = derived;
+                }
+                for (UserRoleAssignment a : effectiveAssignments) {
+                    Institution inst = repo.findInstitutionById(a.institutionId());
+                    Campus camp = repo.findCampusById(a.campusId());
+                    Departament dep = repo.findDepartamentById(a.departamentId());
+                    String instCode = inst != null && !inst.code().isBlank() ? inst.code() : a.institutionId();
+                    String instName = inst != null && !inst.name().isBlank() ? inst.name() : instCode;
+                    String campName = camp != null && !camp.name().isBlank() ? camp.name() : a.campusId();
+                    String deptCode = dep != null && !dep.code().isBlank() ? dep.code() : a.departamentId();
+                    String deptName = dep != null && !dep.name().isBlank() ? dep.name() : deptCode;
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("institutionId", a.institutionId());
+                    item.put("institutionCode", instCode);
+                    item.put("institutionName", instName);
+                    item.put("campusId", a.campusId());
+                    item.put("campusName", campName);
+                    item.put("departamentId", a.departamentId());
+                    item.put("departamentCode", deptCode);
+                    item.put("departamentName", deptName);
+                    item.put("role", a.role());
+                    item.put("label", instCode + " — " + campName + " — " + deptName + " — " + a.role());
+                    enrichedAssignments.add(item);
+                }
+            }
+            body.put("roleAssignments", enrichedAssignments);
             res.json(body);
         } else {
             res.status(401).json(Map.of("error", "Usuario no autenticado"));
@@ -109,6 +159,43 @@ public class SaseipCatalogResource {
         body.put("facturasCount", repo.findAllFacturas().size());
         body.put("sucursales", repo.findAllSucursales().stream().map(DomainMapper::toMap).toList());
         res.json(body);
+    }
+
+    @GET
+    @Path("/system/backup")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Exportar respaldo completo JSON de todos los buckets de la base de datos JettraStore (RF-27)")
+    public void exportBackup(HttpRequest req, HttpResponse res) {
+        Object attr = req.getAttribute("currentUser");
+        String exportedBy = (attr instanceof io.jettra.server.core.security.entity.JUser u && u.username() != null)
+                ? service.resolverNombreUsuario(u)
+                : "Administrador";
+        Map<String, Object> backup = service.getRepository().exportDatabaseBackup(exportedBy);
+        if ("true".equalsIgnoreCase(req.getQueryParam("download"))) {
+            String ts = ZonedDateTime.now(ZoneOffset.ofHours(-5))
+                    .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+            res.header("Content-Disposition", "attachment; filename=\"saseip_backup_" + ts + ".json\"");
+        }
+        res.json(backup);
+    }
+
+    @POST
+    @Path("/system/restore")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Restaurar respaldo JSON de la base de datos JettraStore en modo MERGE o REPLACE (RF-27)")
+    public void restoreBackup(HttpRequest req, HttpResponse res) {
+        try {
+            Map<?, ?> payload = req.getBodyAsJson(Map.class);
+            String mode = DomainMapper.str(payload, "mode", req.getQueryParam("mode"));
+            Object attr = req.getAttribute("currentUser");
+            String restoredBy = (attr instanceof io.jettra.server.core.security.entity.JUser u && u.username() != null)
+                    ? service.resolverNombreUsuario(u)
+                    : "Administrador";
+            Map<String, Object> result = service.getRepository().restoreDatabaseBackup(payload, mode, restoredBy);
+            res.json(result);
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage(), "status", 400));
+        }
     }
 
     // ================= EMPRESAS E INSTITUCIONES =================

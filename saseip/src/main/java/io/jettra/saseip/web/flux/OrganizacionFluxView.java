@@ -721,13 +721,27 @@ public final class OrganizacionFluxView {
     }
 
     // =========================================================================
-    // 4. USUARIOS Y ROLES MULTI-CAMPUS / MULTI-DEPARTAMENTO (/usuarios)
+    // 4. USUARIOS Y ROLES POR DEPARTAMENTO: INSTITUCIÓN + SEDE + DEPARTAMENTO + ROL (/usuarios, RF-29)
     // =========================================================================
 
     public static Widget buildUsuarios(List<Map<String, Object>> institutions,
                                        List<Map<String, Object>> campuses,
                                        List<Map<String, Object>> departaments,
                                        List<Map<String, Object>> usuarios,
+                                       String selectedDeptId,
+                                       Map<String, Object> editingUser,
+                                       String searchQuery,
+                                       int page,
+                                       int pageSize) {
+        return buildUsuarios(institutions, campuses, departaments, usuarios, SYSTEM_ROLES,
+                selectedDeptId, editingUser, searchQuery, page, pageSize);
+    }
+
+    public static Widget buildUsuarios(List<Map<String, Object>> institutions,
+                                       List<Map<String, Object>> campuses,
+                                       List<Map<String, Object>> departaments,
+                                       List<Map<String, Object>> usuarios,
+                                       List<String> availableRoles,
                                        String selectedDeptId,
                                        Map<String, Object> editingUser,
                                        String searchQuery,
@@ -740,42 +754,149 @@ public final class OrganizacionFluxView {
         String editEmail = isEditing ? str(editingUser.get("email")) : "";
         String editPhone = isEditing ? str(editingUser.get("phone")) : "";
         boolean editActive = !isEditing || isTruthy(editingUser.get("active"));
-        Set<String> editRoles = toUpperSet(isEditing ? editingUser.get("roles") : List.of("SECRETARIA_RECEPCION"));
-        Set<String> editDeptIds = toUpperSet(isEditing ? editingUser.get("departamentIds") : List.of());
+
+        Set<String> roleOptionsSet = new LinkedHashSet<>(SYSTEM_ROLES);
+        if (availableRoles != null) {
+            for (String r : availableRoles) {
+                if (r != null && !r.isBlank()) {
+                    String norm = r.trim().toUpperCase();
+                    if (!"USER".equals(norm) && !"ADMIN".equals(norm) && !"MANAGER".equals(norm) && !"DEMO".equals(norm)) {
+                        roleOptionsSet.add(norm);
+                    }
+                }
+            }
+        }
+        List<String> roleOptions = new ArrayList<>(roleOptionsSet);
 
         Map<String, String> instCodeById = new LinkedHashMap<>();
-        for (Map<String, Object> i : institutions) instCodeById.put(str(i.get("id")), str(i.get("code")));
+        for (Map<String, Object> i : institutions) {
+            String id = str(i.get("id"));
+            String code = str(i.get("code"));
+            String name = str(i.get("name"));
+            instCodeById.put(id, !code.isBlank() ? code : name);
+        }
         Map<String, String> campNameById = new LinkedHashMap<>();
-        for (Map<String, Object> c : campuses) campNameById.put(str(c.get("id")), str(c.get("name")));
+        for (Map<String, Object> c : campuses) {
+            campNameById.put(str(c.get("id")), str(c.get("name")));
+        }
 
+        Map<String, Map<String, Object>> deptById = new LinkedHashMap<>();
         Map<String, String> deptFullLabelById = new LinkedHashMap<>();
         JettraFluxSelect filterDeptSel = SaseipFluxUi.selectCompact("departamentId", "min-width: 210px; width: auto;")
                 .onChange("this.form.submit()");
         filterDeptSel.addOption("", "Todos los departamentos", selectedDeptId == null || selectedDeptId.isBlank());
 
-        List<Widget> deptCheckboxes = new ArrayList<>();
         for (Map<String, Object> d : departaments) {
             String did = str(d.get("id"));
             String iid = str(d.get("institutionId"));
             String cid = str(d.get("campusId"));
             String dname = str(d.get("name"));
             String label = instCodeById.getOrDefault(iid, iid) + " • " + campNameById.getOrDefault(cid, cid) + " • " + dname;
+            deptById.put(did.toUpperCase(), d);
             deptFullLabelById.put(did, label);
             filterDeptSel.addOption(did, label, did.equalsIgnoreCase(selectedDeptId));
-            deptCheckboxes.add(SaseipFluxUi.checkboxOptionWithId(
-                    "usr-dept-" + did, "departamentIds", did, label,
-                    editDeptIds.contains(did.toUpperCase())));
         }
 
-        List<Widget> roleCheckboxes = new ArrayList<>();
-        for (String role : SYSTEM_ROLES) {
-            roleCheckboxes.add(SaseipFluxUi.checkboxOptionWithId(
-                    "usr-role-" + role, "roles", role, role, editRoles.contains(role)));
+        List<Map<String, Object>> editAssignments = isEditing
+                ? extractUserRoleAssignments(editingUser, deptById)
+                : List.of();
+        String editAssignmentsJson = JSON.toJson(editAssignments);
+
+        // Selectores en cascada dentro del modal: Institución -> Sede/Campus -> Departamento + Rol
+        String firstInstId = institutions.isEmpty() ? "" : str(institutions.get(0).get("id"));
+        JettraFluxSelect assignInstSelect = SaseipFluxUi.select("usr-assign-inst", "assignInstitutionId")
+                .onChange("saseipUsrCascadeInst()");
+        for (Map<String, Object> inst : institutions) {
+            String iid = str(inst.get("id"));
+            String code = str(inst.get("code"));
+            String name = str(inst.get("name"));
+            String lbl = (!code.isBlank() && !name.equalsIgnoreCase(code)) ? (code + " — " + name) : name;
+            assignInstSelect.addOption(iid, lbl, iid.equalsIgnoreCase(firstInstId));
         }
+
+        List<Map<String, Object>> initialCampuses = campuses.stream()
+                .filter(c -> firstInstId.isBlank() || firstInstId.equalsIgnoreCase(str(c.get("institutionId"))))
+                .toList();
+        if (initialCampuses.isEmpty()) initialCampuses = campuses;
+        String firstCampId = initialCampuses.isEmpty() ? "" : str(initialCampuses.get(0).get("id"));
+
+        JettraFluxSelect assignCampusSelect = SaseipFluxUi.select("usr-assign-campus", "assignCampusId")
+                .onChange("saseipUsrCascadeCamp()");
+        for (Map<String, Object> c : initialCampuses) {
+            String cid = str(c.get("id"));
+            assignCampusSelect.addOption(cid, str(c.get("name")), cid.equalsIgnoreCase(firstCampId));
+        }
+
+        List<Map<String, Object>> initialDepts = departaments.stream()
+                .filter(d -> firstCampId.isBlank() || firstCampId.equalsIgnoreCase(str(d.get("campusId"))))
+                .toList();
+        if (initialDepts.isEmpty()) initialDepts = departaments;
+        String firstDeptId = initialDepts.isEmpty() ? "" : str(initialDepts.get(0).get("id"));
+
+        JettraFluxSelect assignDeptSelect = SaseipFluxUi.select("usr-assign-dept", "assignDepartamentId");
+        for (Map<String, Object> d : initialDepts) {
+            String did = str(d.get("id"));
+            String dname = str(d.get("name"));
+            String dcode = str(d.get("code"));
+            String lbl = (!dcode.isBlank() && !dname.equalsIgnoreCase(dcode)) ? (dname + " (" + dcode + ")") : dname;
+            assignDeptSelect.addOption(did, lbl, did.equalsIgnoreCase(firstDeptId));
+        }
+
+        JettraFluxSelect assignRoleSelect = SaseipFluxUi.select("usr-assign-role", "assignRole");
+        for (int i = 0; i < roleOptions.size(); i++) {
+            String r = roleOptions.get(i);
+            assignRoleSelect.addOption(r, r, "SECRETARIA_RECEPCION".equalsIgnoreCase(r) || (i == 0 && !roleOptions.contains("SECRETARIA_RECEPCION")));
+        }
+
+        Button addAssignBtn = Button.of("➕ Agregar Rol por Departamento");
+        addAssignBtn.id("btn-add-role-assignment");
+        addAssignBtn.modifier(new Modifier()
+                .attribute("type", "button")
+                .attribute("onclick", "saseipUsrAddAssignment()")
+                .cssClass("app-btn-secondary app-btn-sm"));
+
+        Div assignErrorBox = Div.of(Text.of(""));
+        assignErrorBox.id("usr-assign-error");
+        assignErrorBox.modifier(new Modifier()
+                .style("display: none; margin-top: 0.45rem; padding: 0.45rem 0.65rem; border-radius: 6px; "
+                        + "background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); "
+                        + "color: #f87171; font-size: 0.8rem; font-weight: 500;"));
+
+        Div assignGrid = Div.of(
+                SaseipFluxUi.field("Institución *", assignInstSelect),
+                SaseipFluxUi.field("Sede / Campus *", assignCampusSelect),
+                SaseipFluxUi.field("Departamento *", assignDeptSelect),
+                SaseipFluxUi.field("Rol en este Departamento *", assignRoleSelect)
+        );
+        assignGrid.modifier(new Modifier().cssClass("saseip-grid-2"));
+
+        Div assignmentsListBox = Div.of(
+                Span.of("Aún no se han agregado asignaciones de rol por departamento.")
+                        .modifier(new Modifier().cssClass("muted-xs"))
+        );
+        assignmentsListBox.id("usr-assignments-list");
+        assignmentsListBox.modifier(new Modifier().style(
+                "display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.6rem; "
+                        + "padding: 0.6rem 0.7rem; border: 1px dashed var(--border-subtle); "
+                        + "border-radius: 8px; background: var(--bg-surface); min-height: 44px;"));
+
+        Div assignBuilderPanel = Div.of(
+                Div.of(Text.of("Estructura: Institución + Sede + Departamento + Rol (solo un rol por departamento, múltiples departamentos permitidos)."))
+                        .modifier(new Modifier().cssClass("muted-xs").style("margin-bottom: 0.55rem;")),
+                assignGrid,
+                Row.of(addAssignBtn).modifier(new Modifier().style("display: flex; justify-content: flex-end; margin-top: 0.35rem;")),
+                assignErrorBox,
+                assignmentsListBox
+        );
+        assignBuilderPanel.id("usr-role-assignments-builder");
+        assignBuilderPanel.modifier(new Modifier().style(
+                "padding: 0.75rem; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-subtle);"));
 
         String modalId = "usuario-form-modal";
         InputHidden hiddenId = InputHidden.of("usuarioId", editId);
         hiddenId.id("usr-modal-id");
+        InputHidden hiddenAssignmentsJson = InputHidden.of("roleAssignmentsJson", editAssignmentsJson);
+        hiddenAssignmentsJson.id("usr-role-assignments-json");
 
         Alert editingAlert = SaseipFluxUi.modalEditingAlert(
                 "usr-editing-alert", "usr-editing-alert-text", isEditing,
@@ -807,32 +928,26 @@ public final class OrganizacionFluxView {
         );
         row3.modifier(new Modifier().cssClass("saseip-grid-2"));
 
-        Div rolesBox = Div.of(roleCheckboxes.toArray(new Widget[0]));
-        rolesBox.modifier(new Modifier().style("display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0.55rem 0.75rem; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-subtle);"));
-
-        Div deptsBox = Div.of(deptCheckboxes.toArray(new Widget[0]));
-        deptsBox.modifier(new Modifier().style("display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.5rem; padding: 0.65rem 0.75rem; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-subtle);"));
-
         Row modalActions = SaseipFluxUi.modalActions(
                 modalId, "usr-modal-submit", "usr-modal-cancel",
                 isEditing, "💾 Registrar Usuario", "app-btn-primary", SaseipMessages.get("common.btn.save_changes"));
 
         Form form = Form.of(
-                hiddenId, editingAlert, row1, row2, row3,
-                SaseipFluxUi.field("Roles del Sistema *", rolesBox),
-                SaseipFluxUi.field("Campus y Departamentos Asignados (Multi-Campus / Multi-Departamento) *", deptsBox),
+                hiddenId, hiddenAssignmentsJson, editingAlert, row1, row2, row3,
+                SaseipFluxUi.field("Roles por Departamento (Institución + Sede + Departamento + Rol) *", assignBuilderPanel),
                 modalActions
         ).action(isEditing ? "/usuarios/editar" : "/usuarios").method("POST");
         form.id("usr-modal-form");
+        form.modifier(new Modifier().attribute("onsubmit", "return saseipUsrBeforeSubmit()"));
 
         JettraFluxModal modal = JettraFluxModal.of(modalId)
                 .header(SaseipFluxUi.modalHeader("🛡️", modalId,
                         "usr-modal-title", "usr-modal-badge", "usr-modal-subtitle",
-                        isEditing ? "Editar Usuario y Permisos" : "Registro de Usuario y Roles",
+                        isEditing ? "Editar Usuario y Roles por Departamento" : "Registro de Usuario y Roles",
                         isEditing ? "Edición" : "Nuevo",
-                        "Asigne roles y uno o múltiples Campus y Departamentos a cada usuario del sistema.",
+                        "Asigne uno o más roles estructurados como Institución + Sede + Departamento + Rol (1 rol por departamento).",
                         isEditing))
-                .maxWidth("720px")
+                .maxWidth("760px")
                 .borderColor("rgba(139, 92, 246, 0.45)")
                 .glowColor("rgba(139, 92, 246, 0.18)")
                 .closeOnClickOutside(false)
@@ -867,7 +982,7 @@ public final class OrganizacionFluxView {
         }
 
         Div dirHeader = Div.of(
-                SaseipFluxUi.sectionTitleNoMargin("Administración de Usuarios, Roles y Departamentos"),
+                SaseipFluxUi.sectionTitleNoMargin("Administración de Usuarios y Roles por Departamento"),
                 Row.of(usrHeaderRight.toArray(new Widget[0])).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"))
         );
         dirHeader.modifier(new Modifier().cssClass("section-header-bar"));
@@ -880,21 +995,27 @@ public final class OrganizacionFluxView {
             String email = str(u.get("email"));
             String phone = str(u.get("phone"));
             boolean active = isTruthy(u.get("active"));
-            List<String> rolesList = toStringList(u.get("roles"));
-            List<String> deptList = toStringList(u.get("departamentIds"));
+            List<Map<String, Object>> rowAssignments = extractUserRoleAssignments(u, deptById);
 
-            List<Widget> rolePills = new ArrayList<>();
-            for (String r : rolesList) rolePills.add(SaseipFluxUi.pill(r, "pill-primary"));
-            Div rolesCell = Div.of(rolePills.toArray(new Widget[0]));
-            rolesCell.modifier(new Modifier().style("display: flex; flex-wrap: wrap; gap: 0.25rem;"));
-
-            List<Widget> deptPills = new ArrayList<>();
-            for (String did : deptList) {
-                deptPills.add(SaseipFluxUi.pill(deptFullLabelById.getOrDefault(did, did), "pill-success"));
+            List<Widget> assignBadges = new ArrayList<>();
+            for (Map<String, Object> a : rowAssignments) {
+                String iid = str(a.get("institutionId"));
+                String cid = str(a.get("campusId"));
+                String did = str(a.get("departamentId"));
+                String role = str(a.get("role"));
+                String deptLbl = deptFullLabelById.getOrDefault(did,
+                        instCodeById.getOrDefault(iid, iid) + " • " + campNameById.getOrDefault(cid, cid) + " • " + did);
+                Widget rowChip = Row.of(
+                        SaseipFluxUi.pill(deptLbl, "pill-success"),
+                        SaseipFluxUi.pill(role, "pill-primary")
+                ).modifier(new Modifier().style("display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem;"));
+                assignBadges.add(rowChip);
             }
-            if (deptPills.isEmpty()) deptPills.add(SaseipFluxUi.mutedInline("Sin asignación"));
-            Div deptsCell = Div.of(deptPills.toArray(new Widget[0]));
-            deptsCell.modifier(new Modifier().style("display: flex; flex-wrap: wrap; gap: 0.25rem;"));
+            if (assignBadges.isEmpty()) {
+                assignBadges.add(SaseipFluxUi.mutedInline("Sin asignación"));
+            }
+            Div assignmentsCell = Div.of(assignBadges.toArray(new Widget[0]));
+            assignmentsCell.modifier(new Modifier().style("display: flex; flex-direction: column; gap: 0.3rem;"));
 
             List<Widget> usrRowBtns = new ArrayList<>();
             if (canEditUsr) {
@@ -907,8 +1028,7 @@ public final class OrganizacionFluxView {
                         .attribute("data-fullname", SaseipLayoutView.esc(fname))
                         .attribute("data-email", SaseipLayoutView.esc(email))
                         .attribute("data-phone", SaseipLayoutView.esc(phone))
-                        .attribute("data-roles", SaseipLayoutView.esc(String.join(",", rolesList)))
-                        .attribute("data-depts", SaseipLayoutView.esc(String.join(",", deptList)))
+                        .attribute("data-assignments", SaseipLayoutView.esc(JSON.toJson(rowAssignments)))
                         .attribute("data-active", String.valueOf(active))
                         .cssClass("app-btn-primary app-btn-sm"));
                 usrRowBtns.add(editBtn);
@@ -926,8 +1046,7 @@ public final class OrganizacionFluxView {
             rows.add(List.of(
                     SaseipFluxUi.monoBold(uname),
                     nameCell,
-                    rolesCell,
-                    deptsCell,
+                    assignmentsCell,
                     SaseipFluxUi.pill(active ? "Activo" : "Inactivo", active ? "pill-success" : "pill-danger"),
                     Row.of(usrRowBtns.toArray(new Widget[0])).modifier(new Modifier().cssClass("input-row").style("flex-wrap: nowrap; gap: 0.35rem;"))
             ));
@@ -940,7 +1059,7 @@ public final class OrganizacionFluxView {
         Widget dirCard = SaseipFluxUi.card(
                 dirHeader,
                 SaseipFluxUi.paginatedDatatable("usuarios-datatable",
-                        List.of("Usuario", "Nombre / Correo", "Roles", "Campus y Departamentos", "Estado", "Acciones"),
+                        List.of("Usuario", "Nombre / Correo", "Institución • Sede • Departamento — Rol", "Estado", "Acciones"),
                         rows, page, safeSize, "/usuarios", preserved, "usuarios")
         );
 
@@ -950,18 +1069,144 @@ public final class OrganizacionFluxView {
                 "Usuario a eliminar:", "/usuarios/eliminar", "usuarioId");
 
         RawScript script = RawScript.of(
-                "function saseipSetCheckedByName(name, csv) {\n"
-                + "  var set = new Set((csv || '').split(',').map(function(s){ return s.trim().toUpperCase(); }).filter(Boolean));\n"
-                + "  document.querySelectorAll('#usr-modal-form input[name=\"' + name + '\"]').forEach(function(cb){\n"
-                + "    cb.checked = set.has(String(cb.value).trim().toUpperCase());\n"
+                "window.__saseipUsrInstitutions = " + JSON.toJson(institutions) + ";\n"
+                + "window.__saseipUsrCampuses = " + JSON.toJson(campuses) + ";\n"
+                + "window.__saseipUsrDepartaments = " + JSON.toJson(departaments) + ";\n"
+                + "window.__saseipUsrAssignments = " + editAssignmentsJson + ";\n"
+                + "function saseipUsrShowAssignError(msg) {\n"
+                + "  var el = document.getElementById('usr-assign-error');\n"
+                + "  if (!el) return;\n"
+                + "  if (msg) { el.textContent = '⚠️ ' + msg; el.style.display = 'block'; }\n"
+                + "  else { el.textContent = ''; el.style.display = 'none'; }\n"
+                + "}\n"
+                + "function saseipUsrCascadeInst() {\n"
+                + "  var instEl = document.getElementById('usr-assign-inst');\n"
+                + "  var campEl = document.getElementById('usr-assign-campus');\n"
+                + "  if (!instEl || !campEl) return;\n"
+                + "  var iid = instEl.value;\n"
+                + "  var list = (window.__saseipUsrCampuses || []).filter(function(c){ return !iid || String(c.institutionId).toLowerCase() === String(iid).toLowerCase(); });\n"
+                + "  campEl.replaceChildren();\n"
+                + "  list.forEach(function(c, i){\n"
+                + "    var o = document.createElement('option');\n"
+                + "    o.value = c.id; o.textContent = c.name || c.code || c.id;\n"
+                + "    if (i === 0) o.selected = true;\n"
+                + "    campEl.appendChild(o);\n"
                 + "  });\n"
+                + "  saseipUsrCascadeCamp();\n"
+                + "}\n"
+                + "function saseipUsrCascadeCamp() {\n"
+                + "  var campEl = document.getElementById('usr-assign-campus');\n"
+                + "  var deptEl = document.getElementById('usr-assign-dept');\n"
+                + "  if (!campEl || !deptEl) return;\n"
+                + "  var cid = campEl.value;\n"
+                + "  var list = (window.__saseipUsrDepartaments || []).filter(function(d){ return !cid || String(d.campusId).toLowerCase() === String(cid).toLowerCase(); });\n"
+                + "  deptEl.replaceChildren();\n"
+                + "  list.forEach(function(d, i){\n"
+                + "    var o = document.createElement('option');\n"
+                + "    o.value = d.id;\n"
+                + "    var lbl = (d.code && d.name && String(d.name).toLowerCase() !== String(d.code).toLowerCase()) ? (d.name + ' (' + d.code + ')') : (d.name || d.code || d.id);\n"
+                + "    o.textContent = lbl;\n"
+                + "    if (i === 0) o.selected = true;\n"
+                + "    deptEl.appendChild(o);\n"
+                + "  });\n"
+                + "}\n"
+                + "function saseipUsrFindLabel(list, id, preferCode) {\n"
+                + "  for (var i = 0; i < (list || []).length; i++) {\n"
+                + "    var item = list[i];\n"
+                + "    if (String(item.id).toLowerCase() === String(id).toLowerCase()) {\n"
+                + "      return preferCode ? (item.code || item.name || item.id) : (item.name || item.code || item.id);\n"
+                + "    }\n"
+                + "  }\n"
+                + "  return id;\n"
+                + "}\n"
+                + "function saseipUsrSyncAssignmentsInput() {\n"
+                + "  var inp = document.getElementById('usr-role-assignments-json');\n"
+                + "  if (inp) inp.value = JSON.stringify(window.__saseipUsrAssignments || []);\n"
+                + "}\n"
+                + "function saseipUsrRenderAssignments() {\n"
+                + "  var box = document.getElementById('usr-assignments-list');\n"
+                + "  if (!box) return;\n"
+                + "  box.replaceChildren();\n"
+                + "  var items = window.__saseipUsrAssignments || [];\n"
+                + "  saseipUsrSyncAssignmentsInput();\n"
+                + "  if (items.length === 0) {\n"
+                + "    var empty = document.createElement('span');\n"
+                + "    empty.className = 'muted-xs';\n"
+                + "    empty.textContent = 'Aún no se han agregado asignaciones de rol por departamento.';\n"
+                + "    box.appendChild(empty);\n"
+                + "    return;\n"
+                + "  }\n"
+                + "  items.forEach(function(a, idx){\n"
+                + "    var row = document.createElement('div');\n"
+                + "    row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.4rem 0.6rem; border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-subtle); flex-wrap:wrap;';\n"
+                + "    var left = document.createElement('div');\n"
+                + "    left.style.cssText = 'display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;';\n"
+                + "    var ctxPill = document.createElement('span');\n"
+                + "    ctxPill.className = 'pill pill-success';\n"
+                + "    var iLbl = saseipUsrFindLabel(window.__saseipUsrInstitutions, a.institutionId, true);\n"
+                + "    var cLbl = saseipUsrFindLabel(window.__saseipUsrCampuses, a.campusId, false);\n"
+                + "    var dLbl = saseipUsrFindLabel(window.__saseipUsrDepartaments, a.departamentId, false);\n"
+                + "    ctxPill.textContent = iLbl + ' • ' + cLbl + ' • ' + dLbl;\n"
+                + "    var rPill = document.createElement('span');\n"
+                + "    rPill.className = 'pill pill-primary';\n"
+                + "    rPill.textContent = a.role;\n"
+                + "    left.appendChild(ctxPill);\n"
+                + "    left.appendChild(rPill);\n"
+                + "    var rmBtn = document.createElement('button');\n"
+                + "    rmBtn.type = 'button';\n"
+                + "    rmBtn.className = 'app-btn-danger app-btn-sm';\n"
+                + "    rmBtn.textContent = '✕ Quitar';\n"
+                + "    rmBtn.addEventListener('click', function(){ saseipUsrRemoveAssignment(idx); });\n"
+                + "    row.appendChild(left);\n"
+                + "    row.appendChild(rmBtn);\n"
+                + "    box.appendChild(row);\n"
+                + "  });\n"
+                + "}\n"
+                + "function saseipUsrAddAssignment() {\n"
+                + "  var instEl = document.getElementById('usr-assign-inst');\n"
+                + "  var campEl = document.getElementById('usr-assign-campus');\n"
+                + "  var deptEl = document.getElementById('usr-assign-dept');\n"
+                + "  var roleEl = document.getElementById('usr-assign-role');\n"
+                + "  if (!deptEl || !roleEl || !deptEl.value || !roleEl.value) {\n"
+                + "    saseipUsrShowAssignError('Seleccione Institución, Sede, Departamento y Rol.');\n"
+                + "    return false;\n"
+                + "  }\n"
+                + "  var depId = deptEl.value;\n"
+                + "  var dup = (window.__saseipUsrAssignments || []).some(function(a){ return String(a.departamentId).toLowerCase() === String(depId).toLowerCase(); });\n"
+                + "  if (dup) {\n"
+                + "    saseipUsrShowAssignError('Solo se permite un rol por departamento. Elimine la asignación anterior de este departamento si desea cambiar su rol.');\n"
+                + "    return false;\n"
+                + "  }\n"
+                + "  window.__saseipUsrAssignments = (window.__saseipUsrAssignments || []).concat([{\n"
+                + "    institutionId: instEl ? instEl.value : '',\n"
+                + "    campusId: campEl ? campEl.value : '',\n"
+                + "    departamentId: depId,\n"
+                + "    role: roleEl.value\n"
+                + "  }]);\n"
+                + "  saseipUsrShowAssignError('');\n"
+                + "  saseipUsrRenderAssignments();\n"
+                + "  return true;\n"
+                + "}\n"
+                + "function saseipUsrRemoveAssignment(idx) {\n"
+                + "  window.__saseipUsrAssignments = (window.__saseipUsrAssignments || []).filter(function(_, i){ return i !== idx; });\n"
+                + "  saseipUsrShowAssignError('');\n"
+                + "  saseipUsrRenderAssignments();\n"
+                + "}\n"
+                + "function saseipUsrBeforeSubmit() {\n"
+                + "  if (!window.__saseipUsrAssignments || window.__saseipUsrAssignments.length === 0) {\n"
+                + "    if (!saseipUsrAddAssignment()) return false;\n"
+                + "  }\n"
+                + "  saseipUsrSyncAssignmentsInput();\n"
+                + "  return (window.__saseipUsrAssignments && window.__saseipUsrAssignments.length > 0);\n"
                 + "}\n"
                 + "function saseipOpenUsuarioNuevo() {\n"
                 + "  var f = document.getElementById('usr-modal-form'); if (f) { f.action = '/usuarios'; f.reset(); }\n"
                 + "  document.getElementById('usr-modal-id').value = '';\n"
                 + "  document.getElementById('usr-active').value = 'true';\n"
-                + "  saseipSetCheckedByName('roles', 'SECRETARIA_RECEPCION');\n"
-                + "  saseipSetCheckedByName('departamentIds', '');\n"
+                + "  window.__saseipUsrAssignments = [];\n"
+                + "  saseipUsrShowAssignError('');\n"
+                + "  saseipUsrCascadeInst();\n"
+                + "  saseipUsrRenderAssignments();\n"
                 + "  document.getElementById('usr-modal-title').textContent = 'Registro de Usuario y Roles';\n"
                 + "  var b = document.getElementById('usr-modal-badge'); if (b) { b.textContent = 'Nuevo'; b.className = 'pill pill-primary'; }\n"
                 + "  document.getElementById('usr-editing-alert').style.display = 'none';\n"
@@ -977,19 +1222,77 @@ public final class OrganizacionFluxView {
                 + "  document.getElementById('usr-phone').value = btn.getAttribute('data-phone') || '';\n"
                 + "  document.getElementById('usr-password').value = '';\n"
                 + "  document.getElementById('usr-active').value = btn.getAttribute('data-active') || 'true';\n"
-                + "  saseipSetCheckedByName('roles', btn.getAttribute('data-roles') || '');\n"
-                + "  saseipSetCheckedByName('departamentIds', btn.getAttribute('data-depts') || '');\n"
-                + "  document.getElementById('usr-modal-title').textContent = 'Editar Usuario y Permisos';\n"
+                + "  try {\n"
+                + "    var parsed = JSON.parse(btn.getAttribute('data-assignments') || '[]');\n"
+                + "    window.__saseipUsrAssignments = Array.isArray(parsed) ? parsed : [];\n"
+                + "  } catch (e) {\n"
+                + "    window.__saseipUsrAssignments = [];\n"
+                + "  }\n"
+                + "  saseipUsrShowAssignError('');\n"
+                + "  saseipUsrCascadeInst();\n"
+                + "  saseipUsrRenderAssignments();\n"
+                + "  document.getElementById('usr-modal-title').textContent = 'Editar Usuario y Roles por Departamento';\n"
                 + "  var b = document.getElementById('usr-modal-badge'); if (b) { b.textContent = 'Edición'; b.className = 'pill pill-warning'; }\n"
                 + "  document.getElementById('usr-editing-alert').style.display = 'flex';\n"
                 + "  document.getElementById('usr-editing-alert-text').textContent = '✏️ Editando usuario: ' + (btn.getAttribute('data-username') || '');\n"
                 + "  document.getElementById('usr-modal-submit').textContent = '" + escapeJs(SaseipMessages.get("common.btn.save_changes")) + "';\n"
                 + "  JettraFluxModal.open('" + modalId + "');\n"
                 + "}\n"
+                + "document.addEventListener('DOMContentLoaded', function(){ saseipUsrRenderAssignments(); });\n"
         );
 
         return Column.of(dirCard, modal, confirmDelete, script)
                 .modifier(new Modifier().style("width: 100%; display: flex; flex-direction: column;"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> extractUserRoleAssignments(Map<String, Object> u,
+                                                                        Map<String, Map<String, Object>> deptById) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (u == null) return out;
+        Object raw = u.get("roleAssignments");
+        if (raw instanceof List<?> list && !list.isEmpty()) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> m) {
+                    String depId = str(m.get("departamentId"));
+                    String role = str(m.get("role")).toUpperCase();
+                    if (depId.isBlank() || role.isBlank()) continue;
+                    String instId = str(m.get("institutionId"));
+                    String campId = str(m.get("campusId"));
+                    Map<String, Object> d = deptById.get(depId.toUpperCase());
+                    if (d != null) {
+                        if (instId.isBlank()) instId = str(d.get("institutionId"));
+                        if (campId.isBlank()) campId = str(d.get("campusId"));
+                    }
+                    Map<String, Object> copy = new LinkedHashMap<>();
+                    copy.put("institutionId", instId);
+                    copy.put("campusId", campId);
+                    copy.put("departamentId", depId);
+                    copy.put("role", role);
+                    out.add(copy);
+                }
+            }
+        }
+        if (!out.isEmpty()) return out;
+
+        // Compatibilidad con registros legacy (roles + departamentIds)
+        List<String> rolesList = toStringList(u.get("roles"));
+        List<String> deptList = toStringList(u.get("departamentIds"));
+        String primaryRole = rolesList.stream()
+                .map(String::toUpperCase)
+                .filter(r -> !"USER".equals(r) && !"ADMIN".equals(r) && !"MANAGER".equals(r) && !"DEMO".equals(r))
+                .findFirst()
+                .orElse(rolesList.isEmpty() ? "SECRETARIA_RECEPCION" : rolesList.get(0).toUpperCase());
+        for (String depId : deptList) {
+            Map<String, Object> d = deptById.get(depId.toUpperCase());
+            Map<String, Object> copy = new LinkedHashMap<>();
+            copy.put("institutionId", d != null ? str(d.get("institutionId")) : "INST-UTP");
+            copy.put("campusId", d != null ? str(d.get("campusId")) : "CAMP-AZUERO");
+            copy.put("departamentId", depId);
+            copy.put("role", primaryRole);
+            out.add(copy);
+        }
+        return out;
     }
 
     // ---- Helpers ----

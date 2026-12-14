@@ -11,8 +11,10 @@ import io.jettra.flux.widgets.Column;
 import io.jettra.flux.widgets.Div;
 import io.jettra.flux.widgets.Form;
 import io.jettra.flux.widgets.Header;
+import io.jettra.flux.widgets.InputHidden;
 import io.jettra.flux.widgets.JettraFluxSelect;
 import io.jettra.flux.widgets.Label;
+import io.jettra.flux.widgets.Link;
 import io.jettra.flux.widgets.PasswordField;
 import io.jettra.flux.widgets.RawHtml;
 import io.jettra.flux.widgets.RawScript;
@@ -30,7 +32,15 @@ import java.util.Map;
  * Pantalla de Acceso Institucional SASEIP / LSEMA (Personal Autorizado)
  * construida íntegramente con componentes JettraFlux, centrada en el navegador
  * y estilizada en tema oscuro consistente con el panel operativo SASEIP.
- * Incluye selección en cascada Institution -> Campus -> Departament (RF-22).
+ * <p>
+ * RF-27 Accion-1:
+ * <ul>
+ *   <li>Paso 1 (inicial): formulario simplificado con solo Identificador y Contraseña.</li>
+ *   <li>Si el usuario tiene 1 rol definido -> redirige directamente al Dashboard.</li>
+ *   <li>Paso 2 (si el usuario tiene varios roles): muestra SelectOne en cascada para
+ *       Institución, Campus / Sede Regional, Departamento Operativo (filtrados a los
+ *       que pertenece el usuario) y selector de Rol.</li>
+ * </ul>
  */
 public class LoginFluxView extends FluxView {
 
@@ -38,43 +48,46 @@ public class LoginFluxView extends FluxView {
 
     private final String errorMessage;
     private final String backendUrl;
-    private final List<Map<String, Object>> institutions;
-    private final List<Map<String, Object>> campuses;
-    private final List<Map<String, Object>> departaments;
+    private final boolean contextStep;
+    private final String pendingLoginId;
+    private final String authenticatedUsername;
+    private final String authenticatedFullName;
+    private final List<Map<String, Object>> roleAssignments;
 
     public LoginFluxView(String errorMessage, String backendUrl) {
-        this(errorMessage, backendUrl, List.of(), List.of(), List.of());
-    }
-
-    public LoginFluxView(String errorMessage, String backendUrl,
-                         List<Map<String, Object>> institutions,
-                         List<Map<String, Object>> campuses,
-                         List<Map<String, Object>> departaments) {
         this.errorMessage = errorMessage;
         this.backendUrl = backendUrl;
-        this.institutions = (institutions == null || institutions.isEmpty()) ? defaultInstitutions() : institutions;
-        this.campuses = (campuses == null || campuses.isEmpty()) ? defaultCampuses() : campuses;
-        this.departaments = (departaments == null || departaments.isEmpty()) ? defaultDepartaments() : departaments;
+        this.contextStep = false;
+        this.pendingLoginId = "";
+        this.authenticatedUsername = "";
+        this.authenticatedFullName = "";
+        this.roleAssignments = List.of();
     }
 
-    private static List<Map<String, Object>> defaultInstitutions() {
-        return List.of(Map.of("id", "INST-UTP", "code", "UTP", "name", "Universidad Tecnológica de Panamá"));
+    /**
+     * Paso 2 del login (RF-29 Accion-2): cuando el usuario tiene múltiples roles configurados
+     * ({@code Institución + Sede + Departamento + Rol}), muestra la lista para que seleccione
+     * con cuál combinación desea ingresar al Dashboard.
+     */
+    public static LoginFluxView forRoleAssignmentSelection(String pendingLoginId,
+                                                           String username,
+                                                           String fullName,
+                                                           List<Map<String, Object>> roleAssignments,
+                                                           String errorMessage,
+                                                           String backendUrl) {
+        return new LoginFluxView(errorMessage, backendUrl, true, pendingLoginId, username, fullName, roleAssignments);
     }
 
-    private static List<Map<String, Object>> defaultCampuses() {
-        return List.of(
-                Map.of("id", "CAMP-AZUERO", "institutionId", "INST-UTP", "code", "AZUERO", "name", "Azuero"),
-                Map.of("id", "CAMP-VERAGUAS", "institutionId", "INST-UTP", "code", "VERAGUAS", "name", "Veraguas")
-        );
-    }
-
-    private static List<Map<String, Object>> defaultDepartaments() {
-        return List.of(
-                Map.of("id", "DEPT-AZUERO-LSEMA", "institutionId", "INST-UTP", "campusId", "CAMP-AZUERO", "code", "LSEMA", "name", "LSEMA"),
-                Map.of("id", "DEPT-AZUERO-TALLER", "institutionId", "INST-UTP", "campusId", "CAMP-AZUERO", "code", "TALLER_PROD", "name", "TALLER DE PRODUCCION"),
-                Map.of("id", "DEPT-AZUERO-FATLAB", "institutionId", "INST-UTP", "campusId", "CAMP-AZUERO", "code", "FATLAB_AZ", "name", "FATLAB"),
-                Map.of("id", "DEPT-VERAGUAS-FATLAB", "institutionId", "INST-UTP", "campusId", "CAMP-VERAGUAS", "code", "FATLAB_VER", "name", "FATLAB")
-        );
+    private LoginFluxView(String errorMessage, String backendUrl, boolean contextStep,
+                          String pendingLoginId, String username, String fullName,
+                          List<Map<String, Object>> roleAssignments) {
+        this.errorMessage = errorMessage;
+        this.backendUrl = backendUrl;
+        this.contextStep = contextStep;
+        this.pendingLoginId = pendingLoginId != null ? pendingLoginId : "";
+        this.authenticatedUsername = username != null ? username : "";
+        this.authenticatedFullName = (fullName != null && !fullName.isBlank()) ? fullName : this.authenticatedUsername;
+        this.roleAssignments = roleAssignments != null ? List.copyOf(roleAssignments) : List.of();
     }
 
     private static String str(Map<String, Object> m, String key) {
@@ -107,113 +120,80 @@ public class LoginFluxView extends FluxView {
             bodyChildren.add(errAlert);
         }
 
-        // RF-22: Selectores en cascada Institution -> Campus -> Departament
-        String defaultInstId = institutions.isEmpty() ? "INST-UTP" : str(institutions.get(0), "id");
-        JettraFluxSelect institutionSelect = JettraFluxSelect.of("login-institution", "institutionId")
-                .modifier(new Modifier().cssClass("login-input").attribute("onchange", "saseipLoginCascadeInstitution()"));
-        for (Map<String, Object> inst : institutions) {
-            String id = str(inst, "id");
-            String code = str(inst, "code");
-            String name = str(inst, "name");
-            String label = (!code.isBlank() && !name.equalsIgnoreCase(code)) ? code + " — " + name : name;
-            institutionSelect.addOption(id, label, id.equalsIgnoreCase(defaultInstId));
+        if (!contextStep) {
+            // RF-27 Paso 1: Formulario simple (solo Identificador y Contraseña)
+            TextInput usernameInput = TextInput.builder()
+                    .id("login-username")
+                    .name("username")
+                    .placeholder(SaseipMessages.get("login.field.username.placeholder"))
+                    .required(true)
+                    .modifier(new Modifier().cssClass("login-input"))
+                    .build();
+
+            PasswordField passwordInput = PasswordField.of("password", "••••••••");
+            passwordInput.id("login-password");
+            passwordInput.modifier(new Modifier().attribute("required", "required").cssClass("login-input"));
+
+            Button submitBtn = Button.of(SaseipMessages.get("login.btn.enter"));
+            submitBtn.modifier(new Modifier()
+                    .attribute("type", "submit")
+                    .cssClass("login-submit-btn"));
+
+            Form loginForm = Form.of(
+                    loginField(SaseipMessages.get("login.field.username"), usernameInput),
+                    loginField(SaseipMessages.get("login.field.password"), passwordInput),
+                    submitBtn
+            ).action("/login").method("POST");
+            loginForm.id("saseip-login-step1-form");
+            loginForm.modifier(new Modifier().cssClass("login-form"));
+            bodyChildren.add(loginForm);
+        } else {
+            // RF-29 Accion-2: Usuario con múltiples roles -> SelectOne con cada asignación
+            // Institución + Sede + Departamento + Rol para que el usuario la seleccione de la lista
+            Alert welcomeBanner = Alert.of(Text.of(
+                    SaseipMessages.format("login.context.welcome", authenticatedFullName, authenticatedUsername)))
+                    .severity("info");
+            welcomeBanner.id("login-context-welcome");
+            welcomeBanner.modifier(new Modifier().cssClass("login-info-box").style("margin-top: 0; margin-bottom: 0.9rem; color: #e2e8f0;"));
+            bodyChildren.add(welcomeBanner);
+
+            JettraFluxSelect assignmentSelect = JettraFluxSelect.of("login-role-assignment", "selectedAssignment")
+                    .modifier(new Modifier().cssClass("login-input"));
+            for (int i = 0; i < roleAssignments.size(); i++) {
+                Map<String, Object> a = roleAssignments.get(i);
+                String iid = str(a, "institutionId");
+                String cid = str(a, "campusId");
+                String did = str(a, "departamentId");
+                String role = str(a, "role");
+                String label = str(a, "label");
+                if (label.isBlank()) {
+                    String iLbl = !str(a, "institutionCode").isBlank() ? str(a, "institutionCode") : iid;
+                    String cLbl = !str(a, "campusName").isBlank() ? str(a, "campusName") : cid;
+                    String dLbl = !str(a, "departamentName").isBlank() ? str(a, "departamentName") : did;
+                    label = iLbl + " — " + cLbl + " — " + dLbl + " — " + role;
+                }
+                String val = iid + "|" + cid + "|" + did + "|" + role;
+                assignmentSelect.addOption(val, label, i == 0);
+            }
+
+            Button continueBtn = Button.of(SaseipMessages.get("login.context.btn"));
+            continueBtn.modifier(new Modifier()
+                    .attribute("type", "submit")
+                    .cssClass("login-submit-btn"));
+
+            Link backLink = Link.of("/login", SaseipMessages.get("login.context.back"));
+            backLink.modifier(new Modifier().style("display: block; text-align: center; margin-top: 0.5rem; color: #a78bfa; font-size: 0.8rem; text-decoration: none;"));
+
+            Form contextForm = Form.of(
+                    InputHidden.of("pendingLoginId", pendingLoginId),
+                    loginField(SaseipMessages.get("login.field.role_assignment"), assignmentSelect),
+                    continueBtn,
+                    backLink
+            ).action("/login/context").method("POST");
+            contextForm.id("saseip-login-step2-form");
+            contextForm.modifier(new Modifier().cssClass("login-form"));
+            bodyChildren.add(contextForm);
         }
-
-        List<Map<String, Object>> initialCampuses = campuses.stream()
-                .filter(c -> defaultInstId.equalsIgnoreCase(str(c, "institutionId")))
-                .toList();
-        if (initialCampuses.isEmpty()) initialCampuses = campuses;
-        String defaultCampId = initialCampuses.isEmpty() ? "CAMP-AZUERO" : str(initialCampuses.get(0), "id");
-
-        JettraFluxSelect campusSelect = JettraFluxSelect.of("login-campus", "campusId")
-                .modifier(new Modifier().cssClass("login-input").attribute("onchange", "saseipLoginCascadeCampus()"));
-        for (Map<String, Object> camp : initialCampuses) {
-            String id = str(camp, "id");
-            String name = str(camp, "name");
-            campusSelect.addOption(id, name, id.equalsIgnoreCase(defaultCampId));
-        }
-
-        List<Map<String, Object>> initialDepts = departaments.stream()
-                .filter(d -> defaultCampId.equalsIgnoreCase(str(d, "campusId")))
-                .toList();
-        if (initialDepts.isEmpty()) initialDepts = departaments;
-        String defaultDeptId = initialDepts.isEmpty() ? "DEPT-AZUERO-LSEMA" : str(initialDepts.get(0), "id");
-
-        JettraFluxSelect departamentSelect = JettraFluxSelect.of("login-departament", "departamentId")
-                .modifier(new Modifier().cssClass("login-input"));
-        for (Map<String, Object> dep : initialDepts) {
-            String id = str(dep, "id");
-            String name = str(dep, "name");
-            String code = str(dep, "code");
-            String label = (!code.isBlank() && !name.equalsIgnoreCase(code)) ? name + " (" + code + ")" : name;
-            departamentSelect.addOption(id, label, id.equalsIgnoreCase(defaultDeptId));
-        }
-
-        TextInput usernameInput = TextInput.builder()
-                .id("login-username")
-                .name("username")
-                .placeholder(SaseipMessages.get("login.field.username.placeholder"))
-                .required(true)
-                .modifier(new Modifier().cssClass("login-input"))
-                .build();
-
-        PasswordField passwordInput = PasswordField.of("password", "••••••••");
-        passwordInput.id("login-password");
-        passwordInput.modifier(new Modifier().attribute("required", "required").cssClass("login-input"));
-
-        Button submitBtn = Button.of(SaseipMessages.get("login.btn.enter"));
-        submitBtn.modifier(new Modifier()
-                .attribute("type", "submit")
-                .cssClass("login-submit-btn"));
-
-        Form loginForm = Form.of(
-                loginField(SaseipMessages.get("login.field.institution"), institutionSelect),
-                loginField(SaseipMessages.get("login.field.campus"), campusSelect),
-                loginField(SaseipMessages.get("login.field.departament"), departamentSelect),
-                loginField(SaseipMessages.get("login.field.username"), usernameInput),
-                loginField(SaseipMessages.get("login.field.password"), passwordInput),
-                submitBtn
-        ).action("/login").method("POST");
-        loginForm.modifier(new Modifier().cssClass("login-form"));
-        bodyChildren.add(loginForm);
-
-        // Script en cascada para Institution -> Campus -> Departament
-        String campusesJson = JSON.toJson(campuses);
-        String deptsJson = JSON.toJson(departaments);
-        Widget cascadeScript = RawScript.of(
-                "window.__saseipLoginCampuses = " + campusesJson + ";\n"
-                + "window.__saseipLoginDepartaments = " + deptsJson + ";\n"
-                + "function saseipLoginCascadeInstitution() {\n"
-                + "  var instEl = document.getElementById('login-institution');\n"
-                + "  var campEl = document.getElementById('login-campus');\n"
-                + "  if (!instEl || !campEl) return;\n"
-                + "  var instId = instEl.value;\n"
-                + "  var list = (window.__saseipLoginCampuses || []).filter(function(c){ return !instId || String(c.institutionId).toLowerCase() === String(instId).toLowerCase(); });\n"
-                + "  campEl.innerHTML = '';\n"
-                + "  list.forEach(function(c, i){\n"
-                + "    var opt = document.createElement('option');\n"
-                + "    opt.value = c.id; opt.textContent = c.name || c.code || c.id; if (i === 0) opt.selected = true;\n"
-                + "    campEl.appendChild(opt);\n"
-                + "  });\n"
-                + "  saseipLoginCascadeCampus();\n"
-                + "}\n"
-                + "function saseipLoginCascadeCampus() {\n"
-                + "  var campEl = document.getElementById('login-campus');\n"
-                + "  var depEl = document.getElementById('login-departament');\n"
-                + "  if (!campEl || !depEl) return;\n"
-                + "  var campId = campEl.value;\n"
-                + "  var list = (window.__saseipLoginDepartaments || []).filter(function(d){ return !campId || String(d.campusId).toLowerCase() === String(campId).toLowerCase(); });\n"
-                + "  depEl.innerHTML = '';\n"
-                + "  list.forEach(function(d, i){\n"
-                + "    var opt = document.createElement('option');\n"
-                + "    opt.value = d.id;\n"
-                + "    var lbl = (d.code && d.name && String(d.name).toLowerCase() !== String(d.code).toLowerCase()) ? (d.name + ' (' + d.code + ')') : (d.name || d.code || d.id);\n"
-                + "    opt.textContent = lbl; if (i === 0) opt.selected = true;\n"
-                + "    depEl.appendChild(opt);\n"
-                + "  });\n"
-                + "}\n"
-        );
-        bodyChildren.add(cascadeScript);
 
         // Panel oscuro de operadores concurrentes habilitados
         Div infoBox = Div.of(

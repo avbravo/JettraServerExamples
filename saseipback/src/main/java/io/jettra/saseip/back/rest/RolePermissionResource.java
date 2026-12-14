@@ -198,7 +198,23 @@ public class RolePermissionResource {
                 }
             }
         }
+        // RF-27: Si el usuario multi-rol seleccionó un activeRole en el login, resolver permisos para ese rol específico
+        String activeRole = req.getQueryParam("activeRole");
+        String resolvedActiveRole = null;
+        if (activeRole != null && !activeRole.isBlank()) {
+            String normActive = RolePermissionService.normalizeRole(activeRole);
+            boolean belongsToUser = roles.stream().anyMatch(r -> RolePermissionService.normalizeRole(r).equals(normActive))
+                    || ("ADMINISTRADOR".equals(normActive) && roles.stream().anyMatch(r -> "ADMIN".equalsIgnoreCase(r)));
+            if (belongsToUser) {
+                roles = List.of(normActive);
+                resolvedActiveRole = normActive;
+            }
+        }
         EffectivePermissionsResponse effective = permissionService.resolveEffectivePermissions(username, roles);
-        res.json(DomainMapper.toMap(effective));
+        Map<String, Object> out = new java.util.LinkedHashMap<>(DomainMapper.toMap(effective));
+        if (resolvedActiveRole != null) {
+            out.put("activeRole", resolvedActiveRole);
+        }
+        res.json(out);
     }
 }
