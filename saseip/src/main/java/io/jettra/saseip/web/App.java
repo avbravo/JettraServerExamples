@@ -99,6 +99,49 @@ public class App {
             res.html(html);
         });
 
+        // ---- RF-30: Consulta AJAX de roles (Institución + Sede + Departamento + Rol) desde el formulario de login ----
+        server.post("/login/consultar-roles", (req, res) -> {
+            String contentType = req.getHeader("Content-Type");
+            String user;
+            String pass;
+            if (contentType != null && contentType.toLowerCase(Locale.ROOT).contains("application/json")) {
+                Map<String, Object> body = SaseipApiClient.toStringKeyMap(JSON.fromJson(req.getBodyAsString(), Map.class));
+                user = String.valueOf(body.getOrDefault("username", "")).trim();
+                pass = String.valueOf(body.getOrDefault("password", "")).trim();
+            } else {
+                Map<String, List<String>> form = parseForm(req);
+                user = first(form, "username", "");
+                pass = first(form, "password", "");
+            }
+
+            if (user.isBlank() || pass.isBlank()) {
+                res.status(400).json(Map.of("ok", false, "error", "Ingrese su usuario y contraseña para consultar sus roles."));
+                return;
+            }
+
+            var login = apiClient.authenticate(user, pass);
+            if (!login.ok()) {
+                res.status(401).json(Map.of("ok", false, "error", login.error() != null ? login.error() : "Credenciales inválidas"));
+                return;
+            }
+
+            List<String> selectableRoles = SessionManager.resolveSelectableRoles(login.roles());
+            List<Map<String, Object>> assignments = resolveLoginAssignments(login, selectableRoles);
+            SessionManager.PendingLogin pending = sessionManager.createPendingLogin(
+                    login.username(), login.fullName(), login.jwtToken(),
+                    selectableRoles,
+                    login.institutionIds(), login.campusIds(), login.departamentIds(),
+                    assignments);
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("ok", true);
+            payload.put("pendingLoginId", pending.pendingId());
+            payload.put("username", pending.username());
+            payload.put("fullName", pending.fullName());
+            payload.put("roleAssignments", assignments);
+            res.json(payload);
+        });
+
         server.post("/login", (req, res) -> {
             Map<String, List<String>> form = parseForm(req);
             String user = first(form, "username", "");
@@ -118,9 +161,13 @@ public class App {
             List<String> selectableRoles = SessionManager.resolveSelectableRoles(login.roles());
             List<Map<String, Object>> assignments = resolveLoginAssignments(login, selectableRoles);
 
-            // RF-29 Accion-2: Si el usuario tiene varios roles/asignaciones (Institución + Sede + Departamento + Rol)
-            // y todavía no seleccionó uno de la lista, pasar al Paso 2 (/login/context).
-            if (assignments.size() > 1 && explicitAssignment.isBlank() && explicitSelectedRole.isBlank()) {
+            // RF-30: Tras consultar credenciales y roles en saseipback, mostrar la lista
+            // (Institución + Sede + Departamento + Rol) para que el usuario seleccione con cuál rol iniciar sesión,
+            // salvo que ya venga una selección explícita en el POST.
+            boolean hasExplicitSelection = !explicitAssignment.isBlank()
+                    || !explicitSelectedRole.isBlank()
+                    || !explicitDeptId.isBlank();
+            if (!hasExplicitSelection && !assignments.isEmpty()) {
                 SessionManager.PendingLogin pending = sessionManager.createPendingLogin(
                         login.username(), login.fullName(), login.jwtToken(),
                         selectableRoles,
@@ -130,13 +177,13 @@ public class App {
                 return;
             }
 
-            // Un solo rol/asignación (o selección explícita): entrar directo al Dashboard
+            // Selección explícita recibida: iniciar sesión directo hacia /dashboard
             Map<String, Object> chosenAssignment = null;
             if (!explicitAssignment.isBlank()) {
                 chosenAssignment = matchAssignment(assignments, explicitAssignment, explicitDeptId, explicitSelectedRole);
             } else if (assignments.size() == 1) {
                 chosenAssignment = assignments.get(0);
-            } else if (!assignments.isEmpty() && !explicitSelectedRole.isBlank()) {
+            } else if (!assignments.isEmpty()) {
                 chosenAssignment = matchAssignment(assignments, "", explicitDeptId, explicitSelectedRole);
             }
 
@@ -2846,7 +2893,7 @@ public class App {
         List<Map<String, Object>> allCamps = List.of();
         List<Map<String, Object>> allDepts = List.of();
         boolean needsLookup = raw.stream().anyMatch(m -> String.valueOf(m.getOrDefault("label", "")).isBlank())
-                || (raw.isEmpty() && selectableRoles.size() > 1);
+                || raw.isEmpty();
         if (needsLookup) {
             allInsts = apiClient.listInstitutions(login.jwtToken(), null);
             allCamps = apiClient.listCampuses(login.jwtToken(), null, null);
@@ -2880,31 +2927,33 @@ public class App {
                 enriched.put("departamentId", did);
                 enriched.put("role", role);
                 enriched.put("label", label);
+                enriched.put("value", iid + "|" + cid + "|" + did + "|" + role);
                 out.add(enriched);
             }
             return out;
         }
 
-        // Fallback para usuarios sin roleAssignments explícitos pero con múltiples roles en JettraSecurityDB
-        if (selectableRoles.size() > 1) {
-            List<String> targetDepts = !login.departamentIds().isEmpty()
-                    ? login.departamentIds()
-                    : List.of(UserSession.DEFAULT_DEPARTAMENT_ID);
-            for (String role : selectableRoles) {
-                for (String did : targetDepts) {
-                    Map<String, Object> dep = deptMap.get(did.toUpperCase(Locale.ROOT));
-                    String iid = dep != null ? String.valueOf(dep.getOrDefault("institutionId", UserSession.DEFAULT_INSTITUTION_ID))
-                            : (!login.institutionIds().isEmpty() ? login.institutionIds().get(0) : UserSession.DEFAULT_INSTITUTION_ID);
-                    String cid = dep != null ? String.valueOf(dep.getOrDefault("campusId", UserSession.DEFAULT_CAMPUS_ID))
-                            : (!login.campusIds().isEmpty() ? login.campusIds().get(0) : UserSession.DEFAULT_CAMPUS_ID);
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("institutionId", iid);
-                    item.put("campusId", cid);
-                    item.put("departamentId", did);
-                    item.put("role", role);
-                    item.put("label", buildAssignmentLabel(iid, cid, did, role, instMap, campMap, deptMap));
-                    out.add(item);
-                }
+        // RF-30: Fallback para usuarios sin roleAssignments explícitos en perfil -> construir lista completa
+        // garantizando al menos 1 combinación Institución + Sede + Departamento + Rol para selección en login
+        List<String> effectiveRoles = selectableRoles.isEmpty() ? List.of("OPERADOR") : selectableRoles;
+        List<String> targetDepts = !login.departamentIds().isEmpty()
+                ? login.departamentIds()
+                : List.of(UserSession.DEFAULT_DEPARTAMENT_ID);
+        for (String role : effectiveRoles) {
+            for (String did : targetDepts) {
+                Map<String, Object> dep = deptMap.get(did.toUpperCase(Locale.ROOT));
+                String iid = dep != null ? String.valueOf(dep.getOrDefault("institutionId", UserSession.DEFAULT_INSTITUTION_ID))
+                        : (!login.institutionIds().isEmpty() ? login.institutionIds().get(0) : UserSession.DEFAULT_INSTITUTION_ID);
+                String cid = dep != null ? String.valueOf(dep.getOrDefault("campusId", UserSession.DEFAULT_CAMPUS_ID))
+                        : (!login.campusIds().isEmpty() ? login.campusIds().get(0) : UserSession.DEFAULT_CAMPUS_ID);
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("institutionId", iid);
+                item.put("campusId", cid);
+                item.put("departamentId", did);
+                item.put("role", role);
+                item.put("label", buildAssignmentLabel(iid, cid, did, role, instMap, campMap, deptMap));
+                item.put("value", iid + "|" + cid + "|" + did + "|" + role);
+                out.add(item);
             }
         }
         return out;

@@ -386,3 +386,15 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
     - Si el usuario tiene **una sola asignación/rol**, entra **directamente al Dashboard** (`/dashboard`) con esa Institución, Sede, Departamento y Rol activos.
     - Si el usuario tiene **varios roles/asignaciones**, redirige al Paso 2 (`/login/context`) mostrando el `JettraFluxSelect` `#login-role-assignment` (`name="selectedAssignment"`) con la lista de sus combinaciones **`Institución — Sede — Departamento — Rol`** (ej. `UTP — Azuero — LSEMA — ADMINISTRADOR`, `UTP — Veraguas — FATLAB — VISITANTE`) para que seleccione con cuál ingresar y se apliquen de inmediato el contexto departamental y los permisos efectivos de ese rol.
 - **Verificación (`JettraTest`):** `SaseipWebTest` valida el constructor de asignaciones en `/usuarios`, el rechazo de departamentos duplicados, el acceso directo para 1 rol y la selección de la lista `Institución — Sede — Departamento — Rol` en `/login/context`.
+
+---
+
+## 28. RF-30: Consulta y Selección Inline de Roles en el Formulario de Login (`/login`)
+
+- **Flujo Integrado en `/login` (`LoginFluxView` + `App.java`, 100% JettraFlux):**
+  1. El usuario ingresa su `username` (`#login-username`) y `password` (`#login-password`) y pulsa **🔍 Consultar Roles y Continuar** (`#login-btn-consultar`).
+  2. El formulario invoca `POST /login/consultar-roles` en `saseip`, el cual autentica contra `saseipback` (`POST /api/auth/login` + `GET /api/v1/usuario/actual`) y recibe la lista enriquecida de `roleAssignments` (`Institución — Sede — Departamento — Rol`) junto con un `pendingLoginId` temporal.
+  3. Sin salir del formulario de `/login`, se muestra el panel `#login-roles-panel` con las tarjetas seleccionables (`#login-roles-radio-list`) sincronizadas con el selector `#login-role-assignment` (`name="selectedAssignment"`) listando todos los roles del usuario (`Institución — Sede — Departamento — Rol`).
+  4. El usuario selecciona el rol con el que desea iniciar sesión y pulsa **🔒 Iniciar Sesión con Rol Seleccionado** (`POST /login/context`), ingresando al `/dashboard` con esa Institución, Sede, Departamento y Rol activos y sus permisos efectivos correspondientes.
+  5. Si el cliente no ejecuta JavaScript, `POST /login` ofrece el respaldo completo redirigiendo a `/login/context?token=...` con la misma lista seleccionable.
+- **Verificación (`JettraTest`):** `SaseipWebTest` verifica el renderizado del panel inline en `/login`, el rechazo `401` ante credenciales inválidas en `POST /login/consultar-roles`, el listado de roles para usuarios de 1 o múltiples roles y el inicio de sesión efectivo en `/login/context`.

@@ -2,6 +2,7 @@ package io.jettra.saseip.back.rest;
 
 import io.jettra.rest.annotations.*;
 import io.jettra.rest.annotations.accreditation.RolesAllowed;
+import io.jettra.saseip.back.service.DatabaseBackupService;
 import io.jettra.saseip.back.service.SaseipService;
 import io.jettra.saseip.back.util.DomainMapper;
 import io.jettra.saseip.domain.*;
@@ -25,11 +26,17 @@ import java.util.*;
 public class SaseipCatalogResource {
 
     private final SaseipService service;
+    private final DatabaseBackupService backupService;
     private final String database;
     private final int clusterNodes;
 
     public SaseipCatalogResource(SaseipService service, String database, int clusterNodes) {
+        this(service, new DatabaseBackupService(service.getRepository(), database), database, clusterNodes);
+    }
+
+    public SaseipCatalogResource(SaseipService service, DatabaseBackupService backupService, String database, int clusterNodes) {
         this.service = service;
+        this.backupService = backupService;
         this.database = database;
         this.clusterNodes = clusterNodes;
     }
@@ -76,49 +83,65 @@ public class SaseipCatalogResource {
             body.put("campusIds", ua != null ? ua.campusIds() : List.of());
             body.put("departamentIds", ua != null ? ua.departamentIds() : List.of());
             List<Map<String, Object>> enrichedAssignments = new ArrayList<>();
+            var repo = service.getRepository();
+            List<UserRoleAssignment> effectiveAssignments = new ArrayList<>();
             if (ua != null) {
-                var repo = service.getRepository();
-                List<UserRoleAssignment> effectiveAssignments = ua.roleAssignments();
-                if ((effectiveAssignments == null || effectiveAssignments.isEmpty()) && !ua.departamentIds().isEmpty()) {
+                if (ua.roleAssignments() != null && !ua.roleAssignments().isEmpty()) {
+                    effectiveAssignments.addAll(ua.roleAssignments());
+                } else if (!ua.departamentIds().isEmpty()) {
                     // Fallback para cuentas heredadas sin roleAssignments explícitos
                     String fallbackRole = ua.roles().stream()
                             .filter(r -> !"USER".equalsIgnoreCase(r) && !"ADMIN".equalsIgnoreCase(r)
                                     && !"MANAGER".equalsIgnoreCase(r) && !"DEMO".equalsIgnoreCase(r))
                             .findFirst()
                             .orElse(ua.roles().isEmpty() ? "SECRETARIA_RECEPCION" : ua.roles().get(0));
-                    List<UserRoleAssignment> derived = new ArrayList<>();
                     for (String depId : ua.departamentIds()) {
                         Departament dep = repo.findDepartamentById(depId);
-                        derived.add(new UserRoleAssignment(
+                        effectiveAssignments.add(new UserRoleAssignment(
                                 dep != null ? dep.institutionId() : DomainMapper.DEFAULT_INSTITUTION_ID,
                                 dep != null ? dep.campusId() : DomainMapper.DEFAULT_CAMPUS_ID,
                                 depId,
                                 fallbackRole));
                     }
-                    effectiveAssignments = derived;
                 }
-                for (UserRoleAssignment a : effectiveAssignments) {
-                    Institution inst = repo.findInstitutionById(a.institutionId());
-                    Campus camp = repo.findCampusById(a.campusId());
-                    Departament dep = repo.findDepartamentById(a.departamentId());
-                    String instCode = inst != null && !inst.code().isBlank() ? inst.code() : a.institutionId();
-                    String instName = inst != null && !inst.name().isBlank() ? inst.name() : instCode;
-                    String campName = camp != null && !camp.name().isBlank() ? camp.name() : a.campusId();
-                    String deptCode = dep != null && !dep.code().isBlank() ? dep.code() : a.departamentId();
-                    String deptName = dep != null && !dep.name().isBlank() ? dep.name() : deptCode;
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("institutionId", a.institutionId());
-                    item.put("institutionCode", instCode);
-                    item.put("institutionName", instName);
-                    item.put("campusId", a.campusId());
-                    item.put("campusName", campName);
-                    item.put("departamentId", a.departamentId());
-                    item.put("departamentCode", deptCode);
-                    item.put("departamentName", deptName);
-                    item.put("role", a.role());
-                    item.put("label", instCode + " — " + campName + " — " + deptName + " — " + a.role());
-                    enrichedAssignments.add(item);
-                }
+            }
+            if (effectiveAssignments.isEmpty()) {
+                // Fallback para usuarios autenticados en JettraSecurityDB sin UserAccount persistido todavía
+                List<String> businessRoles = mergedRoles.stream()
+                        .filter(r -> r != null && !r.isBlank())
+                        .map(r -> r.trim().toUpperCase(Locale.ROOT))
+                        .filter(r -> !"USER".equals(r) && !"MANAGER".equals(r) && !"DEMO".equals(r))
+                        .distinct()
+                        .toList();
+                String primary = businessRoles.stream().filter(r -> !"ADMIN".equals(r)).findFirst()
+                        .orElse(businessRoles.contains("ADMIN") ? "ADMINISTRADOR" : "SECRETARIA_RECEPCION");
+                effectiveAssignments.add(new UserRoleAssignment(
+                        DomainMapper.DEFAULT_INSTITUTION_ID,
+                        DomainMapper.DEFAULT_CAMPUS_ID,
+                        DomainMapper.DEFAULT_DEPARTAMENT_ID,
+                        primary));
+            }
+            for (UserRoleAssignment a : effectiveAssignments) {
+                Institution inst = repo.findInstitutionById(a.institutionId());
+                Campus camp = repo.findCampusById(a.campusId());
+                Departament dep = repo.findDepartamentById(a.departamentId());
+                String instCode = inst != null && !inst.code().isBlank() ? inst.code() : a.institutionId();
+                String instName = inst != null && !inst.name().isBlank() ? inst.name() : instCode;
+                String campName = camp != null && !camp.name().isBlank() ? camp.name() : a.campusId();
+                String deptCode = dep != null && !dep.code().isBlank() ? dep.code() : a.departamentId();
+                String deptName = dep != null && !dep.name().isBlank() ? dep.name() : deptCode;
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("institutionId", a.institutionId());
+                item.put("institutionCode", instCode);
+                item.put("institutionName", instName);
+                item.put("campusId", a.campusId());
+                item.put("campusName", campName);
+                item.put("departamentId", a.departamentId());
+                item.put("departamentCode", deptCode);
+                item.put("departamentName", deptName);
+                item.put("role", a.role());
+                item.put("label", instCode + " — " + campName + " — " + deptName + " — " + a.role());
+                enrichedAssignments.add(item);
             }
             body.put("roleAssignments", enrichedAssignments);
             res.json(body);
@@ -172,11 +195,61 @@ public class SaseipCatalogResource {
                 : "Administrador";
         Map<String, Object> backup = service.getRepository().exportDatabaseBackup(exportedBy);
         if ("true".equalsIgnoreCase(req.getQueryParam("download"))) {
-            String ts = ZonedDateTime.now(ZoneOffset.ofHours(-5))
-                    .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
-            res.header("Content-Disposition", "attachment; filename=\"saseip_backup_" + ts + ".json\"");
+            String fileName = backupService.buildBackupFileName();
+            res.header("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
         }
         res.json(backup);
+    }
+
+    @POST
+    @Path("/system/backup/save")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Crear backup y guardarlo en el directorio seleccionado con sintaxis <base-de-dato><fecha-hora-minutos-segundos>.json (RF-31)")
+    public void createBackupOnDisk(HttpRequest req, HttpResponse res) {
+        try {
+            Map<?, ?> payload = req.getBodyAsJson(Map.class);
+            String directory = DomainMapper.str(payload, "directory", req.getQueryParam("directory"));
+            Object attr = req.getAttribute("currentUser");
+            String exportedBy = (attr instanceof io.jettra.server.core.security.entity.JUser u && u.username() != null)
+                    ? service.resolverNombreUsuario(u)
+                    : "Administrador";
+            Map<String, Object> result = backupService.createBackupInDirectory(directory, exportedBy);
+            res.status(201).json(result);
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error generando backup", "status", 400));
+        }
+    }
+
+    @GET
+    @Path("/system/backup/files")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Listar los archivos de respaldo existentes en un directorio del disco (RF-31)")
+    public void listBackupFiles(HttpRequest req, HttpResponse res) {
+        try {
+            String directory = req.getQueryParam("directory");
+            res.json(backupService.listBackupsInDirectory(directory));
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error listando respaldos", "status", 400));
+        }
+    }
+
+    @POST
+    @Path("/system/backup/migrate")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Subir respaldo JSON desde disco y migrar/restaurar la base de datos con el botón MIGRAR (RF-31)")
+    public void migrateBackup(HttpRequest req, HttpResponse res) {
+        try {
+            Map<?, ?> payload = req.getBodyAsJson(Map.class);
+            String mode = DomainMapper.str(payload, "mode", req.getQueryParam("mode"));
+            Object attr = req.getAttribute("currentUser");
+            String restoredBy = (attr instanceof io.jettra.server.core.security.entity.JUser u && u.username() != null)
+                    ? service.resolverNombreUsuario(u)
+                    : "Administrador";
+            Map<String, Object> result = backupService.migrateFromPayload(payload, mode, restoredBy);
+            res.json(result);
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error migrando respaldo", "status", 400));
+        }
     }
 
     @POST

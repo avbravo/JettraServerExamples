@@ -121,7 +121,16 @@ public class LoginFluxView extends FluxView {
         }
 
         if (!contextStep) {
-            // RF-27 Paso 1: Formulario simple (solo Identificador y Contraseña)
+            // RF-30: Paso 1 en el formulario de login — ingresar username y password, consultar al backend saseipback
+            // (/login/consultar-roles) y mostrar inmediatamente en la misma pantalla la lista de roles
+            // (Institución + Sede + Departamento + Rol) para que el usuario seleccione con cuál iniciar sesión.
+            Div ajaxErrAlert = Div.of(Text.of(""));
+            ajaxErrAlert.id("login-ajax-error");
+            ajaxErrAlert.modifier(new Modifier()
+                    .cssClass("login-error-alert")
+                    .style("display: none;"));
+            bodyChildren.add(ajaxErrAlert);
+
             TextInput usernameInput = TextInput.builder()
                     .id("login-username")
                     .name("username")
@@ -135,6 +144,7 @@ public class LoginFluxView extends FluxView {
             passwordInput.modifier(new Modifier().attribute("required", "required").cssClass("login-input"));
 
             Button submitBtn = Button.of(SaseipMessages.get("login.btn.enter"));
+            submitBtn.id("login-btn-consultar");
             submitBtn.modifier(new Modifier()
                     .attribute("type", "submit")
                     .cssClass("login-submit-btn"));
@@ -145,8 +155,155 @@ public class LoginFluxView extends FluxView {
                     submitBtn
             ).action("/login").method("POST");
             loginForm.id("saseip-login-step1-form");
-            loginForm.modifier(new Modifier().cssClass("login-form"));
+            loginForm.modifier(new Modifier()
+                    .cssClass("login-form")
+                    .attribute("onsubmit", "return saseipLookupLoginRoles(event)"));
             bodyChildren.add(loginForm);
+
+            // Panel inline de selección de rol (Institución + Sede + Departamento + Rol) revelado tras consultar saseipback
+            Div inlineWelcome = Div.of(Text.of(""));
+            inlineWelcome.id("login-roles-welcome");
+            inlineWelcome.modifier(new Modifier()
+                    .cssClass("login-info-box")
+                    .style("margin-top: 0; margin-bottom: 0.75rem; color: #e2e8f0;"));
+
+            InputHidden inlinePendingId = InputHidden.of("pendingLoginId", "");
+            inlinePendingId.id("login-inline-pending-id");
+
+            JettraFluxSelect inlineRoleSelect = JettraFluxSelect.of("login-role-assignment", "selectedAssignment")
+                    .modifier(new Modifier().cssClass("login-input"));
+
+            Div inlineRadioList = Div.of();
+            inlineRadioList.id("login-roles-radio-list");
+            inlineRadioList.modifier(new Modifier()
+                    .style("display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.35rem;"));
+
+            Button startSessionBtn = Button.of(SaseipMessages.get("login.context.btn"));
+            startSessionBtn.id("login-btn-start-session");
+            startSessionBtn.modifier(new Modifier()
+                    .attribute("type", "submit")
+                    .cssClass("login-submit-btn"));
+
+            Button changeUserBtn = Button.of(SaseipMessages.get("login.context.back"));
+            changeUserBtn.id("login-btn-change-user");
+            changeUserBtn.modifier(new Modifier()
+                    .attribute("type", "button")
+                    .attribute("onclick", "saseipResetLoginLookup()")
+                    .style("width: 100%; margin-top: 0.35rem; padding: 0.55rem 0.9rem; border-radius: 9px; "
+                            + "border: 1px solid #334155; background: transparent; color: #a78bfa; "
+                            + "font-size: 0.82rem; font-weight: 600; cursor: pointer;"));
+
+            Form inlineContextForm = Form.of(
+                    inlinePendingId,
+                    loginField(SaseipMessages.get("login.field.role_assignment"), inlineRoleSelect),
+                    inlineRadioList,
+                    startSessionBtn,
+                    changeUserBtn
+            ).action("/login/context").method("POST");
+            inlineContextForm.id("saseip-login-inline-context-form");
+            inlineContextForm.modifier(new Modifier().cssClass("login-form"));
+
+            Div rolesPanel = Div.of(inlineWelcome, inlineContextForm);
+            rolesPanel.id("login-roles-panel");
+            rolesPanel.modifier(new Modifier().style("display: none;"));
+            bodyChildren.add(rolesPanel);
+
+            Widget lookupScript = RawScript.of(
+                    "async function saseipLookupLoginRoles(ev) {\n"
+                    + "  if (ev) ev.preventDefault();\n"
+                    + "  var uEl = document.getElementById('login-username');\n"
+                    + "  var pEl = document.getElementById('login-password');\n"
+                    + "  var btn = document.getElementById('login-btn-consultar');\n"
+                    + "  var errBox = document.getElementById('login-ajax-error');\n"
+                    + "  if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }\n"
+                    + "  var username = uEl ? uEl.value.trim() : '';\n"
+                    + "  var password = pEl ? pEl.value : '';\n"
+                    + "  if (!username || !password) {\n"
+                    + "    if (errBox) { errBox.textContent = '⚠️ Ingrese su usuario y contraseña.'; errBox.style.display = 'block'; }\n"
+                    + "    return false;\n"
+                    + "  }\n"
+                    + "  var origText = btn ? btn.textContent : '';\n"
+                    + "  if (btn) { btn.disabled = true; btn.textContent = '⏳ Consultando roles en SASEIPBACK...'; }\n"
+                    + "  try {\n"
+                    + "    var resp = await fetch('/login/consultar-roles', {\n"
+                    + "      method: 'POST',\n"
+                    + "      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },\n"
+                    + "      body: JSON.stringify({ username: username, password: password })\n"
+                    + "    });\n"
+                    + "    var data = await resp.json();\n"
+                    + "    if (!resp.ok || !data || !data.ok) {\n"
+                    + "      if (errBox) { errBox.textContent = '⚠️ ' + ((data && data.error) ? data.error : 'Credenciales inválidas'); errBox.style.display = 'block'; }\n"
+                    + "      return false;\n"
+                    + "    }\n"
+                    + "    saseipRenderLoginRoleList(data);\n"
+                    + "  } catch (e) {\n"
+                    + "    if (errBox) { errBox.textContent = '⚠️ Error consultando roles: ' + (e && e.message ? e.message : e); errBox.style.display = 'block'; }\n"
+                    + "  } finally {\n"
+                    + "    if (btn) { btn.disabled = false; btn.textContent = origText; }\n"
+                    + "  }\n"
+                    + "  return false;\n"
+                    + "}\n"
+                    + "function saseipRenderLoginRoleList(data) {\n"
+                    + "  var step1 = document.getElementById('saseip-login-step1-form');\n"
+                    + "  var panel = document.getElementById('login-roles-panel');\n"
+                    + "  var welcome = document.getElementById('login-roles-welcome');\n"
+                    + "  var pendingInp = document.getElementById('login-inline-pending-id');\n"
+                    + "  var sel = document.getElementById('login-role-assignment');\n"
+                    + "  var radioBox = document.getElementById('login-roles-radio-list');\n"
+                    + "  if (!panel || !sel || !radioBox) return;\n"
+                    + "  if (pendingInp) pendingInp.value = data.pendingLoginId || '';\n"
+                    + "  var list = Array.isArray(data.roleAssignments) ? data.roleAssignments : [];\n"
+                    + "  if (welcome) {\n"
+                    + "    welcome.textContent = '👤 ' + (data.fullName || data.username) + ' (' + (data.username || '') + ') — '\n"
+                    + "      + list.length + ' rol(es) disponible(s). Seleccione Institución, Sede, Departamento y Rol para iniciar sesión.';\n"
+                    + "  }\n"
+                    + "  sel.replaceChildren();\n"
+                    + "  radioBox.replaceChildren();\n"
+                    + "  list.forEach(function(item, idx){\n"
+                    + "    var val = item.value || ((item.institutionId || '') + '|' + (item.campusId || '') + '|' + (item.departamentId || '') + '|' + (item.role || ''));\n"
+                    + "    var lbl = item.label || ((item.institutionId || '') + ' — ' + (item.campusId || '') + ' — ' + (item.departamentId || '') + ' — ' + (item.role || ''));\n"
+                    + "    var opt = document.createElement('option');\n"
+                    + "    opt.value = val; opt.textContent = lbl; if (idx === 0) opt.selected = true;\n"
+                    + "    sel.appendChild(opt);\n"
+                    + "    var card = document.createElement('label');\n"
+                    + "    card.style.cssText = 'display:flex; align-items:center; gap:0.55rem; padding:0.6rem 0.75rem; border-radius:9px; cursor:pointer; border:1px solid ' + (idx === 0 ? '#7c3aed' : '#334155') + '; background:' + (idx === 0 ? 'rgba(124,58,237,0.16)' : '#0f172a') + '; color:#f1f5f9; font-size:0.84rem; transition:border-color 0.15s, background 0.15s;';\n"
+                    + "    card.setAttribute('data-role-card', val);\n"
+                    + "    var radio = document.createElement('input');\n"
+                    + "    radio.type = 'radio'; radio.name = 'roleOptionVisual'; radio.value = val; radio.checked = (idx === 0);\n"
+                    + "    radio.style.accentColor = '#7c3aed';\n"
+                    + "    radio.addEventListener('change', function(){\n"
+                    + "      sel.value = val;\n"
+                    + "      saseipHighlightRoleCard(val);\n"
+                    + "    });\n"
+                    + "    var span = document.createElement('span');\n"
+                    + "    span.textContent = lbl;\n"
+                    + "    card.appendChild(radio);\n"
+                    + "    card.appendChild(span);\n"
+                    + "    radioBox.appendChild(card);\n"
+                    + "  });\n"
+                    + "  sel.onchange = function(){ saseipHighlightRoleCard(sel.value); };\n"
+                    + "  if (step1) step1.style.display = 'none';\n"
+                    + "  panel.style.display = 'block';\n"
+                    + "}\n"
+                    + "function saseipHighlightRoleCard(val) {\n"
+                    + "  document.querySelectorAll('#login-roles-radio-list label[data-role-card]').forEach(function(c){\n"
+                    + "    var active = c.getAttribute('data-role-card') === val;\n"
+                    + "    c.style.borderColor = active ? '#7c3aed' : '#334155';\n"
+                    + "    c.style.background = active ? 'rgba(124,58,237,0.16)' : '#0f172a';\n"
+                    + "    var r = c.querySelector('input[type=\"radio\"]');\n"
+                    + "    if (r) r.checked = active;\n"
+                    + "  });\n"
+                    + "}\n"
+                    + "function saseipResetLoginLookup() {\n"
+                    + "  var step1 = document.getElementById('saseip-login-step1-form');\n"
+                    + "  var panel = document.getElementById('login-roles-panel');\n"
+                    + "  var errBox = document.getElementById('login-ajax-error');\n"
+                    + "  if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }\n"
+                    + "  if (panel) panel.style.display = 'none';\n"
+                    + "  if (step1) step1.style.display = 'flex';\n"
+                    + "}\n"
+            );
+            bodyChildren.add(lookupScript);
         } else {
             // RF-29 Accion-2: Usuario con múltiples roles -> SelectOne con cada asignación
             // Institución + Sede + Departamento + Rol para que el usuario la seleccione de la lista

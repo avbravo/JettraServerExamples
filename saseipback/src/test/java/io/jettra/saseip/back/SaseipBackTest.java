@@ -1743,6 +1743,130 @@ public class SaseipBackTest {
                 HttpResponse.BodyHandlers.ofString()).statusCode());
     }
 
+    @Test
+    @DisplayName("RF-31: Formulario JettraFlux /backup en saseipback, generación en directorio <bd><yyyyMMddHHmmss>.json y botón MIGRAR")
+    public void testBackupDirectoryFormAndMigrateRf31() throws Exception {
+        // 1. Verificar formulario web JettraFlux en GET /backup
+        HttpResponse<String> formRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/backup")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, formRes.statusCode());
+        assertTrue(formRes.body().contains("id=\"bk-directory\"")
+                && formRes.body().contains("id=\"btn-pick-directory\"")
+                && formRes.body().contains("id=\"btn-create-backup\"")
+                && formRes.body().contains("id=\"bk-filename-preview\"")
+                && formRes.body().contains("id=\"bk-upload-file\"")
+                && formRes.body().contains("id=\"btn-migrar-db\"")
+                && formRes.body().contains("MIGRAR")
+                && formRes.body().contains("id=\"confirm-migrate-modal\"")
+                && formRes.body().contains("/api/v1/system/backup/save")
+                && formRes.body().contains("/api/v1/system/backup/migrate"),
+                "RF-31: GET /backup debe renderizar el formulario JettraFlux de respaldo en directorio y botón MIGRAR");
+        assertFalse(formRes.body().contains("if(event.target===this){JettraFluxModal.close("),
+                "RF-31: El diálogo de confirmación de MIGRAR debe ser estrictamente modal");
+
+        // 2. Seguridad: sin JWT -> 401; con VISITANTE -> 403
+        String visitanteToken = login("visitante", "visita2025");
+        assertEquals(401, HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/save"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"directory\":\"~/saseip-backups\"}")).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(403, HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/save"))
+                        .header("Authorization", "Bearer " + visitanteToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"directory\":\"~/saseip-backups\"}")).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(403, HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/migrate"))
+                        .header("Authorization", "Bearer " + visitanteToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"mode\":\"MERGE\",\"backupJson\":\"{}\"}")).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode());
+
+        // 3. Crear registro PAIS-RF31, generar backup en directorio de disco y verificar sintaxis <base-de-dato><fecha-hora-minutos-segundos>.json
+        String rf31PaisId = "PAIS-RF31";
+        HttpResponse<String> createPais = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"id\":\"" + rf31PaisId + "\",\"codigoIso\":\"R3\",\"nombre\":\"Pais Backup RF31\",\"codigoTelefonico\":\"+593\",\"activo\":true}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createPais.statusCode(), createPais.body());
+
+        java.nio.file.Path backupDir = tempDir.resolve("rf31-backups");
+        HttpResponse<String> saveRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/save"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(Map.of("directory", backupDir.toString()))))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, saveRes.statusCode(), saveRes.body());
+        Map<?, ?> saveMap = JSON.fromJson(saveRes.body(), Map.class);
+        String fileName = String.valueOf(saveMap.get("fileName"));
+        String fullPath = String.valueOf(saveMap.get("fullPath"));
+        assertTrue(fileName.matches("^saseip_lsema_db\\d{14}\\.json$"),
+                "RF-31: El archivo de backup debe seguir la sintaxis <base-de-dato><fecha-hora-minutos-segundos>.json, recibido: " + fileName);
+        java.nio.file.Path backupFile = java.nio.file.Path.of(fullPath);
+        assertTrue(Files.exists(backupFile) && Files.size(backupFile) > 0,
+                "RF-31: El archivo de backup debe quedar guardado en el directorio seleccionado");
+
+        // Listar respaldos del directorio
+        String dirEnc = java.net.URLEncoder.encode(backupDir.toString(), java.nio.charset.StandardCharsets.UTF_8);
+        HttpResponse<String> listRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/files?directory=" + dirEnc))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, listRes.statusCode());
+        assertTrue(listRes.body().contains(fileName), "RF-31: /api/v1/system/backup/files debe listar el archivo generado");
+
+        // 4. Eliminar PAIS-RF31, leer archivo del disco y ejecutar MIGRAR
+        assertEquals(200, HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + rf31PaisId))
+                        .header("Authorization", "Bearer " + adminToken).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(404, HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + rf31PaisId))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode());
+
+        String uploadedFileContent = Files.readString(backupFile);
+        HttpResponse<String> migrateRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/migrate"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(Map.of(
+                                "mode", "MERGE",
+                                "fileName", fileName,
+                                "backupJson", uploadedFileContent))))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, migrateRes.statusCode(), migrateRes.body());
+        assertTrue(migrateRes.body().contains("\"migrated\":true") || migrateRes.body().contains("\"migrated\": true"));
+
+        HttpResponse<String> migratedPais = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + rf31PaisId))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, migratedPais.statusCode(), "RF-31: PAIS-RF31 debe quedar restaurado tras presionar MIGRAR");
+        assertTrue(migratedPais.body().contains("Pais Backup RF31"));
+
+        // Limpiar PAIS-RF31 y verificar Swagger-UI
+        HTTP.send(HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + rf31PaisId))
+                .header("Authorization", "Bearer " + adminToken).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+
+        HttpResponse<String> swg = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, swg.statusCode());
+        assertTrue(swg.body().contains("/api/v1/system/backup/save")
+                && swg.body().contains("/api/v1/system/backup/files")
+                && swg.body().contains("/api/v1/system/backup/migrate"));
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);

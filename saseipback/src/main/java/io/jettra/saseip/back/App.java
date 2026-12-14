@@ -3,6 +3,7 @@ package io.jettra.saseip.back;
 import io.jettra.driver.JettraClient;
 import io.jettra.driver.config.JettraClientConfig;
 import io.jettra.saseip.back.config.ClusterConfigLoader;
+import io.jettra.saseip.back.flux.BackupAdminFluxView;
 import io.jettra.saseip.back.repository.SaseipJettraRepository;
 import io.jettra.saseip.back.repository.TecnicoRestRepository;
 import io.jettra.saseip.back.rest.AcuerdoResource;
@@ -20,6 +21,7 @@ import io.jettra.saseip.back.rest.SaseipCatalogResource;
 import io.jettra.saseip.back.rest.SaseipOperacionesResource;
 import io.jettra.saseip.back.rest.UserAccountResource;
 import io.jettra.saseip.back.service.DataInitializer;
+import io.jettra.saseip.back.service.DatabaseBackupService;
 import io.jettra.saseip.back.service.InformeExcelService;
 import io.jettra.saseip.back.service.RolePermissionService;
 import io.jettra.saseip.back.service.SaseipService;
@@ -29,6 +31,7 @@ import io.jettra.server.core.http.HttpFilter;
 import io.jettra.server.core.security.entity.JRole;
 import io.jettra.server.core.security.entity.JUser;
 import io.jettra.server.flux.FluxModule;
+import io.jettra.server.flux.FluxRenderer;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -54,6 +57,7 @@ public class App {
     private SaseipJettraRepository repository;
     private SaseipService saseipService;
     private RolePermissionService rolePermissionService;
+    private DatabaseBackupService databaseBackupService;
     private InformeExcelService informeService;
     private TecnicoRestRepository tecnicoRestRepository;
 
@@ -92,6 +96,7 @@ public class App {
         this.saseipService = new SaseipService(repository);
         this.rolePermissionService = new RolePermissionService(repository);
         this.rolePermissionService.seedDefaultsIfEmpty();
+        this.databaseBackupService = new DatabaseBackupService(repository, database);
         this.informeService = new InformeExcelService(repository);
         new DataInitializer(repository, saseipService, server.getSecurityService()).seedIfEmpty();
 
@@ -100,7 +105,7 @@ public class App {
 
         int configuredNodes = Math.max(1, io.jettra.store.core.JettraConfigValidator
                 .parseClusterNodes(ClusterConfigLoader.loadClusterProperties()).size());
-        SaseipCatalogResource catalogResource = new SaseipCatalogResource(saseipService, database, configuredNodes);
+        SaseipCatalogResource catalogResource = new SaseipCatalogResource(saseipService, databaseBackupService, database, configuredNodes);
         SaseipOperacionesResource opsResource = new SaseipOperacionesResource(saseipService, informeService);
         PaisResource paisResource = new PaisResource(saseipService);
         ProvinciaResource provinciaResource = new ProvinciaResource(saseipService);
@@ -143,6 +148,18 @@ public class App {
         FluxModule.attach(server)
                 .swagger("/swagger-ui", "SASEIP / LSEMA API (UTP Azuero - saseip_lsema_db)", controllers);
 
+        // 7. RF-31: Formulario web JettraFlux integrado en saseipback para Backup en directorio y Migración (MIGRAR)
+        FluxRenderer fluxRenderer = new FluxRenderer();
+        server.get("/backup", (req, res) -> {
+            BackupAdminFluxView view = new BackupAdminFluxView(
+                    database,
+                    databaseBackupService.getDefaultDirectoryDisplay(),
+                    databaseBackupService.buildBackupFileName(),
+                    SaseipJettraRepository.ALL_BUCKETS.size());
+            res.html(fluxRenderer.render(view, "SASEIPBACK — Backup y Migración de Base de Datos"));
+        });
+        server.get("/backup-restore", (req, res) -> res.header("Location", "/backup").status(302).body(""));
+
         server.get("/", (req, res) -> res.header("Location", "/swagger-ui").status(302).body(""));
         server.get("/docs", (req, res) -> res.header("Location", "/swagger-ui").status(302).body(""));
 
@@ -160,7 +177,9 @@ public class App {
             String method = req.getMethod() != null ? req.getMethod().name() : "";
 
             // Rutas públicas y rutas gestionadas directamente por RestResourceRegistrar (/api/v1/tecnicos)
-            boolean isBackupOrRestore = path.equals("/api/v1/system/backup") || path.equals("/api/v1/system/restore");
+            boolean isBackupOrRestore = path.equals("/api/v1/system/backup")
+                    || path.startsWith("/api/v1/system/backup/")
+                    || path.equals("/api/v1/system/restore");
             boolean isPublic = !path.startsWith("/api/v1/")
                     || (path.startsWith("/api/v1/system/") && !isBackupOrRestore)
                     || path.startsWith("/api/v1/tecnicos")
@@ -254,10 +273,13 @@ public class App {
                                 AcuerdoResource acuerdo, InstitutionResource institution,
                                 CampusResource campus, DepartamentResource departament,
                                 UserAccountResource userAccount, RolePermissionResource rolePermission) {
-        // Sistema, Backup/Restore (RF-27) y perfil del usuario autenticado
+        // Sistema, Backup/Restore/Migrar (RF-27 / RF-31) y perfil del usuario autenticado
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
         server.get("/api/v1/system/backup", cat::exportBackup);
+        server.post("/api/v1/system/backup/save", cat::createBackupOnDisk);
+        server.get("/api/v1/system/backup/files", cat::listBackupFiles);
+        server.post("/api/v1/system/backup/migrate", cat::migrateBackup);
         server.post("/api/v1/system/restore", cat::restoreBackup);
         server.get("/api/v1/usuario/actual", cat::currentUserProfile);
 
@@ -403,6 +425,7 @@ public class App {
         System.out.println(" [SASEIPBACK] UTP Azuero - LSEMA | Java 25+ | DB: " + database);
         System.out.println("==================================================================================");
         System.out.println(" -> Swagger-UI (JettraFlux)     : http://localhost:" + port + "/swagger-ui");
+        System.out.println(" -> Formulario Backup & MIGRAR  : http://localhost:" + port + "/backup");
         System.out.println(" -> Auth JWT (Login)            : http://localhost:" + port + "/api/auth/login");
         System.out.println(" -> Técnicos (@RestRepository)  : http://localhost:" + port + "/api/v1/tecnicos");
         System.out.println(" -> Estructura Institucional    : http://localhost:" + port + "/api/v1/institutions | /campuses | /departaments | /usuarios");

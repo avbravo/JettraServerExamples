@@ -375,3 +375,22 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
   - `DataInitializer` siembra y migra automáticamente las cuentas semilla hacia `roleAssignments` (por ejemplo `saseip.admin` con 1 asignación para acceso directo y `admin` / `operador2` con múltiples asignaciones en distintos departamentos).
   - `GET /api/v1/usuario/actual` devuelve `roleAssignments` enriquecidos con `institutionCode`, `campusName`, `departamentName`, `role` y la etiqueta legible `label` (ej. `UTP — Azuero — LSEMA — ADMINISTRADOR`).
 - **Verificación (`JettraTest`):** `SaseipBackTest.testUserRoleAssignmentsPerDepartamentRf29()` valida creación multi-departamento, rechazo `400` ante departamento duplicado, etiquetas enriquecidas en `/api/v1/usuario/actual` y migración de cuentas semilla.
+
+---
+
+## 21. RF-31: Formulario JettraFlux de Backup en Directorio y Migración (`MIGRAR`) en `saseipback`
+
+- **Formulario Web Integrado (`/backup`, alias `/backup-restore`):**
+  - Construido 100% con componentes **JettraFlux** (`BackupAdminFluxView`) en `saseipback` sin dependencias externas CDN.
+  - **Autenticación Administrativa JWT:** Permite conectarse con credenciales de `ADMINISTRADOR` contra `POST /api/auth/login` para operar de forma segura.
+  - **Creación de Backup en Directorio del Disco:**
+    - Selector / ruta de directorio (`#bk-directory` y botón **📂 Seleccionar Directorio** `#btn-pick-directory`, con soporte para `~` y `$HOME` en el servidor y `showDirectoryPicker()` en navegadores modernos).
+    - Genera el archivo de respaldo con la sintaxis exacta `<base-de-dato><fecha-hora-minutos-segundos>.json` (ej. `saseip_lsema_db20261214142530.json`).
+    - Muestra la vista previa en vivo del nombre de archivo (`#bk-filename-preview`) y lista los respaldos `.json` existentes en el directorio seleccionado (`#bk-files-list`).
+  - **Restauración desde Disco y Botón `MIGRAR`:**
+    - Permite buscar y subir un archivo de respaldo `.json` desde el disco (`#bk-upload-file`), elegir modo `MERGE` o `REPLACE` (`#bk-migrate-mode`) y presionar el botón **`🚀 MIGRAR`** (`#btn-migrar-db`) con diálogo de confirmación estrictamente modal `JettraFluxModal` (`#confirm-migrate-modal`).
+- **Servicio y Endpoints REST (`DatabaseBackupService` / `SaseipCatalogResource`, protegidos exclusivamente para `ADMIN` / `ADMINISTRADOR` y documentados en Swagger-UI):**
+  - `POST /api/v1/system/backup/save`: crea el respaldo `<base-de-dato><yyyyMMddHHmmss>.json` en el directorio especificado y devuelve `fileName`, `fullPath`, `sizeBytes`, `bucketCount` y `totalRecords` (`201 Created`).
+  - `GET /api/v1/system/backup/files?directory=...`: lista los archivos `.json` encontrados en el directorio.
+  - `POST /api/v1/system/backup/migrate`: recibe el respaldo subido desde el disco (`backupJson`, `fileName`, `mode`) y ejecuta la migración hacia `saseip_lsema_db`.
+- **Verificación (`JettraTest`):** `SaseipBackTest.testBackupDirectoryFormAndMigrateRf31()` valida el renderizado de `/backup`, seguridad `401`/`403`, generación en disco cumpliendo `^saseip_lsema_db\d{14}\.json$`, listado del directorio, migración completa con `MIGRAR` (restaurando `PAIS-RF31`) y exposición en `/swagger-ui`.

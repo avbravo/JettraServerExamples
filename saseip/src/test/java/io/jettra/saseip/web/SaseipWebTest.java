@@ -922,8 +922,14 @@ public class SaseipWebTest {
         // sin mostrar Institución, Campus ni Departamento Operativo en el Paso 1)
         assertTrue(loginPage.body().contains("id=\"saseip-login-step1-form\"")
                         && loginPage.body().contains("id=\"login-username\"")
-                        && loginPage.body().contains("id=\"login-password\""),
-                "RF-27: Paso 1 de LoginFluxView debe mostrar Identificador y Contraseña");
+                        && loginPage.body().contains("id=\"login-password\"")
+                        && loginPage.body().contains("id=\"login-btn-consultar\"")
+                        && loginPage.body().contains("id=\"login-roles-panel\"")
+                        && loginPage.body().contains("id=\"login-roles-radio-list\"")
+                        && loginPage.body().contains("id=\"login-role-assignment\"")
+                        && loginPage.body().contains("/login/consultar-roles")
+                        && loginPage.body().contains("saseipLookupLoginRoles(event)"),
+                "RF-30: LoginFluxView debe incluir el formulario username/password y el panel inline de consulta y selección de roles (Institución+Sede+Departamento+Rol)");
         assertFalse(loginPage.body().contains("id=\"login-institution\""),
                 "RF-27: Paso 1 de LoginFluxView no debe mostrar selector de Institución");
         assertFalse(loginPage.body().contains("id=\"login-campus\""),
@@ -1866,20 +1872,60 @@ public class SaseipWebTest {
     @Test
     @DisplayName("RF-27: Backup/Restore JettraFlux y Login en 2 pasos (1 rol -> Dashboard; múltiples roles -> selector Institución/Campus/Departamento/Rol)")
     public void testBackupRestoreAndTwoStepMultiRoleLoginRf27() throws Exception {
-        // 1. Accion-1: Usuario con 1 solo rol (saseip.admin) redirige directamente a /dashboard con cookie
+        // 1. RF-30: Consultar roles desde el formulario de login (POST /login/consultar-roles)
+        HttpResponse<String> badLookup = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login/consultar-roles"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"username\":\"saseip.admin\",\"password\":\"wrong\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, badLookup.statusCode(), "RF-30: Credenciales incorrectas deben retornar 401 al consultar roles");
+        assertTrue(badLookup.body().contains("\"ok\":false") || badLookup.body().contains("\"ok\": false"));
+
+        HttpResponse<String> adminLookup = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login/consultar-roles"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"username\":\"saseip.admin\",\"password\":\"pass123\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, adminLookup.statusCode(), adminLookup.body());
+        assertTrue(adminLookup.body().contains("\"ok\":true") || adminLookup.body().contains("\"ok\": true"));
+        assertTrue(adminLookup.body().contains("UTP — Azuero — LSEMA — ADMINISTRADOR"),
+                "RF-30: /login/consultar-roles debe retornar la lista Institución+Sede+Departamento+Rol para saseip.admin");
+        Map<?, ?> adminLookupMap = new io.jettra.json.JettraJson().fromJson(adminLookup.body(), Map.class);
+        String adminPendingId = String.valueOf(adminLookupMap.get("pendingLoginId"));
+
+        // Iniciar sesión seleccionando el rol retornado en la lista
+        String adminSelEnc = java.net.URLEncoder.encode(
+                "INST-UTP|CAMP-AZUERO|DEPT-AZUERO-LSEMA|ADMINISTRADOR", java.nio.charset.StandardCharsets.UTF_8);
         HttpResponse<String> singleLoginRes = HTTP.send(
                 HttpRequest.newBuilder()
-                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login"))
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login/context"))
                         .header("Content-Type", "application/x-www-form-urlencoded")
-                        .POST(HttpRequest.BodyPublishers.ofString("username=saseip.admin&password=pass123"))
+                        .POST(HttpRequest.BodyPublishers.ofString("pendingLoginId=" + adminPendingId + "&selectedAssignment=" + adminSelEnc))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(302, singleLoginRes.statusCode());
         assertEquals("/dashboard", singleLoginRes.headers().firstValue("Location").orElse(""),
-                "RF-27: Usuario con 1 rol debe redirigir directamente a /dashboard");
+                "RF-30: Tras seleccionar el rol de la lista debe redirigir a /dashboard");
         String adminCookie = singleLoginRes.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
 
-        // 2. Accion-1: Usuario con múltiples roles (multi.user: ADMINISTRADOR + VISITANTE) redirige a /login/context?token=...
+        // 1b. RF-30: Consultar roles vía AJAX para usuario multi-rol (multi.user) devuelve ambas combinaciones
+        HttpResponse<String> multiLookup = HTTP.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://127.0.0.1:" + webPort + "/login/consultar-roles"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"username\":\"multi.user\",\"password\":\"multi2025\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, multiLookup.statusCode(), multiLookup.body());
+        assertTrue(multiLookup.body().contains("UTP — Azuero — LSEMA — ADMINISTRADOR")
+                && multiLookup.body().contains("UTP — Veraguas — FATLAB — VISITANTE"),
+                "RF-30: /login/consultar-roles debe listar todos los roles (Institución+Sede+Departamento+Rol) del usuario");
+
+        // 2. Flujo POST /login (sin JS) también consulta saseipback y muestra la lista en /login/context?token=...
         HttpResponse<String> multiStep1 = HTTP.send(
                 HttpRequest.newBuilder()
                         .uri(URI.create("http://127.0.0.1:" + webPort + "/login"))
@@ -1890,9 +1936,9 @@ public class SaseipWebTest {
         assertEquals(302, multiStep1.statusCode());
         String ctxLoc = multiStep1.headers().firstValue("Location").orElse("");
         assertTrue(ctxLoc.startsWith("/login/context?token="),
-                "RF-27: Usuario con varios roles debe pasar al Paso 2 (/login/context), recibido: " + ctxLoc);
+                "RF-30: POST /login sin selección previa debe mostrar la lista de roles (/login/context), recibido: " + ctxLoc);
         assertTrue(multiStep1.headers().firstValue("Set-Cookie").isEmpty(),
-                "RF-27: No debe emitir cookie de sesión antes de elegir departamento y rol");
+                "RF-30: No debe emitir cookie de sesión antes de seleccionar el rol de la lista");
 
         // 3. Consultar Paso 2 (/login/context?token=...) y verificar lista Institución + Sede + Departamento + Rol (RF-29 Accion-2)
         HttpResponse<String> ctxPage = HTTP.send(
@@ -2021,6 +2067,18 @@ public class SaseipWebTest {
             res = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
         }
         assertEquals(302, res.statusCode());
+        String loc = res.headers().firstValue("Location").orElse("");
+        if (loc.startsWith("/login/context?token=")) {
+            String token = loc.substring("/login/context?token=".length());
+            HttpRequest step2Req = HttpRequest.newBuilder()
+                    .uri(URI.create("http://127.0.0.1:" + webPort + "/login/context"))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString("pendingLoginId=" + token))
+                    .build();
+            HttpResponse<String> step2Res = HTTP.send(step2Req, HttpResponse.BodyHandlers.ofString());
+            assertEquals(302, step2Res.statusCode());
+            return step2Res.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+        }
         return res.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
     }
 
