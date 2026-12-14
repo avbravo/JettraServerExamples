@@ -136,14 +136,17 @@ public class SaseipWebTest {
                             "SUBMENU_CLIENTES", allowCli,
                             "SUBMENU_PAISES", true,
                             "SUBMENU_INFORMES", true,
-                            "SUBMENU_BACKUP", false
+                            "SUBMENU_BACKUP", false,
+                            "SUBMENU_RESTORE", false
                     ),
                     "formPermissions", Map.of(
                             "clientes", Map.of("canRead", allowCli, "canCreate", allowCli, "canEdit", false, "canDelete", false),
                             "paises", Map.of("canRead", true, "canCreate", false, "canEdit", false, "canDelete", false),
                             "informes", Map.of("canRead", true, "canCreate", false, "canEdit", false, "canDelete", false),
                             "permisos", Map.of("canRead", false, "canCreate", false, "canEdit", false, "canDelete", false),
-                            "backup", Map.of("canRead", false, "canCreate", false, "canEdit", false, "canDelete", false)
+                            "backup", Map.of("canRead", false, "canCreate", false, "canEdit", false, "canDelete", false),
+                            "restore", Map.of("canRead", false, "canCreate", false, "canEdit", false, "canDelete", false),
+                            "jwt-status", Map.of("canRead", false, "canCreate", false, "canEdit", false, "canDelete", false)
                     )
             ));
         });
@@ -166,6 +169,20 @@ public class SaseipWebTest {
                             "clientes", List.of(Map.of("id", "CLI-01", "nombreORazonSocial", "Instel Ing S.A.")),
                             "paises", List.of(Map.of("id", "PAIS-PA", "codigoIso", "PA", "nombre", "Panamá"))
                     )
+            ));
+        });
+        mockBackend.post("/api/v1/system/backup/save", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String dir = body != null && body.get("directory") != null ? String.valueOf(body.get("directory")) : "~/saseip-backups";
+            res.status(201).json(Map.of(
+                    "ok", true,
+                    "database", "saseip_lsema_db",
+                    "fileName", "saseip_lsema_db20261214143500.json",
+                    "directory", dir,
+                    "fullPath", dir + "/saseip_lsema_db20261214143500.json",
+                    "bucketCount", 2,
+                    "totalRecords", 3,
+                    "sizeBytes", 512
             ));
         });
         mockBackend.post("/api/v1/system/restore", (req, res) -> {
@@ -1977,11 +1994,21 @@ public class SaseipWebTest {
         assertTrue(multiDash.body().contains("Veraguas") && multiDash.body().contains("FATLAB"),
                 "RF-29: Dashboard debe reflejar el Campus y Departamento de la asignación elegida");
         assertFalse(multiDash.body().contains("id=\"nav-section-organizacion\""),
-                "RF-29: Al elegir la asignación con rol VISITANTE, deben aplicarse los permisos de VISITANTE");
+                "RF-32: Al elegir la asignación con rol VISITANTE, deben ocultarse los menús no permitidos");
+        assertFalse(multiDash.body().contains("href=\"/backup\""),
+                "RF-32: Con rol VISITANTE no debe mostrarse la opción de menú /backup");
+        assertFalse(multiDash.body().contains("href=\"/restore\""),
+                "RF-32: Con rol VISITANTE no debe mostrarse la opción de menú /restore");
+        assertFalse(multiDash.body().contains("href=\"/jwt-status\""),
+                "RF-32: Con rol VISITANTE no debe mostrarse enlace a /jwt-status");
         assertEquals(403, getWithCookie("/backup", multiVisitCookie).statusCode(),
-                "RF-29: Con rol activo VISITANTE no debe poder acceder a /backup");
+                "RF-32: Con rol activo VISITANTE no debe poder acceder a /backup");
+        assertEquals(403, getWithCookie("/restore", multiVisitCookie).statusCode(),
+                "RF-32: Con rol activo VISITANTE no debe poder acceder a /restore");
+        assertEquals(403, getWithCookie("/jwt-status", multiVisitCookie).statusCode(),
+                "RF-32: Con rol activo VISITANTE no debe poder acceder a /jwt-status");
 
-        // 3b. Segundo login de multi.user eligiendo UTP — Azuero — LSEMA — ADMINISTRADOR -> acceso completo
+        // 3b. Segundo login de multi.user eligiendo UTP — Azuero — LSEMA — ADMINISTRADOR -> activa menús y formularios de Backup y Restore
         HttpResponse<String> multiStep1b = HTTP.send(
                 HttpRequest.newBuilder()
                         .uri(URI.create("http://127.0.0.1:" + webPort + "/login"))
@@ -2003,8 +2030,20 @@ public class SaseipWebTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(302, multiStep2b.statusCode());
         String multiAdminCookie = multiStep2b.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+        HttpResponse<String> adminDash = getWithCookie("/dashboard", multiAdminCookie);
+        assertEquals(200, adminDash.statusCode());
+        assertTrue(adminDash.body().contains("id=\"nav-section-backup\"")
+                && adminDash.body().contains("href=\"/backup\"")
+                && adminDash.body().contains("href=\"/restore\""),
+                "RF-32 ACCION-0/1: Con rol seleccionado ADMINISTRADOR deben mostrarse en el menú la sección Backup y Restore con /backup y /restore");
         assertEquals(200, getWithCookie("/backup", multiAdminCookie).statusCode(),
-                "RF-29: Al elegir la asignación con rol ADMINISTRADOR, debe tener acceso a /backup");
+                "RF-32: Al elegir la asignación con rol ADMINISTRADOR, debe tener acceso a /backup");
+        HttpResponse<String> restorePage = getWithCookie("/restore", multiAdminCookie);
+        assertEquals(200, restorePage.statusCode(),
+                "RF-32: Al elegir la asignación con rol ADMINISTRADOR, debe tener acceso a /restore");
+        assertTrue(restorePage.body().contains("action=\"/restore/migrar\"") && restorePage.body().contains("MIGRAR")
+                && restorePage.body().contains("id=\"confirm-restore-modal\""),
+                "RF-32: /restore debe mostrar el formulario de migración con botón MIGRAR y modal estricto");
 
         // 3c. RF-29 Accion-0/1: POST /usuarios con roleAssignmentsJson válido vs departamento duplicado
         String validAssignmentsJson = java.net.URLEncoder.encode(
@@ -2043,15 +2082,20 @@ public class SaseipWebTest {
 
         HttpResponse<String> dlRes = getWithCookie("/backup/descargar", adminCookie);
         assertEquals(200, dlRes.statusCode());
-        assertTrue(dlRes.headers().firstValue("Content-Disposition").orElse("").contains("saseip_backup_"));
+        assertTrue(dlRes.headers().firstValue("Content-Disposition").orElse("").contains("saseip_lsema_db"));
         assertTrue(dlRes.body().contains("SASEIP_JETTRASTORE_BACKUP") && dlRes.body().contains("buckets"));
 
+        HttpResponse<String> saveDirRes = postFormWithCookie("/backup/guardar-directorio", adminCookie,
+                "directory=%7E%2Fsaseip-backups");
+        assertEquals(302, saveDirRes.statusCode());
+        assertTrue(saveDirRes.headers().firstValue("Location").orElse("").startsWith("/backup?ok="));
+
         String encodedJson = java.net.URLEncoder.encode(dlRes.body(), java.nio.charset.StandardCharsets.UTF_8);
-        HttpResponse<String> restoreRes = postFormWithCookie("/backup/restaurar", adminCookie,
+        HttpResponse<String> restoreRes = postFormWithCookie("/restore/migrar", adminCookie,
                 "mode=MERGE&backupJson=" + encodedJson);
         assertEquals(302, restoreRes.statusCode());
-        assertTrue(restoreRes.headers().firstValue("Location").orElse("").startsWith("/backup?ok="),
-                "RF-27: POST /backup/restaurar debe redirigir con ?ok=, recibido: " + restoreRes.headers().firstValue("Location").orElse(""));
+        assertTrue(restoreRes.headers().firstValue("Location").orElse("").startsWith("/restore?ok="),
+                "RF-32: POST /restore/migrar debe redirigir con ?ok=, recibido: " + restoreRes.headers().firstValue("Location").orElse(""));
     }
 
     private static String loginAndGetCookie(String user, String pass) throws Exception {

@@ -35,8 +35,19 @@ public record EffectivePermissions(
         return new EffectivePermissions(false, true, Map.of(), Map.of(), Map.of());
     }
 
+    public static EffectivePermissions denyAll() {
+        return new EffectivePermissions(true, false, Map.of(), Map.of(), Map.of());
+    }
+
     public static EffectivePermissions fromMap(Map<String, Object> raw) {
-        if (raw == null || raw.isEmpty() || raw.containsKey("error") || !raw.containsKey("menuAccess")) {
+        if (raw == null || raw.isEmpty()) {
+            return allowAll();
+        }
+        // RF-32 ACCION-1 (fail-closed): si el backend respondió un error de autorización, denegar menús y formularios
+        if (raw.containsKey("error")) {
+            return denyAll();
+        }
+        if (!raw.containsKey("menuAccess")) {
             return allowAll();
         }
         boolean superAdmin = Boolean.TRUE.equals(raw.get("superAdmin"));

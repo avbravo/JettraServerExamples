@@ -35,7 +35,8 @@ public final class PageSyncSupport {
             Map.entry("acuerdos", AcuerdosFluxView.class),
             Map.entry("categoriaensayo", CategoriaEnsayoFluxView.class),
             Map.entry("permisos", PermisosFluxView.class),
-            Map.entry("backup", BackupRestoreFluxView.class)
+            Map.entry("backup", BackupRestoreFluxView.class),
+            Map.entry("restore", BackupRestoreFluxView.class)
     );
 
     private static final Map<String, String> LAST_ACTOR_USERNAME = new ConcurrentHashMap<>();

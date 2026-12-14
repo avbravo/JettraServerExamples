@@ -1,5 +1,5 @@
 [
-  {"activo":true,"paisId":"PAIS-PA","id":"PROV-HE","_version":1,"_updatedAt":"2026-12-12T18:49:33.882522377Z","codigo":"06","nombre":"Herrera","_id":"PROV-HE"},
-  {"activo":true,"paisId":"PAIS-PA","id":"PROV-PA","_version":1,"_updatedAt":"2026-12-12T18:49:34.002638108Z","codigo":"08","nombre":"Panamá","_id":"PROV-PA"},
-  {"activo":true,"paisId":"PAIS-PA","id":"PROV-LS","_version":1,"_updatedAt":"2026-12-12T18:49:33.761316062Z","codigo":"07","nombre":"Los Santos","_id":"PROV-LS"}
+  {"activo":true,"paisId":"PAIS-PA","id":"PROV-HE","_updatedAt":"2026-12-14T20:05:20.575282519Z","_version":1,"codigo":"06","nombre":"Herrera","_id":"PROV-HE"},
+  {"activo":true,"paisId":"PAIS-PA","id":"PROV-PA","_updatedAt":"2026-12-14T20:05:20.793338038Z","_version":1,"codigo":"08","nombre":"Panamá","_id":"PROV-PA"},
+  {"activo":true,"paisId":"PAIS-PA","id":"PROV-LS","_updatedAt":"2026-12-14T20:05:21.018955107Z","_version":1,"codigo":"07","nombre":"Los Santos","_id":"PROV-LS"}
 ]

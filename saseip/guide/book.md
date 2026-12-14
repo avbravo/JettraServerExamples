@@ -398,3 +398,17 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
   4. El usuario selecciona el rol con el que desea iniciar sesión y pulsa **🔒 Iniciar Sesión con Rol Seleccionado** (`POST /login/context`), ingresando al `/dashboard` con esa Institución, Sede, Departamento y Rol activos y sus permisos efectivos correspondientes.
   5. Si el cliente no ejecuta JavaScript, `POST /login` ofrece el respaldo completo redirigiendo a `/login/context?token=...` con la misma lista seleccionable.
 - **Verificación (`JettraTest`):** `SaseipWebTest` verifica el renderizado del panel inline en `/login`, el rechazo `401` ante credenciales inválidas en `POST /login/consultar-roles`, el listado de roles para usuarios de 1 o múltiples roles y el inicio de sesión efectivo en `/login/context`.
+
+---
+
+## 29. RF-32: Opciones de Menú Backup/Restore y Activación Estricta por Perfil del Rol Seleccionado
+
+- **Acción-0 — Opciones de Menú para Backup y Restore (`SaseipLayoutView`, `BackupRestoreFluxView`, `App`):**
+  - En el menú izquierdo se expone la sección colapsable dedicada **💾 Backup y Restore** (`#nav-section-backup`) y las pestañas rápidas superiores **💾 Backup** y **♻️ Restore** con las dos opciones diferenciadas:
+    - **💾 Backup de BD** (`/backup`, `SUBMENU_BACKUP`): creación de backup en directorio (`<base-de-dato><fecha-hora-minutos-segundos>.json`) y descarga `.json`.
+    - **♻️ Restore / Migrar BD** (`/restore`, `SUBMENU_RESTORE`): carga de respaldo desde disco y ejecución con botón **`🚀 MIGRAR`** (`POST /restore/migrar`) con diálogo estrictamente modal.
+  - Bajo **🔐 Backend JWT** (`MENU_BACKEND`) se añade el acceso **🗄️ Backup & Migrar (Backend)** apuntando al formulario de `saseipback` (`/backup`), visible solo si el rol tiene permiso sobre `backup` o `restore`.
+- **Acción-1 — Activación Estricta por Perfil del Rol Seleccionado (`SaseipLayoutView`, `DashboardFluxView`, `EffectivePermissions`, `App`):**
+  - `SaseipLayoutView.permittedLink(...)` valida conjuntamente `hasSubmenuAccess(submenuCode)` y `canRead(formCode)` para el rol seleccionado en sesión (`session.primaryRole()`).
+  - Los enlaces de la barra superior (`/jwt-status`) y las tarjetas del Dashboard (`/backup`, `/restore`, `/jwt-status`, etc.) se activan **únicamente** si el rol seleccionado posee ese permiso; `EffectivePermissions.fromMap` aplica comportamiento **fail-closed** (`denyAll()`) ante errores de autorización y `App.withSession` responde `403 Acceso Denegado` ante cualquier acceso directo a rutas no autorizadas (`/backup`, `/restore`, `/jwt-status`, `/permisos`, etc.).
+- **Verificación (`JettraTest`):** `SaseipWebTest` valida que un usuario multi-rol al elegir `VISITANTE` no visualiza `/backup`, `/restore` ni `/jwt-status` y recibe `403` en acceso directo, mientras que al elegir `ADMINISTRADOR` activa ambos menús y opera `/backup`, `/backup/guardar-directorio`, `/restore` y `/restore/migrar`.

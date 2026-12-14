@@ -67,17 +67,30 @@ public final class DashboardFluxView {
                     SaseipMessages.get("dashboard.card.informes.title"),
                     SaseipMessages.format("dashboard.card.informes.desc", session.username())));
         }
+        if (PermissionContext.canRead("backup")) {
+            moduleCards.add(navModuleCard(
+                    "/backup",
+                    "💾",
+                    SaseipMessages.get("backup.export.title"),
+                    SaseipMessages.get("backup.export.sub")));
+        }
+        if (PermissionContext.canRead("restore")) {
+            moduleCards.add(navModuleCard(
+                    "/restore",
+                    "♻️",
+                    SaseipMessages.get("backup.restore.title"),
+                    SaseipMessages.get("backup.restore.sub")));
+        }
         Widget cardsGrid = moduleCards.isEmpty()
                 ? Div.of()
                 : Div.of(moduleCards.toArray(new Widget[0]))
                         .modifier(new Modifier().cssClass("saseip-grid-3").style("margin-bottom: 1.25rem;"));
 
         boolean jwtValid = jwtMe != null && !jwtMe.containsKey("error") && jwtMe.get("username") != null;
+        boolean canViewJwtStatus = PermissionContext.canRead("jwt-status");
         Widget jwtMessage;
         if (jwtValid) {
-            Link detailLink = Link.of("/jwt-status", SaseipMessages.get("dashboard.jwt.ok.detail_link"));
-            detailLink.modifier(new Modifier().style("color: var(--primary); font-weight: 700; text-decoration: none;"));
-            jwtMessage = Div.of(
+            List<Widget> jwtParts = new ArrayList<>(List.of(
                     Span.of("🔐 "),
                     SaseipFluxUi.bold(SaseipMessages.get("dashboard.jwt.ok.title")),
                     Span.of(SaseipMessages.get("dashboard.jwt.ok.valid_for")),
@@ -85,21 +98,29 @@ public final class DashboardFluxView {
                     Span.of(SaseipMessages.get("dashboard.jwt.ok.in")),
                     SaseipFluxUi.monoBold(backendUrl),
                     Span.of(SaseipMessages.get("dashboard.jwt.ok.sessions")),
-                    SaseipFluxUi.bold(String.valueOf(activeSessions)),
-                    Span.of(" • "),
-                    detailLink
-            );
+                    SaseipFluxUi.bold(String.valueOf(activeSessions))
+            ));
+            if (canViewJwtStatus) {
+                Link detailLink = Link.of("/jwt-status", SaseipMessages.get("dashboard.jwt.ok.detail_link"));
+                detailLink.modifier(new Modifier().style("color: var(--primary); font-weight: 700; text-decoration: none;"));
+                jwtParts.add(Span.of(" • "));
+                jwtParts.add(detailLink);
+            }
+            jwtMessage = Div.of(jwtParts.toArray(new Widget[0]));
         } else {
-            Link diagLink = Link.of("/jwt-status", SaseipMessages.get("dashboard.jwt.warn.diag_link"));
-            diagLink.modifier(new Modifier().style("color: var(--warning); font-weight: 700; text-decoration: none;"));
-            jwtMessage = Div.of(
+            List<Widget> warnParts = new ArrayList<>(List.of(
                     Span.of("⚠️ "),
                     SaseipFluxUi.bold(SaseipMessages.get("dashboard.jwt.warn.title")),
                     Span.of(SaseipMessages.get("dashboard.jwt.warn.check")),
-                    SaseipFluxUi.monoBold(backendUrl),
-                    Span.of(" • "),
-                    diagLink
-            );
+                    SaseipFluxUi.monoBold(backendUrl)
+            ));
+            if (canViewJwtStatus) {
+                Link diagLink = Link.of("/jwt-status", SaseipMessages.get("dashboard.jwt.warn.diag_link"));
+                diagLink.modifier(new Modifier().style("color: var(--warning); font-weight: 700; text-decoration: none;"));
+                warnParts.add(Span.of(" • "));
+                warnParts.add(diagLink);
+            }
+            jwtMessage = Div.of(warnParts.toArray(new Widget[0]));
         }
 
         Widget sipafNote = SaseipFluxUi.muted(SaseipMessages.get("dashboard.sipaf.note"));

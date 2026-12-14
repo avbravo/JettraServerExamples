@@ -2,6 +2,7 @@ package io.jettra.saseip.back.rest;
 
 import io.jettra.rest.annotations.*;
 import io.jettra.rest.annotations.accreditation.RolesAllowed;
+import io.jettra.saseip.back.repository.SaseipJettraRepository;
 import io.jettra.saseip.back.service.RolePermissionService;
 import io.jettra.saseip.back.util.DomainMapper;
 import io.jettra.saseip.domain.EffectivePermissionsResponse;
@@ -9,6 +10,8 @@ import io.jettra.saseip.domain.MatrizPermisosResponse;
 import io.jettra.saseip.domain.RolRecord;
 import io.jettra.saseip.domain.RoleDefinition;
 import io.jettra.saseip.domain.RolePermissionMatrix;
+import io.jettra.saseip.domain.UserAccount;
+import io.jettra.saseip.domain.UserRoleAssignment;
 import io.jettra.server.core.http.HttpRequest;
 import io.jettra.server.core.http.HttpResponse;
 import io.jettra.server.core.security.entity.JRole;
@@ -32,9 +35,15 @@ import java.util.NoSuchElementException;
 public class RolePermissionResource {
 
     private final RolePermissionService permissionService;
+    private final SaseipJettraRepository repository;
 
     public RolePermissionResource(RolePermissionService permissionService) {
+        this(permissionService, null);
+    }
+
+    public RolePermissionResource(RolePermissionService permissionService, SaseipJettraRepository repository) {
         this.permissionService = permissionService;
+        this.repository = repository;
     }
 
     @GET
@@ -190,23 +199,46 @@ public class RolePermissionResource {
     public void effective(HttpRequest req, HttpResponse res) {
         JUser user = (JUser) req.getAttribute("currentUser");
         String username = (user != null && user.username() != null) ? user.username() : "";
-        List<String> roles = new ArrayList<>();
+        java.util.Set<String> allUserRoles = new java.util.LinkedHashSet<>();
         if (user != null && user.jRoles() != null) {
             for (JRole r : user.jRoles()) {
                 if (r != null && r.name() != null && !r.name().isBlank()) {
-                    roles.add(r.name().trim());
+                    allUserRoles.add(r.name().trim());
                 }
             }
         }
-        // RF-27: Si el usuario multi-rol seleccionó un activeRole en el login, resolver permisos para ese rol específico
+        // RF-29 / RF-32: Incorporar también los roles asignados en UserAccount.roleAssignments y UserAccount.roles
+        if (repository != null && !username.isBlank()) {
+            UserAccount ua = repository.findUserAccountByUsername(username);
+            if (ua != null) {
+                if (ua.roles() != null) {
+                    for (String r : ua.roles()) {
+                        if (r != null && !r.isBlank()) allUserRoles.add(r.trim());
+                    }
+                }
+                if (ua.roleAssignments() != null) {
+                    for (UserRoleAssignment a : ua.roleAssignments()) {
+                        if (a != null && !a.role().isBlank()) allUserRoles.add(a.role().trim());
+                    }
+                }
+            }
+        }
+
+        List<String> roles = new ArrayList<>(allUserRoles);
+        // RF-27 / RF-32 ACCION-1: Si el usuario seleccionó un activeRole en el login,
+        // activar menús y formularios ESTRICTAMENTE según ese perfil seleccionado.
         String activeRole = req.getQueryParam("activeRole");
         String resolvedActiveRole = null;
         if (activeRole != null && !activeRole.isBlank()) {
             String normActive = RolePermissionService.normalizeRole(activeRole);
-            boolean belongsToUser = roles.stream().anyMatch(r -> RolePermissionService.normalizeRole(r).equals(normActive))
-                    || ("ADMINISTRADOR".equals(normActive) && roles.stream().anyMatch(r -> "ADMIN".equalsIgnoreCase(r)));
+            boolean belongsToUser = allUserRoles.stream().anyMatch(r -> RolePermissionService.normalizeRole(r).equals(normActive))
+                    || ("ADMINISTRADOR".equals(normActive) && allUserRoles.stream().anyMatch(r -> "ADMIN".equalsIgnoreCase(r)));
             if (belongsToUser) {
                 roles = List.of(normActive);
+                resolvedActiveRole = normActive;
+            } else {
+                // Fail-closed: si solicita un rol que no le pertenece, no escalar permisos
+                roles = List.of();
                 resolvedActiveRole = normActive;
             }
         }

@@ -1,6 +1,6 @@
 [
-  {"activo":true,"id":"CORR-LV","_version":1,"_updatedAt":"2026-12-12T18:49:34.733443037Z","distritoId":"DIST-LS","codigo":"070301","nombre":"La Villa de Los Santos","_id":"CORR-LV"},
-  {"activo":true,"id":"CORR-CHC","_version":1,"_updatedAt":"2026-12-12T18:49:34.865192613Z","distritoId":"DIST-CH","codigo":"060101","nombre":"Chitré Cabecera","_id":"CORR-CHC"},
-  {"activo":true,"id":"CORR-BEL","_version":1,"_updatedAt":"2026-12-12T18:49:34.995211482Z","distritoId":"DIST-PA","codigo":"080802","nombre":"Bella Vista","_id":"CORR-BEL"},
-  {"activo":true,"id":"CORR-LTC","_version":1,"_updatedAt":"2026-12-12T18:49:34.612839687Z","distritoId":"DIST-LT","codigo":"070201","nombre":"Las Tablas Cabecera","_id":"CORR-LTC"}
+  {"activo":true,"id":"CORR-LV","_updatedAt":"2026-12-14T20:05:22.434833376Z","_version":1,"distritoId":"DIST-LS","codigo":"070301","nombre":"La Villa de Los Santos","_id":"CORR-LV"},
+  {"activo":true,"id":"CORR-CHC","_updatedAt":"2026-12-14T20:05:22.648796678Z","_version":1,"distritoId":"DIST-CH","codigo":"060101","nombre":"Chitré Cabecera","_id":"CORR-CHC"},
+  {"activo":true,"id":"CORR-BEL","_updatedAt":"2026-12-14T20:05:22.874803970Z","_version":1,"distritoId":"DIST-PA","codigo":"080802","nombre":"Bella Vista","_id":"CORR-BEL"},
+  {"activo":true,"id":"CORR-LTC","_updatedAt":"2026-12-14T20:05:23.111291725Z","_version":1,"distritoId":"DIST-LT","codigo":"070201","nombre":"Las Tablas Cabecera","_id":"CORR-LTC"}
 ]

@@ -1,10 +1,10 @@
 [
-  {"descripcion":"Percolación","activo":true,"id":"CAT-04","_version":1,"_updatedAt":"2026-12-12T18:49:35.625166316Z","codigo":"PERCOLACION","_id":"CAT-04"},
-  {"descripcion":"Concreto","activo":true,"id":"CAT-05","_version":1,"_updatedAt":"2026-12-12T18:49:35.738173570Z","codigo":"CONCRETO","_id":"CAT-05"},
-  {"descripcion":"Compresión a bloques, cilindros y viguetas","activo":true,"id":"CAT-02","_version":1,"_updatedAt":"2026-12-12T18:49:35.392425910Z","codigo":"COMPRESION_BLOQUES_CILINDROS_VIGUETAS","_id":"CAT-02"},
-  {"descripcion":"Materiales","activo":true,"id":"CAT-06","_version":1,"_updatedAt":"2026-12-12T18:49:35.859740823Z","codigo":"MATERIALES","_id":"CAT-06"},
-  {"descripcion":"Otros","activo":true,"id":"CAT-08","_version":1,"_updatedAt":"2026-12-12T18:49:36.085274977Z","codigo":"OTROS","_id":"CAT-08"},
-  {"descripcion":"Suelo, subrasantes, sub_base y base","activo":true,"id":"CAT-03","_version":1,"_updatedAt":"2026-12-12T18:49:35.511469324Z","codigo":"SUELO_SUBRASANTES_SUB_BASE_BASE","_id":"CAT-03"},
-  {"descripcion":"Capacidad de Soporte de Suelo","activo":true,"id":"CAT-01","_version":1,"_updatedAt":"2026-12-12T18:49:35.247838864Z","codigo":"CAPACIDAD_SOPORTE_SUELO","_id":"CAT-01"},
-  {"descripcion":"Agrimensura","activo":true,"id":"CAT-07","_version":1,"_updatedAt":"2026-12-12T18:49:35.971173814Z","codigo":"AGRIMENSURA","_id":"CAT-07"}
+  {"descripcion":"Percolación","activo":true,"id":"CAT-04","_updatedAt":"2026-12-14T20:05:25.177595368Z","_version":1,"codigo":"PERCOLACION","_id":"CAT-04"},
+  {"descripcion":"Concreto","activo":true,"id":"CAT-05","_updatedAt":"2026-12-14T20:05:25.377604658Z","_version":1,"codigo":"CONCRETO","_id":"CAT-05"},
+  {"descripcion":"Compresión a bloques, cilindros y viguetas","activo":true,"id":"CAT-02","_updatedAt":"2026-12-14T20:05:25.596678410Z","_version":1,"codigo":"COMPRESION_BLOQUES_CILINDROS_VIGUETAS","_id":"CAT-02"},
+  {"descripcion":"Materiales","activo":true,"id":"CAT-06","_updatedAt":"2026-12-14T20:05:25.807700617Z","_version":1,"codigo":"MATERIALES","_id":"CAT-06"},
+  {"descripcion":"Otros","activo":true,"id":"CAT-08","_updatedAt":"2026-12-14T20:05:26.026090550Z","_version":1,"codigo":"OTROS","_id":"CAT-08"},
+  {"descripcion":"Suelo, subrasantes, sub_base y base","activo":true,"id":"CAT-03","_updatedAt":"2026-12-14T20:05:26.235844523Z","_version":1,"codigo":"SUELO_SUBRASANTES_SUB_BASE_BASE","_id":"CAT-03"},
+  {"descripcion":"Capacidad de Soporte de Suelo","activo":true,"id":"CAT-01","_updatedAt":"2026-12-14T20:05:26.450281508Z","_version":1,"codigo":"CAPACIDAD_SOPORTE_SUELO","_id":"CAT-01"},
+  {"descripcion":"Agrimensura","activo":true,"id":"CAT-07","_updatedAt":"2026-12-14T20:05:26.661922276Z","_version":1,"codigo":"AGRIMENSURA","_id":"CAT-07"}
 ]

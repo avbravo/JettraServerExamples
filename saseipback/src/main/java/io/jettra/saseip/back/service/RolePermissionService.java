@@ -175,8 +175,15 @@ public class RolePermissionService {
         seedRole(new RoleDefinition("TECNICO_ANALISTA", "TECNICO_ANALISTA",
                 "Consulta técnica y soporte de laboratorio y órdenes de trabajo.", true, true));
 
-        if (repository.findRolePermissionMatrixByRoleId("ADMINISTRADOR") == null) {
+        RolePermissionMatrix existingAdmin = repository.findRolePermissionMatrixByRoleId("ADMINISTRADOR");
+        if (existingAdmin == null) {
             repository.saveRolePermissionMatrix(buildDefaultAdminMatrix("ADMINISTRADOR"));
+        } else {
+            boolean hasBackupSub = existingAdmin.submenus().stream().anyMatch(s -> "SUBMENU_BACKUP".equals(s.submenuCode()));
+            boolean hasRestoreSub = existingAdmin.submenus().stream().anyMatch(s -> "SUBMENU_RESTORE".equals(s.submenuCode()));
+            if (!hasBackupSub || !hasRestoreSub) {
+                repository.saveRolePermissionMatrix(alignMatrixWithCatalog(existingAdmin));
+            }
         }
         if (repository.findRolePermissionMatrixByRoleId("VISITANTE") == null) {
             repository.saveRolePermissionMatrix(buildDefaultVisitanteMatrix());
@@ -426,6 +433,7 @@ public class RolePermissionService {
     }
 
     private RolePermissionMatrix alignMatrixWithCatalog(RolePermissionMatrix raw) {
+        boolean isAdminRole = "ADMINISTRADOR".equalsIgnoreCase(raw.roleId()) || "ADMIN".equalsIgnoreCase(raw.roleId());
         Map<String, Boolean> mMap = new HashMap<>();
         for (MenuPermission mp : raw.menus()) mMap.put(mp.menuCode(), mp.menuAccess());
         Map<String, Boolean> sMap = new HashMap<>();
@@ -436,9 +444,15 @@ public class RolePermissionService {
         List<MenuPermission> menus = new ArrayList<>();
         List<SubmenuPermission> submenus = new ArrayList<>();
         for (MenuResource m : menuCatalog) {
-            menus.add(new MenuPermission(m.menuCode(), Boolean.TRUE.equals(mMap.get(m.menuCode()))));
+            boolean menuAllowed = mMap.containsKey(m.menuCode())
+                    ? Boolean.TRUE.equals(mMap.get(m.menuCode()))
+                    : isAdminRole;
+            menus.add(new MenuPermission(m.menuCode(), menuAllowed));
             for (SubmenuResource s : m.submenus()) {
-                submenus.add(new SubmenuPermission(s.submenuCode(), m.menuCode(), Boolean.TRUE.equals(sMap.get(s.submenuCode()))));
+                boolean subAllowed = sMap.containsKey(s.submenuCode())
+                        ? Boolean.TRUE.equals(sMap.get(s.submenuCode()))
+                        : isAdminRole;
+                submenus.add(new SubmenuPermission(s.submenuCode(), m.menuCode(), subAllowed));
             }
         }
 
@@ -452,6 +466,10 @@ public class RolePermissionService {
                         f.supportsCrud() && existing.canCreate(),
                         f.supportsCrud() && existing.canEdit(),
                         f.supportsCrud() && existing.canDelete()));
+            } else if (isAdminRole) {
+                forms.add(new FormPermission(
+                        f.formCode(), f.menuCode(), f.submenuCode(),
+                        true, f.supportsCrud(), f.supportsCrud(), f.supportsCrud()));
             } else {
                 forms.add(FormPermission.denied(f.formCode(), f.menuCode(), f.submenuCode()));
             }
@@ -494,10 +512,12 @@ public class RolePermissionService {
         List<SubmenuPermission> subs = menuCatalog.stream()
                 .flatMap(m -> m.submenus().stream().map(s ->
                         new SubmenuPermission(s.submenuCode(), m.menuCode(),
-                                !"SUBMENU_PERMISOS".equals(s.submenuCode()) && !"SUBMENU_BACKUP".equals(s.submenuCode()))))
+                                !"SUBMENU_PERMISOS".equals(s.submenuCode())
+                                        && !"SUBMENU_BACKUP".equals(s.submenuCode())
+                                        && !"SUBMENU_RESTORE".equals(s.submenuCode()))))
                 .toList();
         List<FormPermission> forms = formCatalog.stream()
-                .map(f -> ("permisos".equals(f.formCode()) || "backup".equals(f.formCode()))
+                .map(f -> ("permisos".equals(f.formCode()) || "backup".equals(f.formCode()) || "restore".equals(f.formCode()))
                         ? FormPermission.denied(f.formCode(), f.menuCode(), f.submenuCode())
                         : new FormPermission(f.formCode(), f.menuCode(), f.submenuCode(),
                         true, f.supportsCrud(), f.supportsCrud(), f.supportsCrud()))
@@ -511,10 +531,12 @@ public class RolePermissionService {
         List<SubmenuPermission> subs = menuCatalog.stream()
                 .flatMap(m -> m.submenus().stream().map(s ->
                         new SubmenuPermission(s.submenuCode(), m.menuCode(),
-                                !"SUBMENU_PERMISOS".equals(s.submenuCode()) && !"SUBMENU_BACKUP".equals(s.submenuCode()))))
+                                !"SUBMENU_PERMISOS".equals(s.submenuCode())
+                                        && !"SUBMENU_BACKUP".equals(s.submenuCode())
+                                        && !"SUBMENU_RESTORE".equals(s.submenuCode()))))
                 .toList();
         List<FormPermission> forms = formCatalog.stream()
-                .map(f -> ("permisos".equals(f.formCode()) || "backup".equals(f.formCode()))
+                .map(f -> ("permisos".equals(f.formCode()) || "backup".equals(f.formCode()) || "restore".equals(f.formCode()))
                         ? FormPermission.denied(f.formCode(), f.menuCode(), f.submenuCode())
                         : new FormPermission(f.formCode(), f.menuCode(), f.submenuCode(),
                         true, f.supportsCrud(), f.supportsCrud(), f.supportsCrud()))
@@ -546,7 +568,8 @@ public class RolePermissionService {
                         new SubmenuResource("SUBMENU_DEPARTAMENTS", MENU_ORGANIZACION, "Departamentos", "/departaments", "departaments"),
                         new SubmenuResource("SUBMENU_USUARIOS", MENU_ORGANIZACION, "Usuarios y Roles", "/usuarios", "usuarios"),
                         new SubmenuResource("SUBMENU_PERMISOS", MENU_ORGANIZACION, "Permisos por Rol", "/permisos", "permisos"),
-                        new SubmenuResource("SUBMENU_BACKUP", MENU_ORGANIZACION, "Backup y Restore", "/backup", "backup")
+                        new SubmenuResource("SUBMENU_BACKUP", MENU_ORGANIZACION, "Backup de Base de Datos", "/backup", "backup"),
+                        new SubmenuResource("SUBMENU_RESTORE", MENU_ORGANIZACION, "Restore / Migrar BD", "/restore", "restore")
                 )),
                 new MenuResource(MENU_OPERACION_LSEMA, "general", "MENU OPERACION LSEMA", List.of(
                         new SubmenuResource("SUBMENU_DASHBOARD", MENU_OPERACION_LSEMA, "Inicio / Dashboard", "/dashboard", "dashboard"),

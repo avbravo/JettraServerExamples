@@ -1867,6 +1867,59 @@ public class SaseipBackTest {
                 && swg.body().contains("/api/v1/system/backup/migrate"));
     }
 
+    @Test
+    @DisplayName("RF-32: Menús de Backup/Restore en catálogo y activación estricta de menús/formularios según rol seleccionado (?activeRole=)")
+    public void testMenuAndFormProfileEnforcementRf32() throws Exception {
+        // 1. Catálogo incluye SUBMENU_BACKUP (/backup) y SUBMENU_RESTORE (/restore)
+        HttpResponse<String> catRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/catalogo"))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, catRes.statusCode());
+        assertTrue(catRes.body().contains("SUBMENU_BACKUP") && catRes.body().contains("SUBMENU_RESTORE"),
+                "RF-32: El catálogo de permisos debe registrar SUBMENU_BACKUP y SUBMENU_RESTORE");
+
+        // 2. Usuario multi-rol (admin = ADMINISTRADOR + JEFE_LABORATORIO):
+        //    - Con ?activeRole=ADMINISTRADOR -> backup y restore habilitados
+        //    - Con ?activeRole=JEFE_LABORATORIO -> backup y restore deshabilitados
+        String multiAdminToken = login("admin", "admin");
+        HttpResponse<String> effAdmin = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/efectivos?activeRole=ADMINISTRADOR"))
+                        .header("Authorization", "Bearer " + multiAdminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, effAdmin.statusCode());
+        Map<?, ?> effAdminMap = JSON.fromJson(effAdmin.body(), Map.class);
+        Map<?, ?> adminSubs = io.jettra.saseip.back.util.DomainMapper.asMap(effAdminMap.get("submenuAccess"));
+        assertEquals(true, adminSubs.get("SUBMENU_BACKUP"), "RF-32: ADMINISTRADOR debe tener SUBMENU_BACKUP activo");
+        assertEquals(true, adminSubs.get("SUBMENU_RESTORE"), "RF-32: ADMINISTRADOR debe tener SUBMENU_RESTORE activo");
+
+        HttpResponse<String> effJefe = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/efectivos?activeRole=JEFE_LABORATORIO"))
+                        .header("Authorization", "Bearer " + multiAdminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, effJefe.statusCode());
+        Map<?, ?> effJefeMap = JSON.fromJson(effJefe.body(), Map.class);
+        Map<?, ?> jefeSubs = io.jettra.saseip.back.util.DomainMapper.asMap(effJefeMap.get("submenuAccess"));
+        Map<?, ?> jefeForms = io.jettra.saseip.back.util.DomainMapper.asMap(effJefeMap.get("formPermissions"));
+        assertEquals(false, jefeSubs.get("SUBMENU_BACKUP"), "RF-32: JEFE_LABORATORIO no debe activar SUBMENU_BACKUP");
+        assertEquals(false, jefeSubs.get("SUBMENU_RESTORE"), "RF-32: JEFE_LABORATORIO no debe activar SUBMENU_RESTORE");
+        assertEquals(false, io.jettra.saseip.back.util.DomainMapper.asMap(jefeForms.get("backup")).get("canRead"));
+        assertEquals(false, io.jettra.saseip.back.util.DomainMapper.asMap(jefeForms.get("restore")).get("canRead"));
+
+        // 3. Fail-closed: si VISITANTE intenta forzar ?activeRole=ADMINISTRADOR, no escala privilegios (todos los menús en false)
+        String visitanteToken = login("visitante", "visita2025");
+        HttpResponse<String> forged = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/efectivos?activeRole=ADMINISTRADOR"))
+                        .header("Authorization", "Bearer " + visitanteToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, forged.statusCode());
+        Map<?, ?> forgedMap = JSON.fromJson(forged.body(), Map.class);
+        assertEquals(false, forgedMap.get("superAdmin"), "RF-32: Un rol no asignado al usuario nunca debe otorgar superAdmin");
+        Map<?, ?> forgedMenus = io.jettra.saseip.back.util.DomainMapper.asMap(forgedMap.get("menuAccess"));
+        assertEquals(false, forgedMenus.get("MENU_ORGANIZACION"), "RF-32: Rol forjado debe denegar todos los menús (fail-closed)");
+        assertEquals(false, forgedMenus.get("MENU_OPERACION_LSEMA"));
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);

@@ -386,13 +386,27 @@ public class App {
             res.json(apiClient.getEffectivePermissions(session.jwtToken(), activeRole));
         }));
 
-        // ---- RF-27 Accion-0: Backup y Restore de Base de Datos (JettraStore) ----
+        // ---- RF-27 / RF-31 / RF-32: Backup y Restore / Migrar de Base de Datos (JettraStore) ----
         server.get("/backup", (req, res) -> withSession(req, res, session -> {
             EffectivePermissions perms = getRequestPermissions(req);
             Map<String, Object> preview = apiClient.exportBackup(session.jwtToken());
-            boolean canRestore = perms.superAdmin() || perms.canCreate("backup") || perms.canEdit("backup");
+            boolean canRestore = perms.superAdmin() || perms.canCreate("restore") || perms.canEdit("restore")
+                    || perms.canCreate("backup") || perms.canEdit("backup");
             Widget content = BackupRestoreFluxView.buildBackupRestore(preview, canRestore);
-            renderPage(res, "Backup y Restore de Base de Datos", "backup", session, req, content);
+            renderPage(res, "Backup de Base de Datos", "backup", session, req, content);
+        }));
+
+        server.post("/backup/guardar-directorio", (req, res) -> withSession(req, res, session -> {
+            Map<String, List<String>> form = parseForm(req);
+            String directory = first(form, "directory", "~/saseip-backups");
+            Map<String, Object> result = apiClient.saveBackupToDirectory(session.jwtToken(), directory);
+            if (result != null && result.containsKey("error")) {
+                redirectError(res, "/backup", String.valueOf(result.get("error")));
+                return;
+            }
+            String fullPath = result != null ? String.valueOf(result.getOrDefault("fullPath", "")) : "";
+            Object total = result != null ? result.getOrDefault("totalRecords", 0) : 0;
+            redirect(res, "/backup?ok=" + enc("Backup creado en disco: " + fullPath + " (" + total + " registros)."));
         }));
 
         server.get("/backup/descargar", (req, res) -> withSession(req, res, session -> {
@@ -402,44 +416,26 @@ public class App {
                 redirectError(res, "/backup", msg);
                 return;
             }
-            String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+            String dbName = backup.get("database") != null ? String.valueOf(backup.get("database")) : "saseip_lsema_db";
+            String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
             res.header("Content-Type", "application/json; charset=UTF-8")
-                    .header("Content-Disposition", "attachment; filename=\"saseip_backup_" + ts + ".json\"")
+                    .header("Content-Disposition", "attachment; filename=\"" + dbName + ts + ".json\"")
                     .body(JSON.toJson(backup));
         }));
 
-        server.post("/backup/restaurar", (req, res) -> withSession(req, res, session -> {
-            Map<String, List<String>> form = parseForm(req);
-            String mode = first(form, "mode", "MERGE").toUpperCase(Locale.ROOT);
-            if (!"REPLACE".equals(mode)) {
-                mode = "MERGE";
-            }
-            String backupJson = first(form, "backupJson", "");
-            if (backupJson.isBlank()) {
-                redirectError(res, "/backup", "Debe seleccionar un archivo JSON o pegar el contenido del respaldo antes de restaurar.");
-                return;
-            }
-            try {
-                Map<String, Object> parsed = SaseipApiClient.toStringKeyMap(JSON.fromJson(backupJson, Map.class));
-                if (parsed.isEmpty() || !(parsed.get("buckets") instanceof Map<?, ?>)) {
-                    redirectError(res, "/backup", "El contenido JSON no tiene el formato de respaldo SASEIP (falta el nodo 'buckets').");
-                    return;
-                }
-                Map<String, Object> payload = new LinkedHashMap<>(parsed);
-                payload.put("mode", mode);
-                Map<String, Object> result = apiClient.restoreBackup(session.jwtToken(), payload);
-                if (result != null && result.containsKey("error")) {
-                    redirectError(res, "/backup", String.valueOf(result.get("error")));
-                    return;
-                }
-                Object restoredRecords = result != null ? result.getOrDefault("restoredRecords", 0) : 0;
-                Object restoredBuckets = result != null ? result.getOrDefault("restoredBuckets", 0) : 0;
-                redirect(res, "/backup?ok=" + enc("Restauración completada en modo " + mode
-                        + ": " + restoredRecords + " registro(s) en " + restoredBuckets + " bucket(s)."));
-            } catch (Exception ex) {
-                redirectError(res, "/backup", "JSON de respaldo inválido: " + ex.getMessage());
-            }
+        server.get("/restore", (req, res) -> withSession(req, res, session -> {
+            EffectivePermissions perms = getRequestPermissions(req);
+            Map<String, Object> preview = apiClient.exportBackup(session.jwtToken());
+            boolean canRestore = perms.superAdmin() || perms.canCreate("restore") || perms.canEdit("restore");
+            Widget content = BackupRestoreFluxView.buildRestoreView(preview, canRestore);
+            renderPage(res, "Restore / Migrar Base de Datos", "restore", session, req, content);
         }));
+
+        server.post("/restore/migrar", (req, res) -> withSession(req, res, session ->
+                handleRestoreOrMigratePost(req, res, session, "/restore")));
+
+        server.post("/backup/restaurar", (req, res) -> withSession(req, res, session ->
+                handleRestoreOrMigratePost(req, res, session, "/backup")));
 
         // ---- RF-28: Endpoint de verificación de sincronización @JettraPageSincronized ----
         server.get("/api/sync/check", (req, res) -> withSession(req, res, session -> {
@@ -1951,7 +1947,8 @@ public class App {
             if ("POST".equalsIgnoreCase(reqMethod) && reqFormCode != null && PageSyncSupport.isSynchronized(reqFormCode)) {
                 SyncType syncType;
                 if (reqPath.endsWith("/editar") || reqPath.endsWith("/ajuste")
-                        || reqPath.endsWith("/corregir-identificacion") || reqPath.endsWith("/restaurar")) {
+                        || reqPath.endsWith("/corregir-identificacion") || reqPath.endsWith("/restaurar")
+                        || reqPath.endsWith("/migrar")) {
                     syncType = SyncType.UPDATE;
                 } else if (reqPath.endsWith("/eliminar") || reqPath.endsWith("/anular")) {
                     syncType = SyncType.DELETE;
@@ -1965,6 +1962,39 @@ public class App {
             res.status(500).html(fluxRenderer.render(errWidget, "Error SASEIP"));
         } finally {
             PermissionContext.clear();
+        }
+    }
+
+    private void handleRestoreOrMigratePost(HttpRequest req, HttpResponse res, UserSession session, String redirectBase) {
+        Map<String, List<String>> form = parseForm(req);
+        String mode = first(form, "mode", "MERGE").toUpperCase(Locale.ROOT);
+        if (!"REPLACE".equals(mode)) {
+            mode = "MERGE";
+        }
+        String backupJson = first(form, "backupJson", "");
+        if (backupJson.isBlank()) {
+            redirectError(res, redirectBase, "Debe seleccionar un archivo JSON o pegar el contenido del respaldo antes de ejecutar MIGRAR.");
+            return;
+        }
+        try {
+            Map<String, Object> parsed = SaseipApiClient.toStringKeyMap(JSON.fromJson(backupJson, Map.class));
+            if (parsed.isEmpty() || !(parsed.get("buckets") instanceof Map<?, ?>)) {
+                redirectError(res, redirectBase, "El contenido JSON no tiene el formato de respaldo SASEIP (falta el nodo 'buckets').");
+                return;
+            }
+            Map<String, Object> payload = new LinkedHashMap<>(parsed);
+            payload.put("mode", mode);
+            Map<String, Object> result = apiClient.restoreBackup(session.jwtToken(), payload);
+            if (result != null && result.containsKey("error")) {
+                redirectError(res, redirectBase, String.valueOf(result.get("error")));
+                return;
+            }
+            Object restoredRecords = result != null ? result.getOrDefault("restoredRecords", 0) : 0;
+            Object restoredBuckets = result != null ? result.getOrDefault("restoredBuckets", 0) : 0;
+            redirect(res, redirectBase + "?ok=" + enc("Migración/Restauración completada en modo " + mode
+                    + ": " + restoredRecords + " registro(s) en " + restoredBuckets + " bucket(s)."));
+        } catch (Exception ex) {
+            redirectError(res, redirectBase, "JSON de respaldo inválido: " + ex.getMessage());
         }
     }
 
@@ -2010,6 +2040,7 @@ public class App {
         if (path.equals("/dashboard")) return "dashboard";
         if (path.equals("/permisos") || path.startsWith("/permisos/")) return "permisos";
         if (path.equals("/backup") || path.startsWith("/backup/")) return "backup";
+        if (path.equals("/restore") || path.startsWith("/restore/")) return "restore";
         if (path.equals("/institutions") || path.startsWith("/institutions/")) return "institutions";
         if (path.equals("/campus") || path.startsWith("/campus/")) return "campus";
         if (path.equals("/departaments") || path.startsWith("/departaments/")) return "departaments";

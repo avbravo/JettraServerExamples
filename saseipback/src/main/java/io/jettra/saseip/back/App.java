@@ -118,7 +118,7 @@ public class App {
         CampusResource campusResource = new CampusResource(saseipService);
         DepartamentResource departamentResource = new DepartamentResource(saseipService);
         UserAccountResource userAccountResource = new UserAccountResource(saseipService, server.getSecurityService());
-        RolePermissionResource rolePermissionResource = new RolePermissionResource(rolePermissionService);
+        RolePermissionResource rolePermissionResource = new RolePermissionResource(rolePermissionService, repository);
 
         // 5. Configurar seguridad JWT y registrar rutas
         setupSecurityFilter();

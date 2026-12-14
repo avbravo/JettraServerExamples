@@ -200,6 +200,23 @@ public class SaseipApiClient implements SaseipBackendRestClient {
         return postMap("/api/v1/system/restore", auth, payload);
     }
 
+    public Map<String, Object> saveBackupToDirectory(String auth, String directory) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("directory", directory != null ? directory.trim() : "");
+        return postMap("/api/v1/system/backup/save", auth, body);
+    }
+
+    public Map<String, Object> listBackupFiles(String auth, String directory) {
+        String path = (directory != null && !directory.isBlank())
+                ? "/api/v1/system/backup/files?directory=" + enc(directory)
+                : "/api/v1/system/backup/files";
+        return getMap(path, auth);
+    }
+
+    public Map<String, Object> migrateBackup(String auth, Map<String, Object> payload) {
+        return postMap("/api/v1/system/backup/migrate", auth, payload);
+    }
+
     private static String extractFullName(Map<String, Object> map) {
         if (map == null || map.isEmpty() || map.containsKey("error")) {
             return "";

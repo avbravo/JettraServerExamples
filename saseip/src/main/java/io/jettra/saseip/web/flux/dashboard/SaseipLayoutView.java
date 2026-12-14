@@ -139,14 +139,17 @@ public class SaseipLayoutView extends FluxView {
                 .cssClass("hide-tablet")
                 .style("background: rgba(15, 23, 42, 0.45); border: 1px solid rgba(148, 163, 184, 0.25); color: #e2e8f0; font-size: 0.76rem; padding: 0.3rem 0.6rem; border-radius: 6px; font-family: monospace;"));
 
-        // Indicador de sesión JWT activa con saseipback
+        // Indicador de sesión JWT activa con saseipback (enlace solo si el rol seleccionado tiene acceso a jwt-status)
         boolean hasJwt = session != null && session.jwtToken() != null && !session.jwtToken().isBlank();
-        Link jwtBadge = Link.of("/jwt-status", hasJwt ? SaseipMessages.get("layout.jwt.active") : SaseipMessages.get("layout.jwt.missing"));
-        jwtBadge.modifier(new Modifier()
+        String jwtText = hasJwt ? SaseipMessages.get("layout.jwt.active") : SaseipMessages.get("layout.jwt.missing");
+        Modifier jwtBadgeMod = new Modifier()
                 .cssClass("hide-mobile")
                 .style("text-decoration: none; background: " + (hasJwt ? "rgba(16, 185, 129, 0.22)" : "rgba(239, 68, 68, 0.25)")
                         + "; border: 1px solid " + (hasJwt ? "rgba(52, 211, 153, 0.55)" : "rgba(248, 113, 113, 0.55)")
-                        + "; color: #ecfdf5; font-size: 0.75rem; font-weight: 700; padding: 0.3rem 0.65rem; border-radius: 9999px;"));
+                        + "; color: #ecfdf5; font-size: 0.75rem; font-weight: 700; padding: 0.3rem 0.65rem; border-radius: 9999px;");
+        Widget jwtBadge = permissions.canRead("jwt-status")
+                ? Link.of("/jwt-status", jwtText).modifier(jwtBadgeMod)
+                : Span.of(jwtText).modifier(jwtBadgeMod);
 
         // Usuario autenticado y rol
         String userLabel = session != null
@@ -193,47 +196,55 @@ public class SaseipLayoutView extends FluxView {
         sidebarItems.add(banner);
 
         addCategoryIfAllowed(sidebarItems, "MENU_ORGANIZACION", "organizacion", SaseipMessages.get("layout.menu.group.organizacion"),
-                permittedLink("SUBMENU_INSTITUTIONS", "/institutions", SaseipMessages.get("layout.menu.institutions"), isActive("institutions")),
-                permittedLink("SUBMENU_CAMPUS", "/campus", SaseipMessages.get("layout.menu.campus"), isActive("campus")),
-                permittedLink("SUBMENU_DEPARTAMENTS", "/departaments", SaseipMessages.get("layout.menu.departaments"), isActive("departaments")),
-                permittedLink("SUBMENU_USUARIOS", "/usuarios", SaseipMessages.get("layout.menu.usuarios"), isActive("usuarios")),
-                permittedLink("SUBMENU_PERMISOS", "/permisos", SaseipMessages.get("layout.menu.permisos"), isActive("permisos")),
-                permittedLink("SUBMENU_BACKUP", "/backup", SaseipMessages.get("layout.menu.backup"), isActive("backup"))
+                permittedLink("SUBMENU_INSTITUTIONS", "institutions", "/institutions", SaseipMessages.get("layout.menu.institutions"), isActive("institutions")),
+                permittedLink("SUBMENU_CAMPUS", "campus", "/campus", SaseipMessages.get("layout.menu.campus"), isActive("campus")),
+                permittedLink("SUBMENU_DEPARTAMENTS", "departaments", "/departaments", SaseipMessages.get("layout.menu.departaments"), isActive("departaments")),
+                permittedLink("SUBMENU_USUARIOS", "usuarios", "/usuarios", SaseipMessages.get("layout.menu.usuarios"), isActive("usuarios")),
+                permittedLink("SUBMENU_PERMISOS", "permisos", "/permisos", SaseipMessages.get("layout.menu.permisos"), isActive("permisos"))
+        );
+
+        // RF-32: Sección dedicada en el menú izquierdo para los formularios de Backup y Restore
+        addCategoryIfAllowed(sidebarItems, "MENU_ORGANIZACION", "backup", SaseipMessages.get("layout.menu.group.backup"),
+                permittedLink("SUBMENU_BACKUP", "backup", "/backup", SaseipMessages.get("layout.menu.backup"), isActive("backup")),
+                permittedLink("SUBMENU_RESTORE", "restore", "/restore", SaseipMessages.get("layout.menu.restore"), isActive("restore"))
         );
 
         addCategoryIfAllowed(sidebarItems, "MENU_OPERACION_LSEMA", "general", SaseipMessages.get("layout.menu.group.general"),
-                permittedLink("SUBMENU_DASHBOARD", "/dashboard", SaseipMessages.get("layout.menu.dashboard"), isActive("dashboard")),
-                permittedLink("SUBMENU_EMPRESAS", "/empresas", SaseipMessages.get("layout.menu.empresas"), isActive("empresas")),
-                permittedLink("SUBMENU_SUCURSALES", "/sucursales", SaseipMessages.get("layout.menu.sucursales"), isActive("sucursales")),
-                permittedLink("SUBMENU_PRODUCCION", "/produccion", SaseipMessages.get("layout.menu.produccion"), isActive("produccion")),
-                permittedLink("SUBMENU_CLIENTES", "/clientes", SaseipMessages.get("layout.menu.clientes"), isActive("clientes")),
-                permittedLink("SUBMENU_PROYECTOS", "/proyectos", SaseipMessages.get("layout.menu.proyectos"), isActive("proyectos")),
-                permittedLink("SUBMENU_ACUERDOS", "/acuerdos", SaseipMessages.get("layout.menu.acuerdos"), isActive("acuerdos")),
-                permittedLink("SUBMENU_TECNICOS", "/tecnicos", SaseipMessages.get("layout.menu.tecnicos"), isActive("tecnicos"))
+                permittedLink("SUBMENU_DASHBOARD", "dashboard", "/dashboard", SaseipMessages.get("layout.menu.dashboard"), isActive("dashboard")),
+                permittedLink("SUBMENU_EMPRESAS", "empresas", "/empresas", SaseipMessages.get("layout.menu.empresas"), isActive("empresas")),
+                permittedLink("SUBMENU_SUCURSALES", "sucursales", "/sucursales", SaseipMessages.get("layout.menu.sucursales"), isActive("sucursales")),
+                permittedLink("SUBMENU_PRODUCCION", "produccion", "/produccion", SaseipMessages.get("layout.menu.produccion"), isActive("produccion")),
+                permittedLink("SUBMENU_CLIENTES", "clientes", "/clientes", SaseipMessages.get("layout.menu.clientes"), isActive("clientes")),
+                permittedLink("SUBMENU_PROYECTOS", "proyectos", "/proyectos", SaseipMessages.get("layout.menu.proyectos"), isActive("proyectos")),
+                permittedLink("SUBMENU_ACUERDOS", "acuerdos", "/acuerdos", SaseipMessages.get("layout.menu.acuerdos"), isActive("acuerdos")),
+                permittedLink("SUBMENU_TECNICOS", "tecnicos", "/tecnicos", SaseipMessages.get("layout.menu.tecnicos"), isActive("tecnicos"))
         );
 
         addCategoryIfAllowed(sidebarItems, "MENU_GEOGRAFIA", "geografia", SaseipMessages.get("layout.menu.group.geografia"),
-                permittedLink("SUBMENU_PAISES", "/paises", SaseipMessages.get("layout.menu.paises"), isActive("paises")),
-                permittedLink("SUBMENU_PROVINCIAS", "/provincias", SaseipMessages.get("layout.menu.provincias"), isActive("provincias")),
-                permittedLink("SUBMENU_DISTRITOS", "/distritos", SaseipMessages.get("layout.menu.distritos"), isActive("distritos")),
-                permittedLink("SUBMENU_CORREGIMIENTOS", "/corregimientos", SaseipMessages.get("layout.menu.corregimientos"), isActive("corregimientos"))
+                permittedLink("SUBMENU_PAISES", "paises", "/paises", SaseipMessages.get("layout.menu.paises"), isActive("paises")),
+                permittedLink("SUBMENU_PROVINCIAS", "provincias", "/provincias", SaseipMessages.get("layout.menu.provincias"), isActive("provincias")),
+                permittedLink("SUBMENU_DISTRITOS", "distritos", "/distritos", SaseipMessages.get("layout.menu.distritos"), isActive("distritos")),
+                permittedLink("SUBMENU_CORREGIMIENTOS", "corregimientos", "/corregimientos", SaseipMessages.get("layout.menu.corregimientos"), isActive("corregimientos"))
         );
 
         addCategoryIfAllowed(sidebarItems, "MENU_CENTRO_EI", "centro", SaseipMessages.get("layout.menu.group.centro"),
-                permittedLink("SUBMENU_COTIZACIONES", "/centro-ei/cotizaciones", SaseipMessages.get("layout.menu.cotizaciones"), isActive("cotizaciones")),
-                permittedLink("SUBMENU_ORDENES", "/centro-ei/ordenes", SaseipMessages.get("layout.menu.ordenes"), isActive("ordenes")),
-                permittedLink("SUBMENU_CATEGORIAENSAYO", "/categoriaensayo", SaseipMessages.get("layout.menu.categoriaensayo"), isActive("categoriaensayo")),
-                permittedLink("SUBMENU_NORMAS", "/normas", SaseipMessages.get("layout.menu.normas"), isActive("normas")),
-                permittedLink("SUBMENU_FACTURAS", "/centro-ei/facturas", SaseipMessages.get("layout.menu.facturas"), isActive("facturas"))
+                permittedLink("SUBMENU_COTIZACIONES", "cotizaciones", "/centro-ei/cotizaciones", SaseipMessages.get("layout.menu.cotizaciones"), isActive("cotizaciones")),
+                permittedLink("SUBMENU_ORDENES", "ordenes", "/centro-ei/ordenes", SaseipMessages.get("layout.menu.ordenes"), isActive("ordenes")),
+                permittedLink("SUBMENU_CATEGORIAENSAYO", "categoriaensayo", "/categoriaensayo", SaseipMessages.get("layout.menu.categoriaensayo"), isActive("categoriaensayo")),
+                permittedLink("SUBMENU_NORMAS", "normas", "/normas", SaseipMessages.get("layout.menu.normas"), isActive("normas")),
+                permittedLink("SUBMENU_FACTURAS", "facturas", "/centro-ei/facturas", SaseipMessages.get("layout.menu.facturas"), isActive("facturas"))
         );
 
         addCategoryIfAllowed(sidebarItems, "MENU_INFORMES", "reportes", SaseipMessages.get("layout.menu.group.reportes"),
-                permittedLink("SUBMENU_INFORMES", "/informes", SaseipMessages.get("layout.menu.informes"), isActive("informes")),
-                permittedLink("SUBMENU_AGRIMENSURA", "/agrimensura", SaseipMessages.get("layout.menu.agrimensura"), isActive("agrimensura"))
+                permittedLink("SUBMENU_INFORMES", "informes", "/informes", SaseipMessages.get("layout.menu.informes"), isActive("informes")),
+                permittedLink("SUBMENU_AGRIMENSURA", "agrimensura", "/agrimensura", SaseipMessages.get("layout.menu.agrimensura"), isActive("agrimensura"))
         );
 
         addCategoryIfAllowed(sidebarItems, "MENU_BACKEND", "backend", SaseipMessages.get("layout.menu.group.backend"),
-                permittedLink("SUBMENU_JWT_STATUS", "/jwt-status", SaseipMessages.get("layout.menu.jwt_status"), isActive("jwt-status")),
+                permittedLink("SUBMENU_JWT_STATUS", "jwt-status", "/jwt-status", SaseipMessages.get("layout.menu.jwt_status"), isActive("jwt-status")),
+                (permissions.hasMenuAccess("MENU_BACKEND") && (permissions.canRead("backup") || permissions.canRead("restore")))
+                        ? externalNavLink(backendUrl + "/backup", SaseipMessages.get("layout.menu.backend_backup"))
+                        : null,
                 permissions.hasMenuAccess("MENU_BACKEND") ? externalNavLink(backendUrl + "/swagger-ui", SaseipMessages.get("layout.menu.swagger")) : null
         );
 
@@ -263,8 +274,12 @@ public class SaseipLayoutView extends FluxView {
         }
     }
 
-    private Widget permittedLink(String submenuCode, String href, String label, boolean active) {
+    private Widget permittedLink(String submenuCode, String formCode, String href, String label, boolean active) {
         if (!permissions.hasSubmenuAccess(submenuCode)) {
+            return null;
+        }
+        // RF-32 ACCION-1: Activar el enlace de menú solo si el rol seleccionado tiene permiso de lectura sobre el formulario
+        if (formCode != null && !formCode.isBlank() && !"dashboard".equals(formCode) && !permissions.canRead(formCode)) {
             return null;
         }
         return navLink(href, label, active);
@@ -326,6 +341,8 @@ public class SaseipLayoutView extends FluxView {
         if (permissions.canRead("ordenes")) tabWidgets.add(tabLink("/centro-ei/ordenes", SaseipMessages.get("layout.tab.ordenes"), isActive("ordenes")));
         if (permissions.canRead("facturas")) tabWidgets.add(tabLink("/centro-ei/facturas", SaseipMessages.get("layout.tab.facturas"), isActive("facturas")));
         if (permissions.canRead("informes")) tabWidgets.add(tabLink("/informes", SaseipMessages.get("layout.tab.informes"), isActive("informes")));
+        if (permissions.canRead("backup")) tabWidgets.add(tabLink("/backup", SaseipMessages.get("layout.tab.backup"), isActive("backup")));
+        if (permissions.canRead("restore")) tabWidgets.add(tabLink("/restore", SaseipMessages.get("layout.tab.restore"), isActive("restore")));
         Div tabs = Div.of(tabWidgets.toArray(new Widget[0]));
         tabs.modifier(new Modifier().cssClass("flux-tabs"));
 

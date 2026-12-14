@@ -394,3 +394,15 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
   - `GET /api/v1/system/backup/files?directory=...`: lista los archivos `.json` encontrados en el directorio.
   - `POST /api/v1/system/backup/migrate`: recibe el respaldo subido desde el disco (`backupJson`, `fileName`, `mode`) y ejecuta la migración hacia `saseip_lsema_db`.
 - **Verificación (`JettraTest`):** `SaseipBackTest.testBackupDirectoryFormAndMigrateRf31()` valida el renderizado de `/backup`, seguridad `401`/`403`, generación en disco cumpliendo `^saseip_lsema_db\d{14}\.json$`, listado del directorio, migración completa con `MIGRAR` (restaurando `PAIS-RF31`) y exposición en `/swagger-ui`.
+
+---
+
+## 22. RF-32: Menús Independientes de Backup/Restore y Activación Estricta por Rol Seleccionado
+
+- **Submenús y Formularios en el Catálogo (`RolePermissionService`):**
+  - Se registran `SUBMENU_BACKUP` (`/backup`, `formCode = "backup"`) y `SUBMENU_RESTORE` (`/restore`, `formCode = "restore"`) bajo `MENU_ORGANIZACION`, habilitados por defecto para `ADMINISTRADOR` y denegados por defecto para roles operativos/consulta (`JEFE_LABORATORIO`, `SECRETARIA_RECEPCION`, `TECNICO_ANALISTA`, `VISITANTE`), configurables individualmente desde `/permisos`.
+  - `alignMatrixWithCatalog` conserva los nuevos recursos del catálogo activos para `ADMINISTRADOR` incluso sobre bases de datos existentes sin perder exclusiones explícitas.
+- **Resolución Estricta del Rol Seleccionado (`RolePermissionResource.effective`):**
+  - Valida `?activeRole=<ROL>` contra la unión de `JUser.jRoles()`, `UserAccount.roles()` y `UserAccount.roleAssignments()`.
+  - Si `activeRole` pertenece al usuario, calcula permisos **exclusivamente** para ese rol; si se solicita un rol que no le pertenece, aplica política **fail-closed** (deniega todos los menús y formularios sin escalar privilegios).
+- **Verificación (`JettraTest`):** `SaseipBackTest.testMenuAndFormProfileEnforcementRf32()` valida `SUBMENU_BACKUP`/`SUBMENU_RESTORE`, aislamiento entre `?activeRole=ADMINISTRADOR` y `?activeRole=JEFE_LABORATORIO` y comportamiento fail-closed ante roles no asignados.

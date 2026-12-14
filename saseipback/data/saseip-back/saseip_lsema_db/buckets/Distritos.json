@@ -1,6 +1,6 @@
 [
-  {"activo":true,"provinciaId":"PROV-LS","id":"DIST-LS","_version":1,"_updatedAt":"2026-12-12T18:49:34.250577097Z","codigo":"0703","nombre":"Los Santos","_id":"DIST-LS"},
-  {"activo":true,"provinciaId":"PROV-LS","id":"DIST-LT","_version":1,"_updatedAt":"2026-12-12T18:49:34.124704992Z","codigo":"0702","nombre":"Las Tablas","_id":"DIST-LT"},
-  {"activo":true,"provinciaId":"PROV-PA","id":"DIST-PA","_version":1,"_updatedAt":"2026-12-12T18:49:34.493921349Z","codigo":"0808","nombre":"Panamá","_id":"DIST-PA"},
-  {"activo":true,"provinciaId":"PROV-HE","id":"DIST-CH","_version":1,"_updatedAt":"2026-12-12T18:49:34.368738100Z","codigo":"0601","nombre":"Chitré","_id":"DIST-CH"}
+  {"activo":true,"provinciaId":"PROV-LS","id":"DIST-LS","_updatedAt":"2026-12-14T20:05:21.371895721Z","_version":1,"codigo":"0703","nombre":"Los Santos","_id":"DIST-LS"},
+  {"activo":true,"provinciaId":"PROV-LS","id":"DIST-LT","_updatedAt":"2026-12-14T20:05:21.591077814Z","_version":1,"codigo":"0702","nombre":"Las Tablas","_id":"DIST-LT"},
+  {"activo":true,"provinciaId":"PROV-PA","id":"DIST-PA","_updatedAt":"2026-12-14T20:05:21.808027383Z","_version":1,"codigo":"0808","nombre":"Panamá","_id":"DIST-PA"},
+  {"activo":true,"provinciaId":"PROV-HE","id":"DIST-CH","_updatedAt":"2026-12-14T20:05:22.036391268Z","_version":1,"codigo":"0601","nombre":"Chitré","_id":"DIST-CH"}
 ]
