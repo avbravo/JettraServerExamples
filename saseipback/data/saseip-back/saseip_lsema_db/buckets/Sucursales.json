@@ -1,3 +1,3 @@
 [
-  {"telefono":"926-0560 / 0561 / 0562","direccion":"La Villa de Los Santos, Barriada La Heroica","_updatedAt":"2026-12-12T18:49:35.116295416Z","id":"UTP-AZUERO","_version":1,"empresaId":"UTP-PA","nombreSede":"Centro Regional de Azuero","codigoCentro":"CRA-LSEMA","provincia":"Los Santos","_id":"UTP-AZUERO"}
+  {"provincia":"Los Santos","direccion":"La Villa de Los Santos, Barriada La Heroica","_updatedAt":"2026-12-12T18:49:35.116295416Z","id":"UTP-AZUERO","_version":1,"empresaId":"UTP-PA","telefono":"926-0560 / 0561 / 0562","nombreSede":"Centro Regional de Azuero","codigoCentro":"CRA-LSEMA","_id":"UTP-AZUERO"}
 ]

@@ -336,3 +336,17 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
   - `/campus`: CRUD modal estricto de Campus filtrables por Institución.
   - `/departaments`: CRUD modal estricto de Departamentos con cascada `Institution → Campus`.
   - `/usuarios`: CRUD modal estricto de `UserAccount` con asignación múltiple de **Roles**, **Campus** y **Departamentos** (un usuario puede pertenecer a varios Campus y Departamentos simultáneamente).
+
+---
+
+## 25. RF-25 / RF-26: Gestión de Permisos por Rol, Menú, Submenú y Operaciones CRUD (`/permisos`)
+
+- **Vista `/permisos` (`PermisosFluxView` — 100% JettraFlux):**
+  - Selector de rol (`#perm-role-select`: `ADMINISTRADOR`, `VISITANTE`, roles institucionales y personalizados), filtro por menú principal (`#perm-menu-filter`) y búsqueda de formularios/rutas (`#perm-form-search`).
+  - Panel jerárquico de **Menús y Submenús** + matriz **Formularios y Acciones CRUD** (`Lectura`, `Crear`, `Editar`, `Eliminar`), con botones masivos (`Permitir todo`, `Denegar todo`, `Solo Lectura`) y acciones por fila.
+  - **Protección contra pérdida silenciosa de datos (RF-25):** indicador `#perm-dirty-badge` (`● Cambios sin guardar`), botón `#perm-btn-discard` (`↩ Descartar cambios`) y diálogo modal estricto `JettraFluxModal` (`#perm-unsaved-modal`) al intentar cambiar de rol con modificaciones pendientes.
+- **Integración en el Shell de `saseip`:**
+  - `SaseipLayoutView` filtra dinámicamente categorías del menú lateral, submenús y pestañas rápidas según `EffectivePermissions` del rol activo.
+  - `App.withSession` bloquea acceso directo a rutas no autorizadas (`403 Acceso Denegado`) y mutaciones `CREATE/UPDATE/DELETE` sin permiso.
+  - `/usuarios` (`OrganizacionFluxView`) incluye el rol `VISITANTE` junto a los roles institucionales para asignarlos a usuarios en múltiples Campus (`Azuero`, `Veraguas`) y Departamentos (`LSEMA`, `TALLER DE PRODUCCION`, `FATLAB`).
+  - Endpoints proxy en `saseip`: `/api/permisos/catalogo`, `/api/permisos/roles`, `/api/permisos/roles/{roleId}`, `/api/permisos/rol/{rolId}`, `POST /api/permisos`, `DELETE /api/permisos/rol/{rolId}` y `/api/permisos/efectivos`.

@@ -46,7 +46,7 @@ public final class OrganizacionFluxView {
 
     private static final JettraJson JSON = new JettraJson();
     private static final List<String> SYSTEM_ROLES = List.of(
-            "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA");
+            "ADMINISTRADOR", "JEFE_LABORATORIO", "SECRETARIA_RECEPCION", "TECNICO_ANALISTA", "VISITANTE");
 
     private OrganizacionFluxView() {
     }

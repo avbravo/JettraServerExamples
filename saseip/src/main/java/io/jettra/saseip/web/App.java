@@ -207,10 +207,22 @@ public class App {
         server.get("/api/permisos/catalogo", (req, res) -> withSession(req, res, session ->
                 res.json(apiClient.getPermissionsCatalog(session.jwtToken()))));
 
-        server.get("/api/permisos/roles/{roleId}", (req, res) -> withSession(req, res, session ->
-                res.json(apiClient.getRolePermissions(session.jwtToken(), req.getPathParam("roleId")))));
+        server.get("/api/permisos/roles", (req, res) -> withSession(req, res, session ->
+                res.json(apiClient.listRoleDefinitions(session.jwtToken()))));
 
-        server.put("/api/permisos/roles/{roleId}", (req, res) -> withSession(req, res, session -> {
+        server.get("/api/permisos/roles/{roleId}", (req, res) -> withSession(req, res, session ->
+                sendApiMapResponse(res, apiClient.getRolePermissions(session.jwtToken(), req.getPathParam("roleId")))));
+
+        server.get("/api/permisos/rol/{rolId}", (req, res) -> withSession(req, res, session ->
+                sendApiMapResponse(res, apiClient.getRolePermissions(session.jwtToken(), req.getPathParam("rolId")))));
+
+        server.put("/api/permisos/roles/{roleId}", (req, res) -> withSession(req, res, session ->
+                handleSaveRolePermissionsProxy(req, res, session, req.getPathParam("roleId"))));
+
+        server.put("/api/permisos/rol/{rolId}", (req, res) -> withSession(req, res, session ->
+                handleSaveRolePermissionsProxy(req, res, session, req.getPathParam("rolId"))));
+
+        server.post("/api/permisos", (req, res) -> withSession(req, res, session -> {
             EffectivePermissions perms = getRequestPermissions(req);
             if (perms.enforced() && !perms.superAdmin() && !perms.canEdit("permisos")) {
                 res.status(403).json(Map.of("error", "Solo ADMINISTRADOR puede modificar permisos por rol", "status", 403));
@@ -218,13 +230,24 @@ public class App {
             }
             @SuppressWarnings("unchecked")
             Map<String, Object> body = JSON.fromJson(req.getBodyAsString(), Map.class);
-            Map<String, Object> saved = apiClient.saveRolePermissions(session.jwtToken(), req.getPathParam("roleId"), body);
-            if (saved != null && saved.containsKey("error")) {
-                res.status(403).json(saved);
-            } else {
+            Map<String, Object> saved = apiClient.savePermissionsPost(session.jwtToken(), body);
+            if (saved != null && !saved.containsKey("error")) {
                 PageSyncSupport.notifyChange("permisos", SyncType.UPDATE, session.username(), session.displayName());
-                res.json(saved != null ? saved : Map.of("ok", true));
             }
+            sendApiMapResponse(res, saved);
+        }));
+
+        server.delete("/api/permisos/rol/{rolId}", (req, res) -> withSession(req, res, session -> {
+            EffectivePermissions perms = getRequestPermissions(req);
+            if (perms.enforced() && !perms.superAdmin() && !perms.canDelete("permisos")) {
+                res.status(403).json(Map.of("error", "Solo ADMINISTRADOR puede eliminar permisos por rol", "status", 403));
+                return;
+            }
+            Map<String, Object> deleted = apiClient.deleteRolePermissions(session.jwtToken(), req.getPathParam("rolId"));
+            if (deleted != null && !deleted.containsKey("error")) {
+                PageSyncSupport.notifyChange("permisos", SyncType.DELETE, session.username(), session.displayName());
+            }
+            sendApiMapResponse(res, deleted);
         }));
 
         server.get("/api/permisos/efectivos", (req, res) -> withSession(req, res, session ->
@@ -1737,6 +1760,38 @@ public class App {
             res.status(500).html(fluxRenderer.render(errWidget, "Error SASEIP"));
         } finally {
             PermissionContext.clear();
+        }
+    }
+
+    private void handleSaveRolePermissionsProxy(HttpRequest req, HttpResponse res, UserSession session, String roleId) {
+        EffectivePermissions perms = getRequestPermissions(req);
+        if (perms.enforced() && !perms.superAdmin() && !perms.canEdit("permisos")) {
+            res.status(403).json(Map.of("error", "Solo ADMINISTRADOR puede modificar permisos por rol", "status", 403));
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = JSON.fromJson(req.getBodyAsString(), Map.class);
+        Map<String, Object> saved = apiClient.saveRolePermissions(session.jwtToken(), roleId, body);
+        if (saved != null && !saved.containsKey("error")) {
+            PageSyncSupport.notifyChange("permisos", SyncType.UPDATE, session.username(), session.displayName());
+        }
+        sendApiMapResponse(res, saved);
+    }
+
+    private static void sendApiMapResponse(HttpResponse res, Map<String, Object> body) {
+        if (body == null) {
+            res.json(Map.of("ok", true));
+            return;
+        }
+        if (body.containsKey("error")) {
+            int status = 400;
+            Object st = body.get("status");
+            if (st instanceof Number n && n.intValue() >= 400 && n.intValue() < 600) {
+                status = n.intValue();
+            }
+            res.status(status).json(body);
+        } else {
+            res.json(body);
         }
     }
 

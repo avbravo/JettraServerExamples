@@ -1037,6 +1037,12 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
     }
 
     @Override
+    public boolean deleteRoleDefinition(String roleId) {
+        if (roleId == null || roleId.isBlank()) return false;
+        return deleteDocByIdOrLogicalId(BUCKET_ROLE_DEFINITIONS, roleId.trim().toUpperCase(Locale.ROOT));
+    }
+
+    @Override
     public RolePermissionMatrix saveRolePermissionMatrix(RolePermissionMatrix matrix) {
         RolePermissionMatrix saved = new RolePermissionMatrix(
                 matrix.roleId(), matrix.roleId(), matrix.roleName(),
@@ -1060,5 +1066,11 @@ public class SaseipJettraRepository implements TecnicoRepository, EmpresaReposit
                 .map(DomainMapper::toRolePermissionMatrix)
                 .sorted(Comparator.comparing(RolePermissionMatrix::roleId, String.CASE_INSENSITIVE_ORDER))
                 .toList();
+    }
+
+    @Override
+    public boolean deleteRolePermissionMatrixByRoleId(String roleId) {
+        if (roleId == null || roleId.isBlank()) return false;
+        return deleteDocByIdOrLogicalId(BUCKET_ROLE_PERMISSIONS, roleId.trim().toUpperCase(Locale.ROOT));
     }
 }

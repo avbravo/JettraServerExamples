@@ -67,6 +67,102 @@ public class RolePermissionService {
         return repository.findAllRoleDefinitions();
     }
 
+    public List<RolRecord> listRolRecords() {
+        return listRoles().stream().map(RolRecord::fromDefinition).toList();
+    }
+
+    public List<MenuPermisoRecord> getCatalogoMenusSubmenus() {
+        List<MenuPermisoRecord> list = new ArrayList<>();
+        int orden = 1;
+        Map<String, String> menuLabels = new LinkedHashMap<>();
+        for (MenuResource m : menuCatalog) {
+            menuLabels.put(m.menuCode(), m.label());
+        }
+        for (FormResource f : formCatalog) {
+            list.add(new MenuPermisoRecord(
+                    f.formCode(),
+                    f.menuCode(),
+                    menuLabels.getOrDefault(f.menuCode(), f.menuCode()),
+                    f.submenuCode(),
+                    f.label(),
+                    f.route(),
+                    orden++,
+                    f.supportsCrud()
+            ));
+        }
+        return list;
+    }
+
+    public RoleDefinition createOrUpdateRole(Map<?, ?> payload) {
+        if (payload == null) {
+            throw new IllegalArgumentException("Los datos del rol son obligatorios");
+        }
+        String rawCode = DomainMapper.str(payload, "codigo", DomainMapper.str(payload, "id", DomainMapper.str(payload, "name", "")));
+        String norm = normalizeRole(rawCode);
+        if (norm.isBlank()) {
+            throw new IllegalArgumentException("El código del rol es obligatorio");
+        }
+        String desc = DomainMapper.str(payload, "descripcion", DomainMapper.str(payload, "description", "Rol personalizado " + norm));
+        boolean active = DomainMapper.bool(payload, "activo", DomainMapper.bool(payload, "active", true));
+        RoleDefinition existing = repository.findRoleDefinitionById(norm);
+        boolean systemRole = existing != null && existing.systemRole();
+        RoleDefinition saved = repository.saveRoleDefinition(new RoleDefinition(norm, norm, desc, systemRole, active));
+        if (repository.findRolePermissionMatrixByRoleId(norm) == null) {
+            repository.saveRolePermissionMatrix(alignMatrixWithCatalog(
+                    new RolePermissionMatrix(norm, norm, norm, List.of(), List.of(), List.of(), "system", Instant.now().toString())));
+        }
+        return saved;
+    }
+
+    public boolean deletePermissionsByRolId(String roleId) {
+        String norm = normalizeRole(roleId);
+        if (norm.isBlank()) {
+            throw new IllegalArgumentException("El identificador del rol es obligatorio");
+        }
+        RoleDefinition def = repository.findRoleDefinitionById(norm);
+        if (def == null) {
+            throw new NoSuchElementException("Rol no encontrado: " + norm);
+        }
+        if ("ADMINISTRADOR".equals(norm) || "ADMIN".equals(norm)) {
+            throw new IllegalArgumentException("No se pueden eliminar los permisos del rol maestro ADMINISTRADOR");
+        }
+        boolean deleted = repository.deleteRolePermissionMatrixByRoleId(norm);
+        if (!def.systemRole()) {
+            repository.deleteRoleDefinition(norm);
+        }
+        return deleted || !def.systemRole();
+    }
+
+    public MatrizPermisosResponse getMatrizPermisosResponse(String roleId) {
+        RolePermissionMatrix matrix = getRoleMatrix(roleId);
+        return toMatrizPermisosResponse(matrix);
+    }
+
+    public MatrizPermisosResponse toMatrizPermisosResponse(RolePermissionMatrix matrix) {
+        List<MenuPermisoRecord> catalogo = getCatalogoMenusSubmenus();
+        List<PermisoRolRecord> permisos = matrix.forms().stream()
+                .map(fp -> new PermisoRolRecord(
+                        matrix.roleId() + ":" + fp.formCode(),
+                        matrix.roleId(),
+                        fp.formCode(),
+                        fp.menuCode(),
+                        fp.submenuCode(),
+                        fp.canRead(),
+                        fp.canCreate(),
+                        fp.canEdit(),
+                        fp.canDelete()
+                ))
+                .toList();
+        return new MatrizPermisosResponse(
+                matrix.roleId(),
+                matrix.roleName(),
+                HIERARCHY_POLICY,
+                catalogo,
+                permisos,
+                matrix
+        );
+    }
+
     public void seedDefaultsIfEmpty() {
         seedRole(new RoleDefinition("ADMINISTRADOR", "ADMINISTRADOR",
                 "Acceso total a todos los menús, submenús, formularios y acciones CRUD.", true, true));
@@ -107,6 +203,10 @@ public class RolePermissionService {
         if (norm.isBlank()) {
             throw new IllegalArgumentException("El identificador del rol es obligatorio");
         }
+        RoleDefinition def = repository.findRoleDefinitionById(norm);
+        if (def == null && !"ADMIN".equals(norm)) {
+            throw new NoSuchElementException("Rol no encontrado: " + norm);
+        }
         RolePermissionMatrix stored = repository.findRolePermissionMatrixByRoleId(norm);
         if (stored == null) {
             if ("ADMIN".equals(norm) || "ADMINISTRADOR".equals(norm)) {
@@ -128,9 +228,10 @@ public class RolePermissionService {
         if (payload == null) {
             throw new IllegalArgumentException("El cuerpo de permisos es obligatorio");
         }
-        // Asegurar que exista definición de rol si se guarda un rol personalizado
-        if (repository.findRoleDefinitionById(norm) == null) {
-            repository.saveRoleDefinition(new RoleDefinition(norm, norm, "Rol configurado " + norm, false, true));
+        // RF-25: Validar que el rolId exista antes de persistir cambios
+        RoleDefinition existingDef = repository.findRoleDefinitionById(norm);
+        if (existingDef == null && !"ADMIN".equals(norm)) {
+            throw new NoSuchElementException("El rol especificado no existe: " + norm);
         }
 
         Map<String, Boolean> reqMenus = new LinkedHashMap<>();
@@ -164,6 +265,29 @@ public class RolePermissionService {
                 reqForms.put(fc, new FormPermission(
                         meta.formCode(), meta.menuCode(), meta.submenuCode(),
                         canRead, canCreate, canEdit, canDelete));
+            }
+        }
+
+        // RF-25: Soportar también payload GuardarPermisosRequest { rolId, permisos: [{ recursoId, leer, crear, editar, eliminar }] }
+        List<?> rf25Permisos = DomainMapper.asList(payload.get("permisos"));
+        if (!rf25Permisos.isEmpty() && reqForms.isEmpty()) {
+            for (Object item : rf25Permisos) {
+                Map<?, ?> pm = DomainMapper.asMap(item);
+                String recursoId = DomainMapper.str(pm, "recursoId", DomainMapper.str(pm, "formCode", "")).trim();
+                FormResource meta = formByCode.get(recursoId);
+                if (meta != null) {
+                    boolean leer = DomainMapper.bool(pm, "leer", DomainMapper.bool(pm, "canRead", false));
+                    boolean crear = leer && meta.supportsCrud() && DomainMapper.bool(pm, "crear", DomainMapper.bool(pm, "canCreate", false));
+                    boolean editar = leer && meta.supportsCrud() && DomainMapper.bool(pm, "editar", DomainMapper.bool(pm, "canEdit", false));
+                    boolean eliminar = leer && meta.supportsCrud() && DomainMapper.bool(pm, "eliminar", DomainMapper.bool(pm, "canDelete", false));
+                    reqForms.put(meta.formCode(), new FormPermission(
+                            meta.formCode(), meta.menuCode(), meta.submenuCode(),
+                            leer, crear, editar, eliminar));
+                    if (leer) {
+                        reqMenus.put(meta.menuCode(), true);
+                        reqSubmenus.put(meta.submenuCode(), true);
+                    }
+                }
             }
         }
 

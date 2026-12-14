@@ -1114,4 +1114,61 @@ public final class DomainMapper {
         m.put("formPermissions", formMap);
         return m;
     }
+
+    // ================= RF-25 RECORDS (RolRecord, MenuPermisoRecord, PermisoRolRecord, MatrizPermisosResponse) =================
+
+    public static Map<String, Object> toMap(RolRecord r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", r.id());
+        m.put("codigo", r.codigo());
+        m.put("descripcion", r.descripcion());
+        m.put("activo", r.activo());
+        return m;
+    }
+
+    public static Map<String, Object> toMap(MenuPermisoRecord r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", r.id());
+        m.put("menuCode", r.menuCode());
+        m.put("menuLabel", r.menuLabel());
+        m.put("submenuCode", r.submenuCode());
+        m.put("label", r.label());
+        m.put("route", r.route());
+        m.put("orden", r.orden());
+        m.put("supportsCrud", r.supportsCrud());
+        return m;
+    }
+
+    public static Map<String, Object> toMap(PermisoRolRecord p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", p.id());
+        m.put("rolId", p.rolId());
+        m.put("recursoId", p.recursoId());
+        m.put("menuCode", p.menuCode());
+        m.put("submenuCode", p.submenuCode());
+        m.put("leer", p.leer());
+        m.put("crear", p.crear());
+        m.put("editar", p.editar());
+        m.put("eliminar", p.eliminar());
+        return m;
+    }
+
+    public static Map<String, Object> toMap(MatrizPermisosResponse resp) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("rolId", resp.rolId());
+        m.put("roleId", resp.rolId());
+        m.put("rolNombre", resp.rolNombre());
+        m.put("roleName", resp.rolNombre());
+        m.put("hierarchyPolicy", resp.hierarchyPolicy());
+        m.put("catalogo", resp.catalogo().stream().map(DomainMapper::toMap).toList());
+        m.put("permisos", resp.permisos().stream().map(DomainMapper::toMap).toList());
+        if (resp.matriz() != null) {
+            m.put("menus", resp.matriz().menus().stream().map(DomainMapper::toMap).toList());
+            m.put("submenus", resp.matriz().submenus().stream().map(DomainMapper::toMap).toList());
+            m.put("forms", resp.matriz().forms().stream().map(DomainMapper::toMap).toList());
+            m.put("updatedBy", resp.matriz().updatedBy());
+            m.put("updatedAt", resp.matriz().updatedAt());
+        }
+        return m;
+    }
 }

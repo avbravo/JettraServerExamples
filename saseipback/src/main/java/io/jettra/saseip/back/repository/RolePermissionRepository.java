@@ -6,7 +6,7 @@ import io.jettra.saseip.domain.RolePermissionMatrix;
 import java.util.List;
 
 /**
- * Contrato de persistencia para definiciones de roles y matrices de permisos granulares.
+ * Contrato de persistencia para definiciones de roles y matrices de permisos granulares (RF-25 / RF-26).
  */
 public interface RolePermissionRepository {
 
@@ -16,9 +16,13 @@ public interface RolePermissionRepository {
 
     List<RoleDefinition> findAllRoleDefinitions();
 
+    boolean deleteRoleDefinition(String roleId);
+
     RolePermissionMatrix saveRolePermissionMatrix(RolePermissionMatrix matrix);
 
     RolePermissionMatrix findRolePermissionMatrixByRoleId(String roleId);
 
     List<RolePermissionMatrix> findAllRolePermissionMatrices();
+
+    boolean deleteRolePermissionMatrixByRoleId(String roleId);
 }

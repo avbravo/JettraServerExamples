@@ -1648,6 +1648,25 @@ public class SaseipWebTest {
         assertTrue(permPage.body().contains("id=\"perm-btn-save\""), "Debe incluir botón Guardar cambios");
         assertTrue(permPage.body().contains("MENU OPERACION LSEMA"), "Debe listar MENU OPERACION LSEMA");
         assertFalse(permPage.body().contains("jquery"), "No debe depender de jQuery");
+        // RF-25: Indicador de cambios sin guardar, botón Descartar y diálogo modal estricto al cambiar rol
+        assertTrue(permPage.body().contains("id=\"perm-dirty-badge\"")
+                        && permPage.body().contains("id=\"perm-btn-discard\"")
+                        && permPage.body().contains("id=\"perm-unsaved-modal\"")
+                        && permPage.body().contains("permConfirmRoleSwitch")
+                        && permPage.body().contains("permCancelRoleSwitch"),
+                "RF-25: /permisos debe advertir ante cambios sin guardar al cambiar de rol");
+        assertFalse(permPage.body().contains("if(event.target===this){JettraFluxModal.close("),
+                "RF-12/RF-25: El modal de cambios sin guardar en /permisos debe ser estrictamente modal");
+        assertFalse(permPage.body().contains("thead.innerHTML"),
+                "RF-25: /permisos debe construir la tabla con DOM API limpio sin raw innerHTML");
+        // RF-25: /usuarios debe permitir asignar el rol VISITANTE junto a los roles institucionales
+        HttpResponse<String> usrRolesPage = getWithCookie("/usuarios", adminCookie);
+        assertEquals(200, usrRolesPage.statusCode());
+        assertTrue(usrRolesPage.body().contains("id=\"usr-role-VISITANTE\""),
+                "RF-25: /usuarios debe incluir el rol VISITANTE para asignarlo a usuarios y departamentos");
+        // RF-25: Alias proxy GET /api/permisos/rol/{rolId}
+        HttpResponse<String> rolProxy = getWithCookie("/api/permisos/rol/VISITANTE", adminCookie);
+        assertEquals(200, rolProxy.statusCode(), "RF-25: GET /api/permisos/rol/VISITANTE debe retornar 200");
 
         // 2. Navegación de VISITANTE: oculta MENU OPERACION LSEMA (nav-section-general) y mantiene MENU GEOGRAFIA
         HttpResponse<String> visitDash = getWithCookie("/dashboard", visitanteCookie);

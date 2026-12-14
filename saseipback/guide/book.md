@@ -332,3 +332,12 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
   - `GET /api/v1/permisos/roles/{roleId}`: consulta la matriz de permisos de un rol.
   - `PUT /api/v1/permisos/roles/{roleId}`: guarda/actualiza en lote la matriz completa del rol (restringido a `ADMIN` / `ADMINISTRADOR`).
   - `GET /api/v1/permisos/efectivos`: resuelve los permisos efectivos en tiempo real del usuario autenticado por JWT.
+
+### RF-25 — Records de Permisos (`RolRecord`, `MenuPermisoRecord`, `PermisoRolRecord`), Validación de Existencia y Endpoints `/api/v1/permisos/rol/{rolId}`
+- **Java Records adicionales (`io.jettra.saseip.domain`):** `RolRecord`, `MenuPermisoRecord`, `PermisoRolRecord`, `MatrizPermisosResponse` y `GuardarPermisosRequest`.
+- **Validaciones en `RolePermissionService`:** Valida existencia del `rolId` antes de consultar o persistir cambios (retornando `404 Not Found` para roles inexistentes y `400 Bad Request` en solicitudes inválidas) y protege al rol maestro `ADMINISTRADOR` frente a borrado.
+- **Operaciones REST adicionales (`RolePermissionResource`):**
+  - `POST /api/v1/permisos/roles`: registra roles personalizados (`201 Created`).
+  - `GET /api/v1/permisos/rol/{rolId}` y `PUT /api/v1/permisos/rol/{rolId}`: consulta/actualiza la `MatrizPermisosResponse` (soportando tanto formato jerárquico `menus/submenus/forms` como `permisos` CRUD por recurso).
+  - `POST /api/v1/permisos`: persiste `GuardarPermisosRequest`.
+  - `DELETE /api/v1/permisos/rol/{rolId}` / `DELETE /api/v1/permisos/roles/{roleId}`: elimina permisos de un rol en `JettraStore`.

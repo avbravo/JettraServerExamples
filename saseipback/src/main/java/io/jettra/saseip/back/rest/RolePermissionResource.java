@@ -5,6 +5,9 @@ import io.jettra.rest.annotations.accreditation.RolesAllowed;
 import io.jettra.saseip.back.service.RolePermissionService;
 import io.jettra.saseip.back.util.DomainMapper;
 import io.jettra.saseip.domain.EffectivePermissionsResponse;
+import io.jettra.saseip.domain.MatrizPermisosResponse;
+import io.jettra.saseip.domain.RolRecord;
+import io.jettra.saseip.domain.RoleDefinition;
 import io.jettra.saseip.domain.RolePermissionMatrix;
 import io.jettra.server.core.http.HttpRequest;
 import io.jettra.server.core.http.HttpResponse;
@@ -17,9 +20,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 /**
- * Recurso REST para la gestión granular de permisos por rol (RF-26):
+ * Recurso REST para la gestión granular de permisos por rol (RF-25 / RF-26):
  * catálogo de menús/submenús/formularios, consulta/actualización en lote por rol
  * y resolución de permisos efectivos para el operador autenticado.
  */
@@ -41,8 +45,10 @@ public class RolePermissionResource {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("hierarchyPolicy", RolePermissionService.HIERARCHY_POLICY);
         body.put("roles", permissionService.listRoles().stream().map(DomainMapper::toMap).toList());
+        body.put("rolesRecord", permissionService.listRolRecords().stream().map(DomainMapper::toMap).toList());
         body.put("menus", permissionService.getMenuCatalog().stream().map(DomainMapper::toMap).toList());
         body.put("forms", permissionService.getFormCatalog().stream().map(DomainMapper::toMap).toList());
+        body.put("catalogo", permissionService.getCatalogoMenusSubmenus().stream().map(DomainMapper::toMap).toList());
         res.json(body);
     }
 
@@ -54,17 +60,46 @@ public class RolePermissionResource {
         res.json(permissionService.listRoles().stream().map(DomainMapper::toMap).toList());
     }
 
+    @POST
+    @Path("/roles")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Registrar un nuevo rol del sistema para gestión de permisos (RF-25)")
+    public void createRole(HttpRequest req, HttpResponse res) {
+        try {
+            Map<?, ?> payload = req.getBodyAsJson(Map.class);
+            RoleDefinition saved = permissionService.createOrUpdateRole(payload);
+            Map<String, Object> out = new LinkedHashMap<>(DomainMapper.toMap(saved));
+            out.putAll(DomainMapper.toMap(RolRecord.fromDefinition(saved)));
+            res.status(201).json(out);
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage()));
+        }
+    }
+
     @GET
     @Path("/roles/{roleId}")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO"})
     @Operation(summary = "Consultar la matriz de permisos asignada a un rol")
     public void getByRole(HttpRequest req, HttpResponse res) {
+        handleGetByRole(req.getPathParam("roleId"), res);
+    }
+
+    @GET
+    @Path("/rol/{rolId}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR", "JEFE_LABORATORIO"})
+    @Operation(summary = "Consultar la matriz de permisos asignada a un rol (RF-25)")
+    public void getByRolRf25(HttpRequest req, HttpResponse res) {
+        handleGetByRole(req.getPathParam("rolId"), res);
+    }
+
+    private void handleGetByRole(String roleId, HttpResponse res) {
         try {
-            String roleId = req.getPathParam("roleId");
-            RolePermissionMatrix matrix = permissionService.getRoleMatrix(roleId);
-            res.json(DomainMapper.toMap(matrix));
+            MatrizPermisosResponse resp = permissionService.getMatrizPermisosResponse(roleId);
+            res.json(DomainMapper.toMap(resp));
+        } catch (NoSuchElementException e) {
+            res.status(404).json(Map.of("error", e.getMessage(), "status", 404));
         } catch (Exception e) {
-            res.status(400).json(Map.of("error", e.getMessage()));
+            res.status(400).json(Map.of("error", e.getMessage(), "status", 400));
         }
     }
 
@@ -73,15 +108,78 @@ public class RolePermissionResource {
     @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
     @Operation(summary = "Guardar o actualizar en lote la matriz de permisos de menús, submenús y formularios para un rol")
     public void saveByRole(HttpRequest req, HttpResponse res) {
+        handleSaveByRole(req.getPathParam("roleId"), req, res);
+    }
+
+    @PUT
+    @Path("/rol/{rolId}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Guardar o actualizar permisos de un rol (RF-25)")
+    public void saveByRolRf25(HttpRequest req, HttpResponse res) {
+        handleSaveByRole(req.getPathParam("rolId"), req, res);
+    }
+
+    @POST
+    @Path("")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Guardar permisos de un rol mediante GuardarPermisosRequest (RF-25)")
+    public void savePermissionsPost(HttpRequest req, HttpResponse res) {
         try {
-            String roleId = req.getPathParam("roleId");
+            Map<?, ?> payload = req.getBodyAsJson(Map.class);
+            String rolId = DomainMapper.str(payload, "rolId", DomainMapper.str(payload, "roleId", ""));
+            if (rolId.isBlank()) {
+                res.status(400).json(Map.of("error", "El campo rolId es obligatorio", "status", 400));
+                return;
+            }
+            JUser user = (JUser) req.getAttribute("currentUser");
+            String updatedBy = (user != null && user.username() != null) ? user.username() : "system";
+            RolePermissionMatrix saved = permissionService.saveRoleMatrix(rolId, payload, updatedBy);
+            res.json(DomainMapper.toMap(permissionService.toMatrizPermisosResponse(saved)));
+        } catch (NoSuchElementException e) {
+            res.status(404).json(Map.of("error", e.getMessage(), "status", 404));
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage(), "status", 400));
+        }
+    }
+
+    private void handleSaveByRole(String roleId, HttpRequest req, HttpResponse res) {
+        try {
             Map<?, ?> payload = req.getBodyAsJson(Map.class);
             JUser user = (JUser) req.getAttribute("currentUser");
             String updatedBy = (user != null && user.username() != null) ? user.username() : "system";
             RolePermissionMatrix saved = permissionService.saveRoleMatrix(roleId, payload, updatedBy);
-            res.json(DomainMapper.toMap(saved));
+            res.json(DomainMapper.toMap(permissionService.toMatrizPermisosResponse(saved)));
+        } catch (NoSuchElementException e) {
+            res.status(404).json(Map.of("error", e.getMessage(), "status", 404));
         } catch (Exception e) {
-            res.status(400).json(Map.of("error", e.getMessage()));
+            res.status(400).json(Map.of("error", e.getMessage(), "status", 400));
+        }
+    }
+
+    @DELETE
+    @Path("/rol/{rolId}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Eliminar o restablecer permisos de un rol (RF-25)")
+    public void deleteByRol(HttpRequest req, HttpResponse res) {
+        handleDeleteByRol(req.getPathParam("rolId"), res);
+    }
+
+    @DELETE
+    @Path("/roles/{roleId}")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Eliminar o restablecer permisos de un rol por roleId")
+    public void deleteByRole(HttpRequest req, HttpResponse res) {
+        handleDeleteByRol(req.getPathParam("roleId"), res);
+    }
+
+    private void handleDeleteByRol(String roleId, HttpResponse res) {
+        try {
+            boolean deleted = permissionService.deletePermissionsByRolId(roleId);
+            res.json(Map.of("deleted", deleted, "rolId", RolePermissionService.normalizeRole(roleId)));
+        } catch (NoSuchElementException e) {
+            res.status(404).json(Map.of("error", e.getMessage(), "status", 404));
+        } catch (Exception e) {
+            res.status(400).json(Map.of("error", e.getMessage(), "status", 400));
         }
     }
 

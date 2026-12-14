@@ -1464,6 +1464,94 @@ public class SaseipBackTest {
         assertTrue(swg.body().contains("/api/v1/permisos/efectivos"));
     }
 
+    @Test
+    @DisplayName("RF-25: Records (RolRecord, MenuPermisoRecord, PermisoRolRecord, MatrizPermisosResponse), validación 404/400 y endpoints /api/v1/permisos/rol/{rolId}")
+    public void testPermisosRf25RecordsAndEndpoints() throws Exception {
+        // 1. Catálogo incluye rolesRecord y catalogo plano ordenado
+        HttpResponse<String> catRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/catalogo"))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, catRes.statusCode());
+        assertTrue(catRes.body().contains("rolesRecord") && catRes.body().contains("catalogo"));
+
+        // 2. Validar existencia del rolId -> 404 Not Found si no existe, 400 si falta rolId
+        HttpResponse<String> notFoundGet = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/rol/ROL_NO_EXISTE"))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(404, notFoundGet.statusCode(), "Consultar un rol inexistente debe retornar 404");
+
+        HttpResponse<String> notFoundPut = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/rol/ROL_NO_EXISTE"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString("{\"permisos\":[]}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(404, notFoundPut.statusCode(), "Guardar permisos para rol inexistente debe retornar 404");
+
+        HttpResponse<String> badPost = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"permisos\":[]}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, badPost.statusCode(), "POST /api/v1/permisos sin rolId debe retornar 400");
+
+        // 3. Crear rol personalizado, guardar con GuardarPermisosRequest (POST /api/v1/permisos) y leer con GET /rol/{rolId}
+        String customRol = "AUDITOR_RF25";
+        HttpResponse<String> createRole = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/roles"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"codigo":"%s","descripcion":"Auditor externo RF-25","activo":true}
+                                """.formatted(customRol)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, createRole.statusCode(), createRole.body());
+
+        HttpResponse<String> postSave = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {
+                                  "rolId":"%s",
+                                  "permisos":[
+                                    {"recursoId":"clientes","leer":true,"crear":false,"editar":false,"eliminar":false},
+                                    {"recursoId":"proyectos","leer":true,"crear":true,"editar":false,"eliminar":false}
+                                  ]
+                                }
+                                """.formatted(customRol)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, postSave.statusCode(), postSave.body());
+        assertTrue(postSave.body().contains("\"rolId\":\"" + customRol + "\"") || postSave.body().contains("\"rolId\": \"" + customRol + "\""));
+
+        HttpResponse<String> getRol = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/rol/" + customRol))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, getRol.statusCode());
+        assertTrue(getRol.body().contains("permisos") && getRol.body().contains("clientes"));
+
+        // 4. Proteger ADMINISTRADOR frente a borrado y permitir eliminar rol personalizado
+        HttpResponse<String> delAdmin = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/rol/ADMINISTRADOR"))
+                        .header("Authorization", "Bearer " + adminToken).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, delAdmin.statusCode(), "No se deben poder eliminar los permisos de ADMINISTRADOR");
+
+        HttpResponse<String> delCustom = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/permisos/rol/" + customRol))
+                        .header("Authorization", "Bearer " + adminToken).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, delCustom.statusCode(), delCustom.body());
+    }
+
     private static int findFreePort() {
         try (ServerSocket ss = new ServerSocket(0)) {
             ss.setReuseAddress(true);

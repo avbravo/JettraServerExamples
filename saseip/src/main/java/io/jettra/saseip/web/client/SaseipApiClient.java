@@ -114,20 +114,44 @@ public class SaseipApiClient implements SaseipBackendRestClient {
         return getMap("/api/v1/usuario/actual", auth);
     }
 
-    // ================= PERMISOS GRANULARES POR ROL (RF-26) =================
+    // ================= PERMISOS GRANULARES POR ROL (RF-25 / RF-26) =================
 
+    @Override
     public Map<String, Object> getPermissionsCatalog(String auth) {
         return getMap("/api/v1/permisos/catalogo", auth);
     }
 
+    @Override
+    public List<Map<String, Object>> listRoleDefinitions(String auth) {
+        return getList("/api/v1/permisos/roles", auth);
+    }
+
+    @Override
+    public Map<String, Object> createRoleDefinition(String auth, Map<String, Object> body) {
+        return postMap("/api/v1/permisos/roles", auth, body);
+    }
+
+    @Override
     public Map<String, Object> getRolePermissions(String auth, String roleId) {
         return getMap("/api/v1/permisos/roles/" + enc(roleId), auth);
     }
 
+    @Override
     public Map<String, Object> saveRolePermissions(String auth, String roleId, Map<String, Object> body) {
         return putMap("/api/v1/permisos/roles/" + enc(roleId), auth, body);
     }
 
+    @Override
+    public Map<String, Object> savePermissionsPost(String auth, Map<String, Object> body) {
+        return postMap("/api/v1/permisos", auth, body);
+    }
+
+    @Override
+    public Map<String, Object> deleteRolePermissions(String auth, String roleId) {
+        return deleteMap("/api/v1/permisos/rol/" + enc(roleId), auth);
+    }
+
+    @Override
     public Map<String, Object> getEffectivePermissions(String auth) {
         return getMap("/api/v1/permisos/efectivos", auth);
     }
@@ -785,9 +809,9 @@ public class SaseipApiClient implements SaseipBackendRestClient {
             if (res.statusCode() >= 200 && res.statusCode() < 300) {
                 return toStringKeyMap(JSON.fromJson(res.body(), Map.class));
             }
-            return Map.of("error", extractError(res.body(), "HTTP " + res.statusCode()));
+            return Map.of("error", extractError(res.body(), "HTTP " + res.statusCode()), "status", res.statusCode());
         } catch (Exception e) {
-            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error de conexión");
+            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error de conexión", "status", 502);
         }
     }
 
@@ -816,10 +840,11 @@ public class SaseipApiClient implements SaseipBackendRestClient {
             Map<String, Object> map = toStringKeyMap(JSON.fromJson(res.body(), Map.class));
             if (res.statusCode() < 200 || res.statusCode() >= 300) {
                 map.putIfAbsent("error", extractError(res.body(), "HTTP " + res.statusCode()));
+                map.putIfAbsent("status", res.statusCode());
             }
             return map;
         } catch (Exception e) {
-            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error POST");
+            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error POST", "status", 502);
         }
     }
 
@@ -829,10 +854,11 @@ public class SaseipApiClient implements SaseipBackendRestClient {
             Map<String, Object> map = toStringKeyMap(JSON.fromJson(res.body(), Map.class));
             if (res.statusCode() < 200 || res.statusCode() >= 300) {
                 map.putIfAbsent("error", extractError(res.body(), "HTTP " + res.statusCode()));
+                map.putIfAbsent("status", res.statusCode());
             }
             return map;
         } catch (Exception e) {
-            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error PUT");
+            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error PUT", "status", 502);
         }
     }
 
@@ -842,10 +868,11 @@ public class SaseipApiClient implements SaseipBackendRestClient {
             Map<String, Object> map = toStringKeyMap(JSON.fromJson(res.body(), Map.class));
             if (res.statusCode() < 200 || res.statusCode() >= 300) {
                 map.putIfAbsent("error", extractError(res.body(), "HTTP " + res.statusCode()));
+                map.putIfAbsent("status", res.statusCode());
             }
             return map;
         } catch (Exception e) {
-            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error DELETE");
+            return Map.of("error", e.getMessage() != null ? e.getMessage() : "Error DELETE", "status", 502);
         }
     }
 

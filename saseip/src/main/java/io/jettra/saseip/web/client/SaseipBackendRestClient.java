@@ -20,6 +20,40 @@ public interface SaseipBackendRestClient extends AutoCloseable {
     @Path("/system/info")
     Map<String, Object> getSystemInfo();
 
+    // ---- RF-25 / RF-26: Gestión Granular de Permisos por Rol ----
+
+    @GET
+    @Path("/permisos/catalogo")
+    Map<String, Object> getPermissionsCatalog(@HeaderParam("Authorization") String auth);
+
+    @GET
+    @Path("/permisos/roles")
+    List<Map<String, Object>> listRoleDefinitions(@HeaderParam("Authorization") String auth);
+
+    @POST
+    @Path("/permisos/roles")
+    Map<String, Object> createRoleDefinition(@HeaderParam("Authorization") String auth, Map<String, Object> body);
+
+    @GET
+    @Path("/permisos/rol/{rolId}")
+    Map<String, Object> getRolePermissions(@HeaderParam("Authorization") String auth, @PathParam("rolId") String rolId);
+
+    @PUT
+    @Path("/permisos/rol/{rolId}")
+    Map<String, Object> saveRolePermissions(@HeaderParam("Authorization") String auth, @PathParam("rolId") String rolId, Map<String, Object> body);
+
+    @POST
+    @Path("/permisos")
+    Map<String, Object> savePermissionsPost(@HeaderParam("Authorization") String auth, Map<String, Object> body);
+
+    @DELETE
+    @Path("/permisos/rol/{rolId}")
+    Map<String, Object> deleteRolePermissions(@HeaderParam("Authorization") String auth, @PathParam("rolId") String rolId);
+
+    @GET
+    @Path("/permisos/efectivos")
+    Map<String, Object> getEffectivePermissions(@HeaderParam("Authorization") String auth);
+
     // ---- RF-22: Institutions, Campuses, Departaments & Usuarios ----
 
     @GET

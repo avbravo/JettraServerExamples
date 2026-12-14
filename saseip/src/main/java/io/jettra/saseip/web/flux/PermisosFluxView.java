@@ -5,9 +5,11 @@ import io.jettra.flux.core.Widget;
 import io.jettra.flux.sync.JettraPageSincronized;
 import io.jettra.flux.sync.SyncType;
 import io.jettra.flux.widgets.Alert;
+import io.jettra.flux.widgets.Badge;
 import io.jettra.flux.widgets.Button;
 import io.jettra.flux.widgets.Column;
 import io.jettra.flux.widgets.Div;
+import io.jettra.flux.widgets.JettraFluxModal;
 import io.jettra.flux.widgets.JettraFluxSelect;
 import io.jettra.flux.widgets.RawHtml;
 import io.jettra.flux.widgets.RawScript;
@@ -80,10 +82,21 @@ public final class PermisosFluxView {
         );
         filterGrid.modifier(new Modifier().cssClass("saseip-grid-3"));
 
-        // ---- Barra de acciones rápidas y botón Guardar ----
+        // ---- Barra de acciones rápidas, estado de cambios sin guardar y botón Guardar ----
+        Badge dirtyBadge = Badge.of(SaseipMessages.get("permisos.dirty.badge"));
+        dirtyBadge.id("perm-dirty-badge");
+        dirtyBadge.modifier(new Modifier().cssClass("pill pill-warning").style("display: none; align-items: center;"));
+
         Button btnAllowAll = SaseipFluxUi.actionButton(SaseipMessages.get("permisos.btn.allow_all"), "permSetAll(true)", "app-btn-secondary app-btn-sm");
         Button btnDenyAll = SaseipFluxUi.actionButton(SaseipMessages.get("permisos.btn.deny_all"), "permSetAll(false)", "app-btn-secondary app-btn-sm");
         Button btnReadOnlyAll = SaseipFluxUi.actionButton(SaseipMessages.get("permisos.btn.readonly_all"), "permSetReadOnlyAll()", "app-btn-secondary app-btn-sm");
+        Button btnDiscard = Button.of(SaseipMessages.get("permisos.btn.discard"));
+        btnDiscard.id("perm-btn-discard");
+        btnDiscard.modifier(new Modifier()
+                .attribute("type", "button")
+                .attribute("onclick", "permDiscardChanges()")
+                .attribute("disabled", "disabled")
+                .cssClass("app-btn-secondary app-btn-sm"));
         Button btnSave = Button.of(SaseipMessages.get("permisos.btn.save"));
         btnSave.id("perm-btn-save");
         btnSave.modifier(new Modifier()
@@ -97,8 +110,42 @@ public final class PermisosFluxView {
                     .cssClass("app-btn-secondary"));
         }
 
-        Div quickActions = Div.of(btnAllowAll, btnDenyAll, btnReadOnlyAll, btnSave);
-        quickActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; justify-content: flex-end; gap: 0.45rem;"));
+        Div quickActions = Div.of(dirtyBadge, btnAllowAll, btnDenyAll, btnReadOnlyAll, btnDiscard, btnSave);
+        quickActions.modifier(new Modifier().cssClass("input-row").style("flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.45rem;"));
+
+        // ---- Diálogo Modal Estricto JettraFlux: Advertencia de cambios sin guardar al cambiar de rol (RF-25) ----
+        String unsavedModalId = "perm-unsaved-modal";
+        Button btnConfirmSwitch = Button.of(SaseipMessages.get("permisos.unsaved.discard"));
+        btnConfirmSwitch.id("perm-unsaved-confirm");
+        btnConfirmSwitch.modifier(new Modifier()
+                .attribute("type", "button")
+                .attribute("onclick", "permConfirmRoleSwitch()")
+                .cssClass("app-btn-danger"));
+        Button btnCancelSwitch = Button.of(SaseipMessages.get("permisos.unsaved.stay"));
+        btnCancelSwitch.id("perm-unsaved-cancel");
+        btnCancelSwitch.modifier(new Modifier()
+                .attribute("type", "button")
+                .attribute("onclick", "permCancelRoleSwitch()")
+                .cssClass("app-btn-secondary"));
+        JettraFluxModal unsavedModal = JettraFluxModal.of(unsavedModalId)
+                .header(SaseipFluxUi.modalHeader("⚠️", unsavedModalId,
+                        "perm-unsaved-title", "perm-unsaved-badge", "perm-unsaved-sub",
+                        SaseipMessages.get("permisos.unsaved.title"),
+                        "Atención",
+                        SaseipMessages.get("permisos.unsaved.msg"),
+                        true))
+                .maxWidth("480px")
+                .borderColor("rgba(245, 158, 11, 0.55)")
+                .glowColor("rgba(245, 158, 11, 0.2)")
+                .closeOnClickOutside(false)
+                .closeOnEsc(false)
+                .open(false)
+                .addBody(Div.of(
+                        Alert.of(Text.of(SaseipMessages.get("permisos.unsaved.msg"))).severity("warning")
+                                .modifier(new Modifier().cssClass("alert-info")),
+                        Row.of(btnCancelSwitch, btnConfirmSwitch)
+                                .modifier(new Modifier().style("display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem;"))
+                ));
 
         Div feedbackBox = Div.of();
         feedbackBox.id("perm-feedback");
@@ -144,7 +191,7 @@ public final class PermisosFluxView {
         String matrixJson = JSON.toJson(initialMatrix != null ? initialMatrix : Map.of());
         Widget script = RawScript.of(buildNativeJs(catalogJson, matrixJson, selectedRole, canSave));
 
-        return Column.of(css, controlCard, menusCard, formsCard, script)
+        return Column.of(css, controlCard, menusCard, formsCard, unsavedModal, script)
                 .modifier(new Modifier().style("width: 100%; display: flex; flex-direction: column;"));
     }
 
@@ -225,6 +272,37 @@ public final class PermisosFluxView {
             }
 
             let stateMaps = permNormalizeMatrix(PERM_STATE);
+            let PERM_DIRTY = false;
+            let PERM_PENDING_ROLE = null;
+
+            function permSetDirty(dirty) {
+              PERM_DIRTY = !!dirty;
+              const badge = document.getElementById('perm-dirty-badge');
+              if (badge) badge.style.display = PERM_DIRTY ? 'inline-flex' : 'none';
+              const disc = document.getElementById('perm-btn-discard');
+              if (disc) disc.disabled = !PERM_DIRTY || !PERM_CAN_SAVE;
+            }
+
+            function permDiscardChanges() {
+              stateMaps = permNormalizeMatrix(PERM_STATE);
+              permSetDirty(false);
+              permRenderAll();
+              permShowFeedback('Cambios descartados para el rol ' + PERM_ROLE + '.', false);
+            }
+
+            function permConfirmRoleSwitch() {
+              const target = PERM_PENDING_ROLE;
+              PERM_PENDING_ROLE = null;
+              if (window.JettraFluxModal) JettraFluxModal.close('perm-unsaved-modal');
+              if (target) permLoadRole(target);
+            }
+
+            function permCancelRoleSwitch() {
+              PERM_PENDING_ROLE = null;
+              const roleSel = document.getElementById('perm-role-select');
+              if (roleSel) roleSel.value = PERM_ROLE;
+              if (window.JettraFluxModal) JettraFluxModal.close('perm-unsaved-modal');
+            }
 
             function permShowFeedback(msg, isError) {
               const box = document.getElementById('perm-feedback');
@@ -269,6 +347,7 @@ public final class PermisosFluxView {
                 cb.dataset.menuCode = menu.menuCode;
                 cb.addEventListener('change', () => {
                   stateMaps.menuMap[menu.menuCode] = cb.checked;
+                  permSetDirty(true);
                   permRenderAll();
                 });
                 const st = document.createElement('span');
@@ -298,6 +377,7 @@ public final class PermisosFluxView {
                   sCb.dataset.submenuCode = sub.submenuCode;
                   sCb.addEventListener('change', () => {
                     stateMaps.subMap[sub.submenuCode] = sCb.checked;
+                    permSetDirty(true);
                     permRenderForms();
                   });
                   const sSt = document.createElement('span');
@@ -327,15 +407,22 @@ public final class PermisosFluxView {
               const table = document.createElement('table');
               table.className = 'app-table';
               const thead = document.createElement('thead');
-              thead.innerHTML = '<tr>'
-                + '<th>Formulario / Ruta</th>'
-                + '<th>Menú Padre</th>'
-                + '<th class="text-center">Lectura</th>'
-                + '<th class="text-center">Crear</th>'
-                + '<th class="text-center">Editar</th>'
-                + '<th class="text-center">Eliminar</th>'
-                + '<th class="text-center">Acciones Rápidas</th>'
-                + '</tr>';
+              const headTr = document.createElement('tr');
+              [
+                ['Formulario / Ruta', ''],
+                ['Menú Padre', ''],
+                ['Lectura', 'text-center'],
+                ['Crear', 'text-center'],
+                ['Editar', 'text-center'],
+                ['Eliminar', 'text-center'],
+                ['Acciones Rápidas', 'text-center']
+              ].forEach(([txt, cls]) => {
+                const th = document.createElement('th');
+                if (cls) th.className = cls;
+                th.textContent = txt;
+                headTr.appendChild(th);
+              });
+              thead.appendChild(headTr);
               table.appendChild(thead);
 
               const tbody = document.createElement('tbody');
@@ -388,6 +475,7 @@ public final class PermisosFluxView {
                     if (field !== 'canRead' && cb.checked) {
                       fp.canRead = true;
                     }
+                    permSetDirty(true);
                     permRenderForms();
                   });
                   td.appendChild(cb);
@@ -417,6 +505,7 @@ public final class PermisosFluxView {
                   fp.canCreate = !!f.supportsCrud;
                   fp.canEdit = !!f.supportsCrud;
                   fp.canDelete = !!f.supportsCrud;
+                  permSetDirty(true);
                   permRenderForms();
                 });
 
@@ -431,6 +520,7 @@ public final class PermisosFluxView {
                   fp.canCreate = false;
                   fp.canEdit = false;
                   fp.canDelete = false;
+                  permSetDirty(true);
                   permRenderForms();
                 });
 
@@ -459,6 +549,7 @@ public final class PermisosFluxView {
                   canDelete: allowed && !!f.supportsCrud
                 };
               });
+              permSetDirty(true);
               permRenderAll();
             }
 
@@ -474,6 +565,7 @@ public final class PermisosFluxView {
                   canRead: true, canCreate: false, canEdit: false, canDelete: false
                 };
               });
+              permSetDirty(true);
               permRenderAll();
             }
 
@@ -488,6 +580,7 @@ public final class PermisosFluxView {
                 }
                 PERM_STATE = data;
                 stateMaps = permNormalizeMatrix(data);
+                permSetDirty(false);
                 permRenderAll();
                 permShowFeedback('Matriz cargada para el rol ' + roleId, false);
               } catch (e) {
@@ -537,6 +630,7 @@ public final class PermisosFluxView {
                 } else {
                   PERM_STATE = data;
                   stateMaps = permNormalizeMatrix(data);
+                  permSetDirty(false);
                   permRenderAll();
                   permShowFeedback('Permisos del rol ' + PERM_ROLE + ' guardados y aplicados correctamente.', false);
                 }
@@ -550,7 +644,15 @@ public final class PermisosFluxView {
             document.addEventListener('DOMContentLoaded', function() {
               const roleSel = document.getElementById('perm-role-select');
               if (roleSel) {
-                roleSel.addEventListener('change', function() { permLoadRole(roleSel.value); });
+                roleSel.addEventListener('change', function() {
+                  const nextRole = roleSel.value;
+                  if (PERM_DIRTY && window.JettraFluxModal) {
+                    PERM_PENDING_ROLE = nextRole;
+                    JettraFluxModal.open('perm-unsaved-modal');
+                  } else {
+                    permLoadRole(nextRole);
+                  }
+                });
               }
               const menuFilter = document.getElementById('perm-menu-filter');
               if (menuFilter) menuFilter.addEventListener('change', permRenderAll);

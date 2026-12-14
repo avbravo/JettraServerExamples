@@ -199,9 +199,12 @@ public class App {
             JUser user = userOpt.get();
             req.setAttribute("currentUser", user);
 
-            // RF-26: Gestión de matriz de permisos (PUT /api/v1/permisos/roles/{roleId}) exclusiva de ADMINISTRADOR
-            if (path.startsWith("/api/v1/permisos/roles/") && !"GET".equalsIgnoreCase(method)
-                    && !hasAnyRole(user, ADMIN_ONLY_ROLES)) {
+            // RF-25 / RF-26: Gestión de matriz de permisos y roles exclusiva de ADMINISTRADOR
+            boolean isPermWrite = (path.equals("/api/v1/permisos")
+                    || path.startsWith("/api/v1/permisos/roles")
+                    || path.startsWith("/api/v1/permisos/rol/"))
+                    && !"GET".equalsIgnoreCase(method);
+            if (isPermWrite && !hasAnyRole(user, ADMIN_ONLY_ROLES)) {
                 res.status(403).json(Map.of(
                         "error", "Permisos insuficientes",
                         "message", "La modificación de permisos por rol está restringida a ADMINISTRADOR",
@@ -253,11 +256,17 @@ public class App {
         server.get("/api/v1/system/info", cat::info);
         server.get("/api/v1/usuario/actual", cat::currentUserProfile);
 
-        // Gestión Granular de Permisos por Rol (RF-26)
+        // Gestión Granular de Permisos por Rol (RF-25 / RF-26)
         server.get("/api/v1/permisos/catalogo", rolePermission::catalog);
         server.get("/api/v1/permisos/roles", rolePermission::listRoles);
+        server.post("/api/v1/permisos/roles", rolePermission::createRole);
         server.get("/api/v1/permisos/roles/{roleId}", rolePermission::getByRole);
         server.put("/api/v1/permisos/roles/{roleId}", rolePermission::saveByRole);
+        server.delete("/api/v1/permisos/roles/{roleId}", rolePermission::deleteByRole);
+        server.get("/api/v1/permisos/rol/{rolId}", rolePermission::getByRolRf25);
+        server.put("/api/v1/permisos/rol/{rolId}", rolePermission::saveByRolRf25);
+        server.delete("/api/v1/permisos/rol/{rolId}", rolePermission::deleteByRol);
+        server.post("/api/v1/permisos", rolePermission::savePermissionsPost);
         server.get("/api/v1/permisos/efectivos", rolePermission::effective);
 
         // Estructura Institucional (RF-22): Institutions, Campuses, Departaments y Usuarios/Roles
