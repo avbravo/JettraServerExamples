@@ -3,6 +3,7 @@ package io.jettra.saseip.back.rest;
 import io.jettra.rest.annotations.*;
 import io.jettra.rest.annotations.accreditation.RolesAllowed;
 import io.jettra.saseip.back.service.DatabaseBackupService;
+import io.jettra.saseip.back.service.JettrabackCodec;
 import io.jettra.saseip.back.service.SaseipService;
 import io.jettra.saseip.back.util.DomainMapper;
 import io.jettra.saseip.domain.*;
@@ -194,6 +195,10 @@ public class SaseipCatalogResource {
                 ? service.resolverNombreUsuario(u)
                 : "Administrador";
         Map<String, Object> backup = service.getRepository().exportDatabaseBackup(exportedBy);
+        if ("jettraback".equalsIgnoreCase(req.getQueryParam("format"))) {
+            downloadJettraback(req, res);
+            return;
+        }
         if ("true".equalsIgnoreCase(req.getQueryParam("download"))) {
             String fileName = backupService.buildBackupFileName();
             res.header("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
@@ -201,10 +206,33 @@ public class SaseipCatalogResource {
         res.json(backup);
     }
 
+    @GET
+    @Path("/system/backup/download")
+    @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
+    @Operation(summary = "Descargar respaldo compacto binario en formato .jettraback (<base-de-dato><yyyyMMddHHmmss>.jettraback)")
+    public void downloadJettraback(HttpRequest req, HttpResponse res) {
+        try {
+            Object attr = req.getAttribute("currentUser");
+            String exportedBy = (attr instanceof io.jettra.server.core.security.entity.JUser u && u.username() != null)
+                    ? service.resolverNombreUsuario(u)
+                    : "Administrador";
+            JettrabackCodec.EncodedBackup encoded = backupService.exportJettraback(exportedBy);
+            String fileName = backupService.buildBackupFileName();
+            res.header("Content-Type", JettrabackCodec.CONTENT_TYPE)
+                    .header("Content-Disposition", "attachment; filename=\"" + fileName + "\"")
+                    .header("X-Jettraback-Filename", fileName)
+                    .header("X-Jettraback-Raw-Bytes", String.valueOf(encoded.rawJsonBytes()))
+                    .header("X-Jettraback-Saved-Percent", String.valueOf(encoded.spaceSavedPercent()))
+                    .body(encoded.bytes());
+        } catch (Exception e) {
+            res.status(500).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error generando .jettraback", "status", 500));
+        }
+    }
+
     @POST
     @Path("/system/backup/save")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
-    @Operation(summary = "Crear backup y guardarlo en el directorio seleccionado con sintaxis <base-de-dato><fecha-hora-minutos-segundos>.json (RF-31)")
+    @Operation(summary = "Crear backup compacto .jettraback y guardarlo en el directorio seleccionado (<base-de-dato><fecha-hora-minutos-segundos>.jettraback)")
     public void createBackupOnDisk(HttpRequest req, HttpResponse res) {
         try {
             Map<?, ?> payload = req.getBodyAsJson(Map.class);
@@ -216,39 +244,48 @@ public class SaseipCatalogResource {
             Map<String, Object> result = backupService.createBackupInDirectory(directory, exportedBy);
             res.status(201).json(result);
         } catch (Exception e) {
-            res.status(400).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error generando backup", "status", 400));
+            res.status(400).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error generando backup .jettraback", "status", 400));
         }
     }
 
     @GET
     @Path("/system/backup/files")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
-    @Operation(summary = "Listar los archivos de respaldo existentes en un directorio del disco (RF-31)")
+    @Operation(summary = "Listar los archivos .jettraback existentes en un directorio del disco")
     public void listBackupFiles(HttpRequest req, HttpResponse res) {
         try {
             String directory = req.getQueryParam("directory");
             res.json(backupService.listBackupsInDirectory(directory));
         } catch (Exception e) {
-            res.status(400).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error listando respaldos", "status", 400));
+            res.status(400).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error listando respaldos .jettraback", "status", 400));
         }
     }
 
     @POST
     @Path("/system/backup/migrate")
     @RolesAllowed({"ADMIN", "ADMINISTRADOR"})
-    @Operation(summary = "Subir respaldo JSON desde disco y migrar/restaurar la base de datos con el botón MIGRAR (RF-31)")
+    @Operation(summary = "Subir respaldo .jettraback desde disco y migrar/restaurar la base de datos (botón MIGRAR)")
     public void migrateBackup(HttpRequest req, HttpResponse res) {
         try {
-            Map<?, ?> payload = req.getBodyAsJson(Map.class);
-            String mode = DomainMapper.str(payload, "mode", req.getQueryParam("mode"));
             Object attr = req.getAttribute("currentUser");
             String restoredBy = (attr instanceof io.jettra.server.core.security.entity.JUser u && u.username() != null)
                     ? service.resolverNombreUsuario(u)
                     : "Administrador";
-            Map<String, Object> result = backupService.migrateFromPayload(payload, mode, restoredBy);
+            String ct = req.getHeader("Content-Type");
+            Map<String, Object> result;
+            if (ct != null && (ct.toLowerCase(Locale.ROOT).contains("application/x-jettraback")
+                    || ct.toLowerCase(Locale.ROOT).contains("application/octet-stream"))) {
+                String mode = req.getQueryParam("mode");
+                String fileName = req.getQueryParam("fileName");
+                result = backupService.migrateFromBytes(req.getBody(), fileName, mode, restoredBy);
+            } else {
+                Map<?, ?> payload = req.getBodyAsJson(Map.class);
+                String mode = DomainMapper.str(payload, "mode", req.getQueryParam("mode"));
+                result = backupService.migrateFromPayload(payload, mode, restoredBy);
+            }
             res.json(result);
         } catch (Exception e) {
-            res.status(400).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error migrando respaldo", "status", 400));
+            res.status(400).json(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error migrando respaldo .jettraback", "status", 400));
         }
     }
 

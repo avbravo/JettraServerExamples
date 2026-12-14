@@ -66,8 +66,8 @@ public class DatabaseBackupService {
     }
 
     /**
-     * Genera el nombre exacto de respaldo según RF-31:
-     * {@code <base-de-dato><fecha-hora-minutos-segundos>.json}.
+     * Genera el nombre exacto de respaldo en formato compacto {@code .jettraback}:
+     * {@code <base-de-dato><fecha-hora-minutos-segundos>.jettraback}.
      */
     public String buildBackupFileName() {
         return buildBackupFileName(ZonedDateTime.now(ZoneOffset.ofHours(-5)));
@@ -75,12 +75,17 @@ public class DatabaseBackupService {
 
     public String buildBackupFileName(ZonedDateTime timestamp) {
         String safeDb = database.replaceAll("[^A-Za-z0-9_\\-]", "_");
-        return safeDb + timestamp.format(FILE_TS_FMT) + ".json";
+        return safeDb + timestamp.format(FILE_TS_FMT) + JettrabackCodec.EXTENSION;
+    }
+
+    public JettrabackCodec.EncodedBackup exportJettraback(String exportedBy) throws IOException {
+        Map<String, Object> backupData = repository.exportDatabaseBackup(exportedBy);
+        return JettrabackCodec.encode(backupData);
     }
 
     /**
-     * Genera el respaldo completo de la base de datos y lo almacena en el directorio seleccionado
-     * con la sintaxis {@code <base-de-dato><fecha-hora-minutos-segundos>.json}.
+     * Genera el respaldo compacto {@code .jettraback} de la base de datos y lo almacena en el directorio seleccionado
+     * con la sintaxis {@code <base-de-dato><fecha-hora-minutos-segundos>.jettraback}.
      */
     public Map<String, Object> createBackupInDirectory(String targetDirectory, String exportedBy) throws IOException {
         Path dir = resolveDirectory(targetDirectory);
@@ -90,18 +95,22 @@ public class DatabaseBackupService {
         Files.createDirectories(dir);
 
         Map<String, Object> backupData = repository.exportDatabaseBackup(exportedBy);
+        JettrabackCodec.EncodedBackup encoded = JettrabackCodec.encode(backupData);
         String fileName = buildBackupFileName();
         Path filePath = dir.resolve(fileName);
-        String serialized = JSON.toJson(backupData);
-        Files.writeString(filePath, serialized, StandardCharsets.UTF_8);
+        Files.write(filePath, encoded.bytes());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("ok", true);
+        result.put("format", "JETTRABACK_V1");
+        result.put("extension", JettrabackCodec.EXTENSION);
         result.put("database", database);
         result.put("fileName", fileName);
         result.put("directory", dir.toString());
         result.put("fullPath", filePath.toString());
-        result.put("sizeBytes", Files.size(filePath));
+        result.put("sizeBytes", encoded.bytes().length);
+        result.put("rawJsonBytes", encoded.rawJsonBytes());
+        result.put("spaceSavedPercent", encoded.spaceSavedPercent());
         result.put("bucketCount", backupData.getOrDefault("bucketCount", 0));
         result.put("totalRecords", backupData.getOrDefault("totalRecords", 0));
         result.put("exportedAt", backupData.getOrDefault("exportedAt", ""));
@@ -111,7 +120,7 @@ public class DatabaseBackupService {
     }
 
     /**
-     * Lista los archivos de backup ({@code .json}) disponibles en el directorio indicado.
+     * Lista los archivos de respaldo ({@code .jettraback}) disponibles en el directorio indicado.
      */
     public Map<String, Object> listBackupsInDirectory(String targetDirectory) {
         Path dir = resolveDirectory(targetDirectory);
@@ -121,7 +130,7 @@ public class DatabaseBackupService {
             try (Stream<Path> stream = Files.list(dir)) {
                 List<Path> sorted = stream
                         .filter(Files::isRegularFile)
-                        .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".json"))
+                        .filter(p -> JettrabackCodec.isJettrabackFileName(p.getFileName().toString()))
                         .sorted(Comparator.comparingLong(DatabaseBackupService::lastModifiedSafe).reversed())
                         .toList();
                 for (Path p : sorted) {
@@ -149,30 +158,43 @@ public class DatabaseBackupService {
     }
 
     /**
-     * Restaura/migra la base de datos a partir del contenido JSON subido desde el disco (botón MIGRAR).
+     * Restaura/migra la base de datos exclusivamente a partir de un archivo {@code .jettraback}
+     * subido desde el disco (botón {@code MIGRAR}).
      */
-    public Map<String, Object> migrateFromPayload(Map<?, ?> payload, String mode, String restoredBy) {
+    public Map<String, Object> migrateFromPayload(Map<?, ?> payload, String mode, String restoredBy) throws IOException {
         if (payload == null) {
-            throw new IllegalArgumentException("Debe subir un archivo de respaldo JSON válido antes de presionar MIGRAR.");
+            throw new IllegalArgumentException("Debe subir un archivo con extensión .jettraback antes de presionar MIGRAR.");
         }
-        Map<?, ?> effectiveBackup = payload;
-        Object rawJsonField = payload.get("backupJson");
-        if (rawJsonField instanceof String jsonStr && !jsonStr.isBlank()) {
-            Map<?, ?> parsed = JSON.fromJson(jsonStr, Map.class);
-            if (parsed == null || parsed.isEmpty()) {
-                throw new IllegalArgumentException("El contenido del archivo de respaldo JSON está vacío o es inválido.");
-            }
-            effectiveBackup = parsed;
+        String fileName = DomainMapper.str(payload, "fileName", "").trim();
+        if (!fileName.isBlank() && !JettrabackCodec.isJettrabackFileName(fileName)) {
+            throw new IllegalArgumentException(
+                    "Extensión no permitida ('" + fileName + "'). La restauración requiere un archivo con extensión .jettraback.");
         }
+        String b64 = DomainMapper.str(payload, "backupBase64", "").trim();
+        if (b64.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Debe subir un archivo binario con extensión .jettraback (campo backupBase64 obligatorio).");
+        }
+        byte[] rawBytes = JettrabackCodec.decodeFromBase64(b64);
         String effectiveMode = (mode != null && !mode.isBlank())
                 ? mode
                 : DomainMapper.str(payload, "mode", "MERGE");
+        return migrateFromBytes(rawBytes, fileName, effectiveMode, restoredBy);
+    }
 
+    public Map<String, Object> migrateFromBytes(byte[] jettrabackBytes, String fileName, String mode, String restoredBy) throws IOException {
+        if (fileName != null && !fileName.isBlank() && !JettrabackCodec.isJettrabackFileName(fileName)) {
+            throw new IllegalArgumentException(
+                    "Extensión no permitida ('" + fileName + "'). La restauración requiere un archivo con extensión .jettraback.");
+        }
+        Map<String, Object> decodedBackup = JettrabackCodec.decode(jettrabackBytes);
         Map<String, Object> summary = new LinkedHashMap<>(
-                repository.restoreDatabaseBackup(effectiveBackup, effectiveMode, restoredBy));
+                repository.restoreDatabaseBackup(decodedBackup, mode, restoredBy));
         summary.put("migrated", true);
-        if (payload.get("fileName") != null && !String.valueOf(payload.get("fileName")).isBlank()) {
-            summary.put("sourceFileName", String.valueOf(payload.get("fileName")).trim());
+        summary.put("format", "JETTRABACK_V1");
+        summary.put("sizeBytes", jettrabackBytes != null ? jettrabackBytes.length : 0);
+        if (fileName != null && !fileName.isBlank()) {
+            summary.put("sourceFileName", fileName.trim());
         }
         return summary;
     }

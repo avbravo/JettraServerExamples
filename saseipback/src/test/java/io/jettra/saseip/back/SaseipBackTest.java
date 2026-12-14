@@ -1744,9 +1744,9 @@ public class SaseipBackTest {
     }
 
     @Test
-    @DisplayName("RF-31: Formulario JettraFlux /backup en saseipback, generación en directorio <bd><yyyyMMddHHmmss>.json y botón MIGRAR")
+    @DisplayName("RF-31: Formulario JettraFlux /backup con progress bar, formato compacto .jettraback (<bd><yyyyMMddHHmmss>.jettraback) y botón MIGRAR")
     public void testBackupDirectoryFormAndMigrateRf31() throws Exception {
-        // 1. Verificar formulario web JettraFlux en GET /backup
+        // 1. Verificar formulario web JettraFlux en GET /backup con barras de progreso y extensión .jettraback
         HttpResponse<String> formRes = HTTP.send(
                 HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/backup")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -1755,13 +1755,17 @@ public class SaseipBackTest {
                 && formRes.body().contains("id=\"btn-pick-directory\"")
                 && formRes.body().contains("id=\"btn-create-backup\"")
                 && formRes.body().contains("id=\"bk-filename-preview\"")
+                && formRes.body().contains("id=\"bk-create-progress-bar\"")
+                && formRes.body().contains("id=\"bk-migrate-progress-bar\"")
+                && formRes.body().contains("role=\"progressbar\"")
+                && formRes.body().contains("accept=\".jettraback\"")
                 && formRes.body().contains("id=\"bk-upload-file\"")
                 && formRes.body().contains("id=\"btn-migrar-db\"")
                 && formRes.body().contains("MIGRAR")
                 && formRes.body().contains("id=\"confirm-migrate-modal\"")
                 && formRes.body().contains("/api/v1/system/backup/save")
                 && formRes.body().contains("/api/v1/system/backup/migrate"),
-                "RF-31: GET /backup debe renderizar el formulario JettraFlux de respaldo en directorio y botón MIGRAR");
+                "RF-31: GET /backup debe renderizar progress bars, formato .jettraback y botón MIGRAR");
         assertFalse(formRes.body().contains("if(event.target===this){JettraFluxModal.close("),
                 "RF-31: El diálogo de confirmación de MIGRAR debe ser estrictamente modal");
 
@@ -1782,10 +1786,10 @@ public class SaseipBackTest {
                 HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/migrate"))
                         .header("Authorization", "Bearer " + visitanteToken)
                         .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString("{\"mode\":\"MERGE\",\"backupJson\":\"{}\"}")).build(),
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"mode\":\"MERGE\",\"fileName\":\"a.jettraback\",\"backupBase64\":\"\"}")).build(),
                 HttpResponse.BodyHandlers.ofString()).statusCode());
 
-        // 3. Crear registro PAIS-RF31, generar backup en directorio de disco y verificar sintaxis <base-de-dato><fecha-hora-minutos-segundos>.json
+        // 3. Crear registro PAIS-RF31, generar backup compacto .jettraback en directorio y verificar ahorro de espacio + cabecera JTBK0001
         String rf31PaisId = "PAIS-RF31";
         HttpResponse<String> createPais = HTTP.send(
                 HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises"))
@@ -1808,22 +1812,50 @@ public class SaseipBackTest {
         Map<?, ?> saveMap = JSON.fromJson(saveRes.body(), Map.class);
         String fileName = String.valueOf(saveMap.get("fileName"));
         String fullPath = String.valueOf(saveMap.get("fullPath"));
-        assertTrue(fileName.matches("^saseip_lsema_db\\d{14}\\.json$"),
-                "RF-31: El archivo de backup debe seguir la sintaxis <base-de-dato><fecha-hora-minutos-segundos>.json, recibido: " + fileName);
+        assertTrue(fileName.matches("^saseip_lsema_db\\d{14}\\.jettraback$"),
+                "El archivo de backup debe seguir la sintaxis <base-de-dato><fecha-hora-minutos-segundos>.jettraback, recibido: " + fileName);
         java.nio.file.Path backupFile = java.nio.file.Path.of(fullPath);
-        assertTrue(Files.exists(backupFile) && Files.size(backupFile) > 0,
-                "RF-31: El archivo de backup debe quedar guardado en el directorio seleccionado");
+        byte[] savedBytes = Files.readAllBytes(backupFile);
+        assertTrue(io.jettra.saseip.back.service.JettrabackCodec.hasValidMagic(savedBytes),
+                "El archivo .jettraback debe comenzar con la cabecera binaria JTBK0001");
+        int sizeBytes = ((Number) saveMap.get("sizeBytes")).intValue();
+        int rawJsonBytes = ((Number) saveMap.get("rawJsonBytes")).intValue();
+        assertTrue(sizeBytes < rawJsonBytes,
+                "El formato compacto .jettraback (" + sizeBytes + " B) debe ahorrar espacio frente al JSON (" + rawJsonBytes + " B)");
 
-        // Listar respaldos del directorio
+        // Descarga directa binaria GET /api/v1/system/backup/download
+        HttpResponse<byte[]> dlBin = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/download"))
+                        .header("Authorization", "Bearer " + adminToken).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, dlBin.statusCode());
+        assertTrue(dlBin.headers().firstValue("Content-Disposition").orElse("").contains(".jettraback"));
+        assertTrue(io.jettra.saseip.back.service.JettrabackCodec.hasValidMagic(dlBin.body()));
+
+        // Listar respaldos .jettraback del directorio
         String dirEnc = java.net.URLEncoder.encode(backupDir.toString(), java.nio.charset.StandardCharsets.UTF_8);
         HttpResponse<String> listRes = HTTP.send(
                 HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/files?directory=" + dirEnc))
                         .header("Authorization", "Bearer " + adminToken).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, listRes.statusCode());
-        assertTrue(listRes.body().contains(fileName), "RF-31: /api/v1/system/backup/files debe listar el archivo generado");
+        assertTrue(listRes.body().contains(fileName), "Debe listar el archivo .jettraback generado");
 
-        // 4. Eliminar PAIS-RF31, leer archivo del disco y ejecutar MIGRAR
+        // 4. Rechazar archivos que no sean .jettraback en MIGRAR (400 Bad Request)
+        HttpResponse<String> badExtRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/migrate"))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(Map.of(
+                                "mode", "MERGE",
+                                "fileName", "invalido.json",
+                                "backupBase64", java.util.Base64.getEncoder().encodeToString("{}".getBytes())))))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, badExtRes.statusCode(), "Debe rechazar archivos sin extensión .jettraback");
+        assertTrue(badExtRes.body().contains(".jettraback"));
+
+        // 5. Eliminar PAIS-RF31, leer .jettraback del disco y ejecutar MIGRAR
         assertEquals(200, HTTP.send(
                 HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + rf31PaisId))
                         .header("Authorization", "Bearer " + adminToken).DELETE().build(),
@@ -1833,7 +1865,7 @@ public class SaseipBackTest {
                         .header("Authorization", "Bearer " + adminToken).GET().build(),
                 HttpResponse.BodyHandlers.ofString()).statusCode());
 
-        String uploadedFileContent = Files.readString(backupFile);
+        String b64Content = java.util.Base64.getEncoder().encodeToString(savedBytes);
         HttpResponse<String> migrateRes = HTTP.send(
                 HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/system/backup/migrate"))
                         .header("Authorization", "Bearer " + adminToken)
@@ -1841,7 +1873,7 @@ public class SaseipBackTest {
                         .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(Map.of(
                                 "mode", "MERGE",
                                 "fileName", fileName,
-                                "backupJson", uploadedFileContent))))
+                                "backupBase64", b64Content))))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, migrateRes.statusCode(), migrateRes.body());
@@ -1851,7 +1883,7 @@ public class SaseipBackTest {
                 HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/api/v1/paises/" + rf31PaisId))
                         .header("Authorization", "Bearer " + adminToken).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, migratedPais.statusCode(), "RF-31: PAIS-RF31 debe quedar restaurado tras presionar MIGRAR");
+        assertEquals(200, migratedPais.statusCode(), "PAIS-RF31 debe quedar restaurado tras ejecutar MIGRAR desde .jettraback");
         assertTrue(migratedPais.body().contains("Pais Backup RF31"));
 
         // Limpiar PAIS-RF31 y verificar Swagger-UI
@@ -1862,7 +1894,8 @@ public class SaseipBackTest {
                 HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + "/swagger-ui")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, swg.statusCode());
-        assertTrue(swg.body().contains("/api/v1/system/backup/save")
+        assertTrue(swg.body().contains("/api/v1/system/backup/download")
+                && swg.body().contains("/api/v1/system/backup/save")
                 && swg.body().contains("/api/v1/system/backup/files")
                 && swg.body().contains("/api/v1/system/backup/migrate"));
     }

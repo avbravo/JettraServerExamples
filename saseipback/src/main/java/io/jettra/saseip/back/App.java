@@ -273,10 +273,11 @@ public class App {
                                 AcuerdoResource acuerdo, InstitutionResource institution,
                                 CampusResource campus, DepartamentResource departament,
                                 UserAccountResource userAccount, RolePermissionResource rolePermission) {
-        // Sistema, Backup/Restore/Migrar (RF-27 / RF-31) y perfil del usuario autenticado
+        // Sistema, Backup/Restore/Migrar (.jettraback) y perfil del usuario autenticado
         server.get("/api/v1/system/ping", cat::ping);
         server.get("/api/v1/system/info", cat::info);
         server.get("/api/v1/system/backup", cat::exportBackup);
+        server.get("/api/v1/system/backup/download", cat::downloadJettraback);
         server.post("/api/v1/system/backup/save", cat::createBackupOnDisk);
         server.get("/api/v1/system/backup/files", cat::listBackupFiles);
         server.post("/api/v1/system/backup/migrate", cat::migrateBackup);

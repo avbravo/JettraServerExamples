@@ -412,3 +412,20 @@ Todos los diálogos `JettraFluxModal` (9 formularios CRUD en `/empresas`, `/sucu
   - `SaseipLayoutView.permittedLink(...)` valida conjuntamente `hasSubmenuAccess(submenuCode)` y `canRead(formCode)` para el rol seleccionado en sesión (`session.primaryRole()`).
   - Los enlaces de la barra superior (`/jwt-status`) y las tarjetas del Dashboard (`/backup`, `/restore`, `/jwt-status`, etc.) se activan **únicamente** si el rol seleccionado posee ese permiso; `EffectivePermissions.fromMap` aplica comportamiento **fail-closed** (`denyAll()`) ante errores de autorización y `App.withSession` responde `403 Acceso Denegado` ante cualquier acceso directo a rutas no autorizadas (`/backup`, `/restore`, `/jwt-status`, `/permisos`, etc.).
 - **Verificación (`JettraTest`):** `SaseipWebTest` valida que un usuario multi-rol al elegir `VISITANTE` no visualiza `/backup`, `/restore` ni `/jwt-status` y recibe `403` en acceso directo, mientras que al elegir `ADMINISTRADOR` activa ambos menús y opera `/backup`, `/backup/guardar-directorio`, `/restore` y `/restore/migrar`.
+
+---
+
+## 30. Barras de Progreso y Formato Compacto `.jettraback` en Backup y Restore (`/backup`, `/restore`)
+
+- **Formato `.jettraback` en Frontend (`SaseipApiClient`, `BackupRestoreFluxView`, `App`, `message.properties`):**
+  - **Backup (`/backup`):**
+    - Crea respaldos compactos `<base-de-dato><yyyyMMddHHmmss>.jettraback` en el directorio configurado (`POST /api/backup/guardar-directorio` y fallback `POST /backup/guardar-directorio`) mostrando tamaño final, tamaño JSON original y porcentaje de ahorro.
+    - Descarga directa del archivo binario `.jettraback` (`GET /backup/descargar` → `application/x-jettraback` consumiendo `GET /api/v1/system/backup/download` en `saseipback`).
+    - Lista exclusivamente respaldos `.jettraback` existentes en el directorio seleccionado.
+  - **Restore (`/restore`):**
+    - El selector de archivo limita la selección a `accept=".jettraback"`, valida en cliente la extensión `.jettraback` y la firma binaria `JTBK0001`, codifica el archivo en Base64 y ejecuta la migración vía `POST /api/restore/migrar` (y fallback `POST /restore/migrar`) hacia `POST /api/v1/system/backup/migrate`.
+    - Rechaza con `400 Bad Request` cualquier archivo que no tenga extensión `.jettraback`.
+- **Barras de Progreso JettraFlux (`BackupRestoreFluxView`):**
+  - En `/backup`: barra de progreso `#backup-progress-box` / `#backup-progress-bar` (`role="progressbar"`) con etiqueta de etapa (`#backup-progress-label`), porcentaje (`#backup-progress-pct`) y estado final en vivo tanto al guardar en directorio como al descargar `.jettraback`.
+  - En `/restore`: barra de progreso `#restore-progress-box` / `#restore-progress-bar` (`role="progressbar"`) con seguimiento desde la lectura y validación `JTBK0001` del archivo `.jettraback` hasta la confirmación de la migración en `saseipback`.
+- **Verificación (`JettraTest`):** `SaseipWebTest` valida las barras de progreso y `accept=".jettraback"` en `/backup` y `/restore`, la descarga binaria `.jettraback` (`GET /backup/descargar`), la creación en directorio vía `POST /api/backup/guardar-directorio`, el rechazo `400` de archivos `.json` y la migración exitosa con archivos `.jettraback` en `POST /api/restore/migrar` y `POST /restore/migrar`.

@@ -406,21 +406,35 @@ public class App {
             }
             String fullPath = result != null ? String.valueOf(result.getOrDefault("fullPath", "")) : "";
             Object total = result != null ? result.getOrDefault("totalRecords", 0) : 0;
-            redirect(res, "/backup?ok=" + enc("Backup creado en disco: " + fullPath + " (" + total + " registros)."));
+            redirect(res, "/backup?ok=" + enc("Backup .jettraback creado en disco: " + fullPath + " (" + total + " registros)."));
+        }));
+
+        server.post("/api/backup/guardar-directorio", (req, res) -> withSession(req, res, session -> {
+            EffectivePermissions perms = getRequestPermissions(req);
+            if (perms.enforced() && !perms.superAdmin() && !perms.canCreate("backup") && !perms.canRead("backup")) {
+                res.status(403).json(Map.of("error", "Sin permiso para crear backup .jettraback", "status", 403));
+                return;
+            }
+            Map<String, Object> body = SaseipApiClient.toStringKeyMap(JSON.fromJson(req.getBodyAsString(), Map.class));
+            String directory = String.valueOf(body.getOrDefault("directory", "~/saseip-backups")).trim();
+            sendApiMapResponse(res, apiClient.saveBackupToDirectory(session.jwtToken(), directory));
         }));
 
         server.get("/backup/descargar", (req, res) -> withSession(req, res, session -> {
-            Map<String, Object> backup = apiClient.exportBackup(session.jwtToken());
-            if (backup == null || backup.containsKey("error")) {
-                String msg = backup != null ? String.valueOf(backup.get("error")) : "Error exportando backup";
-                redirectError(res, "/backup", msg);
+            SaseipApiClient.JettrabackDownload dl = apiClient.downloadJettraback(session.jwtToken());
+            if (!dl.ok() || dl.bytes() == null || dl.bytes().length == 0) {
+                redirectError(res, "/backup", dl.error() != null ? dl.error() : "Error descargando archivo .jettraback");
                 return;
             }
-            String dbName = backup.get("database") != null ? String.valueOf(backup.get("database")) : "saseip_lsema_db";
-            String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-            res.header("Content-Type", "application/json; charset=UTF-8")
-                    .header("Content-Disposition", "attachment; filename=\"" + dbName + ts + ".json\"")
-                    .body(JSON.toJson(backup));
+            String fn = (dl.fileName() != null && !dl.fileName().isBlank())
+                    ? dl.fileName()
+                    : ("saseip_lsema_db" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")) + ".jettraback");
+            res.header("Content-Type", "application/x-jettraback")
+                    .header("Content-Disposition", "attachment; filename=\"" + fn + "\"");
+            if (dl.savedPercent() != null && !dl.savedPercent().isBlank()) {
+                res.header("X-Jettraback-Saved-Percent", dl.savedPercent());
+            }
+            res.body(dl.bytes());
         }));
 
         server.get("/restore", (req, res) -> withSession(req, res, session -> {
@@ -428,11 +442,32 @@ public class App {
             Map<String, Object> preview = apiClient.exportBackup(session.jwtToken());
             boolean canRestore = perms.superAdmin() || perms.canCreate("restore") || perms.canEdit("restore");
             Widget content = BackupRestoreFluxView.buildRestoreView(preview, canRestore);
-            renderPage(res, "Restore / Migrar Base de Datos", "restore", session, req, content);
+            renderPage(res, "Restore / Migrar Base de Datos (.jettraback)", "restore", session, req, content);
         }));
 
         server.post("/restore/migrar", (req, res) -> withSession(req, res, session ->
                 handleRestoreOrMigratePost(req, res, session, "/restore")));
+
+        server.post("/api/restore/migrar", (req, res) -> withSession(req, res, session -> {
+            EffectivePermissions perms = getRequestPermissions(req);
+            if (perms.enforced() && !perms.superAdmin()
+                    && !perms.canCreate("restore") && !perms.canEdit("restore")
+                    && !perms.canCreate("backup") && !perms.canEdit("backup")) {
+                res.status(403).json(Map.of("error", "Sin permiso para ejecutar MIGRAR", "status", 403));
+                return;
+            }
+            Map<String, Object> body = SaseipApiClient.toStringKeyMap(JSON.fromJson(req.getBodyAsString(), Map.class));
+            String fileName = String.valueOf(body.getOrDefault("fileName", "")).trim();
+            if (!fileName.isBlank() && !fileName.toLowerCase(Locale.ROOT).endsWith(".jettraback")) {
+                res.status(400).json(Map.of("error", "Solo se permiten archivos con extensión .jettraback para restaurar.", "status", 400));
+                return;
+            }
+            Map<String, Object> result = apiClient.migrateBackup(session.jwtToken(), body);
+            if (result != null && !result.containsKey("error")) {
+                PageSyncSupport.notifyChange("restore", SyncType.UPDATE, session.username(), session.displayName());
+            }
+            sendApiMapResponse(res, result);
+        }));
 
         server.post("/backup/restaurar", (req, res) -> withSession(req, res, session ->
                 handleRestoreOrMigratePost(req, res, session, "/backup")));
@@ -1971,31 +2006,29 @@ public class App {
         if (!"REPLACE".equals(mode)) {
             mode = "MERGE";
         }
-        String backupJson = first(form, "backupJson", "");
-        if (backupJson.isBlank()) {
-            redirectError(res, redirectBase, "Debe seleccionar un archivo JSON o pegar el contenido del respaldo antes de ejecutar MIGRAR.");
+        String fileName = first(form, "fileName", "");
+        String backupBase64 = first(form, "backupBase64", "");
+        if (!fileName.isBlank() && !fileName.toLowerCase(Locale.ROOT).endsWith(".jettraback")) {
+            redirectError(res, redirectBase, "Extensión no permitida. Solo se aceptan archivos .jettraback.");
             return;
         }
-        try {
-            Map<String, Object> parsed = SaseipApiClient.toStringKeyMap(JSON.fromJson(backupJson, Map.class));
-            if (parsed.isEmpty() || !(parsed.get("buckets") instanceof Map<?, ?>)) {
-                redirectError(res, redirectBase, "El contenido JSON no tiene el formato de respaldo SASEIP (falta el nodo 'buckets').");
-                return;
-            }
-            Map<String, Object> payload = new LinkedHashMap<>(parsed);
-            payload.put("mode", mode);
-            Map<String, Object> result = apiClient.restoreBackup(session.jwtToken(), payload);
-            if (result != null && result.containsKey("error")) {
-                redirectError(res, redirectBase, String.valueOf(result.get("error")));
-                return;
-            }
-            Object restoredRecords = result != null ? result.getOrDefault("restoredRecords", 0) : 0;
-            Object restoredBuckets = result != null ? result.getOrDefault("restoredBuckets", 0) : 0;
-            redirect(res, redirectBase + "?ok=" + enc("Migración/Restauración completada en modo " + mode
-                    + ": " + restoredRecords + " registro(s) en " + restoredBuckets + " bucket(s)."));
-        } catch (Exception ex) {
-            redirectError(res, redirectBase, "JSON de respaldo inválido: " + ex.getMessage());
+        if (backupBase64.isBlank()) {
+            redirectError(res, redirectBase, "Debe seleccionar un archivo .jettraback válido antes de ejecutar MIGRAR.");
+            return;
         }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("mode", mode);
+        payload.put("fileName", fileName);
+        payload.put("backupBase64", backupBase64);
+        Map<String, Object> result = apiClient.migrateBackup(session.jwtToken(), payload);
+        if (result != null && result.containsKey("error")) {
+            redirectError(res, redirectBase, String.valueOf(result.get("error")));
+            return;
+        }
+        Object restoredRecords = result != null ? result.getOrDefault("restoredRecords", 0) : 0;
+        Object restoredBuckets = result != null ? result.getOrDefault("restoredBuckets", 0) : 0;
+        redirect(res, redirectBase + "?ok=" + enc("Migración .jettraback completada en modo " + mode
+                + ": " + restoredRecords + " registro(s) en " + restoredBuckets + " bucket(s)."));
     }
 
     private void handleSaveRolePermissionsProxy(HttpRequest req, HttpResponse res, UserSession session, String roleId) {

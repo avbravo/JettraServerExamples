@@ -217,6 +217,38 @@ public class SaseipApiClient implements SaseipBackendRestClient {
         return postMap("/api/v1/system/backup/migrate", auth, payload);
     }
 
+    public record JettrabackDownload(boolean ok, byte[] bytes, String fileName, String savedPercent, String error) {
+    }
+
+    public JettrabackDownload downloadJettraback(String auth) {
+        try {
+            HttpRequest.Builder req = HttpRequest.newBuilder()
+                    .uri(URI.create(baseUrl + "/api/v1/system/backup/download"))
+                    .timeout(Duration.ofSeconds(20))
+                    .GET();
+            if (auth != null && !auth.isBlank()) {
+                req.header("Authorization", auth.startsWith("Bearer ") ? auth : "Bearer " + auth);
+            }
+            HttpResponse<byte[]> res = http.send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                String fn = res.headers().firstValue("X-Jettraback-Filename").orElse("");
+                if (fn.isBlank()) {
+                    String cd = res.headers().firstValue("Content-Disposition").orElse("");
+                    int idx = cd.indexOf("filename=\"");
+                    if (idx >= 0) {
+                        int end = cd.indexOf('"', idx + 10);
+                        if (end > idx + 10) fn = cd.substring(idx + 10, end);
+                    }
+                }
+                String savedPct = res.headers().firstValue("X-Jettraback-Saved-Percent").orElse("");
+                return new JettrabackDownload(true, res.body(), fn, savedPct, null);
+            }
+            return new JettrabackDownload(false, new byte[0], "", "", "HTTP " + res.statusCode());
+        } catch (Exception e) {
+            return new JettrabackDownload(false, new byte[0], "", "", e.getMessage());
+        }
+    }
+
     private static String extractFullName(Map<String, Object> map) {
         if (map == null || map.isEmpty() || map.containsKey("error")) {
             return "";

@@ -406,3 +406,21 @@ Se añadieron los catálogos jerárquicos de división territorial respaldados p
   - Valida `?activeRole=<ROL>` contra la unión de `JUser.jRoles()`, `UserAccount.roles()` y `UserAccount.roleAssignments()`.
   - Si `activeRole` pertenece al usuario, calcula permisos **exclusivamente** para ese rol; si se solicita un rol que no le pertenece, aplica política **fail-closed** (deniega todos los menús y formularios sin escalar privilegios).
 - **Verificación (`JettraTest`):** `SaseipBackTest.testMenuAndFormProfileEnforcementRf32()` valida `SUBMENU_BACKUP`/`SUBMENU_RESTORE`, aislamiento entre `?activeRole=ADMINISTRADOR` y `?activeRole=JEFE_LABORATORIO` y comportamiento fail-closed ante roles no asignados.
+
+---
+
+## 23. Formato Compacto `.jettraback` y Barras de Progreso en Backup y Restore
+
+- **Códec Compacto `.jettraback` (`JettrabackCodec`):**
+  - Reemplaza el respaldo JSON sin comprimir por archivos con extensión **`.jettraback`** y convención de nombre `<base-de-dato><yyyyMMddHHmmss>.jettraback` (ej. `saseip_lsema_db20261214151500.jettraback`).
+  - **Estructura binaria para ahorro máximo de almacenamiento:**
+    1. Encabezado mágico fijo de 8 bytes: `JTBK0001` (`Content-Type: application/x-jettraback`).
+    2. Flujo comprimido **GZIP** de una representación tabular columnar simplificada (`{"f":"JTBK","v":1,"db":...,"ts":...,"by":...,"n":...,"b":{"<bucket>":{"k":[campos],"r":[[valores],...]}}}`), eliminando buckets vacíos, el metadato interno `_version` y evitando repetir los nombres de las propiedades en cada registro.
+  - `DatabaseBackupService` retorna además las métricas `sizeBytes`, `rawJsonBytes` y `spaceSavedPercent` (ahorro porcentual respecto al JSON crudo).
+- **Restauración Estricta basada en `.jettraback`:**
+  - `GET /api/v1/system/backup/download` (y `GET /api/v1/system/backup?format=jettraback`) descarga directamente el archivo binario `.jettraback` con cabeceras `Content-Disposition`, `X-Jettraback-Filename`, `X-Jettraback-Raw-Bytes` y `X-Jettraback-Saved-Percent`.
+  - `POST /api/v1/system/backup/save` guarda archivos `.jettraback` en el directorio elegido y `GET /api/v1/system/backup/files` lista únicamente archivos `.jettraback`.
+  - `POST /api/v1/system/backup/migrate` acepta carga binaria directa o Base64 JSON (`backupBase64` + `fileName` + `mode`), exige estrictamente la extensión `.jettraback` y la firma `JTBK0001`, y responde `400 Bad Request` si se intenta subir otro formato (como `.json`).
+- **Barras de Progreso en `BackupAdminFluxView` (`/backup`, 100% JettraFlux):**
+  - Se incorporan barras de progreso accesibles (`role="progressbar"`, `#bk-create-progress` / `#bk-create-progress-bar` para generación/descarga y `#bk-migrate-progress` / `#bk-migrate-progress-bar` para lectura de archivo `.jettraback` y migración `MIGRAR`) con porcentaje en vivo y mensajes de etapa.
+- **Verificación (`JettraTest`):** `SaseipBackTest.testBackupDirectoryFormAndMigrateRf31()` verifica el renderizado de ambas barras de progreso y `accept=".jettraback"`, generación en disco cumpliendo `^saseip_lsema_db\d{14}\.jettraback$`, cabecera `JTBK0001`, compresión efectiva (`sizeBytes < rawJsonBytes`), descarga binaria en `/api/v1/system/backup/download`, rechazo `400` para archivos `.json` y restauración íntegra de `PAIS-RF31` desde `.jettraback`.

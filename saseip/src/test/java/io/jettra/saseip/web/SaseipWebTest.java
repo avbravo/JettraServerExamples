@@ -171,18 +171,47 @@ public class SaseipWebTest {
                     )
             ));
         });
+        mockBackend.get("/api/v1/system/backup/download", (req, res) -> {
+            byte[] mockJettraback = "JTBK0001mockgzipdata".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            res.header("Content-Type", "application/x-jettraback")
+                    .header("Content-Disposition", "attachment; filename=\"saseip_lsema_db20261214151500.jettraback\"")
+                    .header("X-Jettraback-Filename", "saseip_lsema_db20261214151500.jettraback")
+                    .header("X-Jettraback-Saved-Percent", "82.5")
+                    .body(mockJettraback);
+        });
         mockBackend.post("/api/v1/system/backup/save", (req, res) -> {
             Map<?, ?> body = req.getBodyAsJson(Map.class);
             String dir = body != null && body.get("directory") != null ? String.valueOf(body.get("directory")) : "~/saseip-backups";
-            res.status(201).json(Map.of(
+            res.status(201).json(Map.ofEntries(
+                    Map.entry("ok", true),
+                    Map.entry("format", "JETTRABACK_V1"),
+                    Map.entry("database", "saseip_lsema_db"),
+                    Map.entry("fileName", "saseip_lsema_db20261214151500.jettraback"),
+                    Map.entry("directory", dir),
+                    Map.entry("fullPath", dir + "/saseip_lsema_db20261214151500.jettraback"),
+                    Map.entry("bucketCount", 2),
+                    Map.entry("totalRecords", 3),
+                    Map.entry("sizeBytes", 142),
+                    Map.entry("rawJsonBytes", 812),
+                    Map.entry("spaceSavedPercent", 82.5)
+            ));
+        });
+        mockBackend.post("/api/v1/system/backup/migrate", (req, res) -> {
+            Map<?, ?> body = req.getBodyAsJson(Map.class);
+            String fn = body != null && body.get("fileName") != null ? String.valueOf(body.get("fileName")) : "";
+            if (!fn.isBlank() && !fn.toLowerCase().endsWith(".jettraback")) {
+                res.status(400).json(Map.of("error", "Solo se permiten archivos .jettraback", "status", 400));
+                return;
+            }
+            String mode = body != null && body.get("mode") != null ? String.valueOf(body.get("mode")) : "MERGE";
+            res.json(Map.of(
                     "ok", true,
-                    "database", "saseip_lsema_db",
-                    "fileName", "saseip_lsema_db20261214143500.json",
-                    "directory", dir,
-                    "fullPath", dir + "/saseip_lsema_db20261214143500.json",
-                    "bucketCount", 2,
-                    "totalRecords", 3,
-                    "sizeBytes", 512
+                    "restored", true,
+                    "migrated", true,
+                    "format", "JETTRABACK_V1",
+                    "mode", mode,
+                    "restoredBuckets", 2,
+                    "restoredRecords", 3
             ));
         });
         mockBackend.post("/api/v1/system/restore", (req, res) -> {
@@ -2042,8 +2071,11 @@ public class SaseipWebTest {
         assertEquals(200, restorePage.statusCode(),
                 "RF-32: Al elegir la asignación con rol ADMINISTRADOR, debe tener acceso a /restore");
         assertTrue(restorePage.body().contains("action=\"/restore/migrar\"") && restorePage.body().contains("MIGRAR")
+                && restorePage.body().contains("id=\"restore-progress-bar\"")
+                && restorePage.body().contains("role=\"progressbar\"")
+                && restorePage.body().contains("accept=\".jettraback\"")
                 && restorePage.body().contains("id=\"confirm-restore-modal\""),
-                "RF-32: /restore debe mostrar el formulario de migración con botón MIGRAR y modal estricto");
+                "RF-32: /restore debe mostrar progress bar, formato .jettraback, botón MIGRAR y modal estricto");
 
         // 3c. RF-29 Accion-0/1: POST /usuarios con roleAssignmentsJson válido vs departamento duplicado
         String validAssignmentsJson = java.net.URLEncoder.encode(
@@ -2068,34 +2100,67 @@ public class SaseipWebTest {
         assertTrue(dupRf29Usr.headers().firstValue("Location").orElse("").contains("err="),
                 "RF-29: Asignar 2 roles en el mismo departamento debe rechazarse con ?err=");
 
-        // 4. Accion-0: Vista /backup, descarga JSON y restauración para ADMINISTRADOR
+        // 4. Vista /backup con progress bar y formato compacto .jettraback
         HttpResponse<String> backupPage = getWithCookie("/backup", adminCookie);
         assertEquals(200, backupPage.statusCode());
         assertTrue(backupPage.body().contains("id=\"btn-download-backup\"")
+                && backupPage.body().contains("id=\"backup-progress-bar\"")
+                && backupPage.body().contains("id=\"restore-progress-bar\"")
+                && backupPage.body().contains("role=\"progressbar\"")
+                && backupPage.body().contains("accept=\".jettraback\"")
                 && backupPage.body().contains("id=\"backup-buckets-table\"")
                 && backupPage.body().contains("id=\"saseip-restore-form\"")
                 && backupPage.body().contains("id=\"confirm-restore-modal\"")
                 && backupPage.body().contains("saseip_lsema_db"),
-                "RF-27: /backup debe renderizar exportación, tabla de buckets, formulario de restore y modal estricto");
+                "/backup debe renderizar progress bars, exportación .jettraback, tabla de buckets, formulario de restore y modal estricto");
         assertFalse(backupPage.body().contains("if(event.target===this){JettraFluxModal.close("),
-                "RF-12/RF-27: El modal de confirmación de Restore debe ser estrictamente modal");
+                "El modal de confirmación de Restore debe ser estrictamente modal");
 
-        HttpResponse<String> dlRes = getWithCookie("/backup/descargar", adminCookie);
+        HttpResponse<byte[]> dlRes = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + webPort + "/backup/descargar"))
+                        .header("Cookie", adminCookie).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, dlRes.statusCode());
-        assertTrue(dlRes.headers().firstValue("Content-Disposition").orElse("").contains("saseip_lsema_db"));
-        assertTrue(dlRes.body().contains("SASEIP_JETTRASTORE_BACKUP") && dlRes.body().contains("buckets"));
+        assertTrue(dlRes.headers().firstValue("Content-Disposition").orElse("").contains(".jettraback"));
+        assertTrue(dlRes.headers().firstValue("Content-Type").orElse("").contains("application/x-jettraback"));
+        assertTrue(new String(dlRes.body(), java.nio.charset.StandardCharsets.UTF_8).startsWith("JTBK0001"));
 
         HttpResponse<String> saveDirRes = postFormWithCookie("/backup/guardar-directorio", adminCookie,
                 "directory=%7E%2Fsaseip-backups");
         assertEquals(302, saveDirRes.statusCode());
         assertTrue(saveDirRes.headers().firstValue("Location").orElse("").startsWith("/backup?ok="));
 
-        String encodedJson = java.net.URLEncoder.encode(dlRes.body(), java.nio.charset.StandardCharsets.UTF_8);
+        // API AJAX con progress bar: guardar en directorio y migrar .jettraback (rechazando .json)
+        HttpResponse<String> apiSave = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + webPort + "/api/backup/guardar-directorio"))
+                        .header("Cookie", adminCookie).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"directory\":\"~/saseip-backups\"}")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, apiSave.statusCode());
+        assertTrue(apiSave.body().contains(".jettraback") && apiSave.body().contains("spaceSavedPercent"));
+
+        String b64Mock = java.util.Base64.getEncoder().encodeToString(dlRes.body());
+        HttpResponse<String> apiBadExt = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + webPort + "/api/restore/migrar"))
+                        .header("Cookie", adminCookie).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"mode\":\"MERGE\",\"fileName\":\"bad.json\",\"backupBase64\":\"" + b64Mock + "\"}")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, apiBadExt.statusCode(), "Debe rechazar archivos sin extensión .jettraback");
+
+        HttpResponse<String> apiMigOk = HTTP.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + webPort + "/api/restore/migrar"))
+                        .header("Cookie", adminCookie).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"mode\":\"MERGE\",\"fileName\":\"saseip_lsema_db20261214151500.jettraback\",\"backupBase64\":\"" + b64Mock + "\"}")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, apiMigOk.statusCode(), apiMigOk.body());
+        assertTrue(apiMigOk.body().contains("\"migrated\":true") || apiMigOk.body().contains("\"migrated\": true"));
+
+        String encodedB64 = java.net.URLEncoder.encode(b64Mock, java.nio.charset.StandardCharsets.UTF_8);
         HttpResponse<String> restoreRes = postFormWithCookie("/restore/migrar", adminCookie,
-                "mode=MERGE&backupJson=" + encodedJson);
+                "mode=MERGE&fileName=saseip_lsema_db20261214151500.jettraback&backupBase64=" + encodedB64);
         assertEquals(302, restoreRes.statusCode());
         assertTrue(restoreRes.headers().firstValue("Location").orElse("").startsWith("/restore?ok="),
-                "RF-32: POST /restore/migrar debe redirigir con ?ok=, recibido: " + restoreRes.headers().firstValue("Location").orElse(""));
+                "POST /restore/migrar debe redirigir con ?ok=, recibido: " + restoreRes.headers().firstValue("Location").orElse(""));
     }
 
     private static String loginAndGetCookie(String user, String pass) throws Exception {

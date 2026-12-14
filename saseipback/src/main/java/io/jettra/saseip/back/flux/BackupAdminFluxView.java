@@ -26,9 +26,10 @@ import io.jettra.flux.widgets.TextInput;
 
 /**
  * Formulario web 100% JettraFlux integrado en {@code saseipback} ({@code /backup})
- * para crear respaldos (Backup) en un directorio del disco con la sintaxis
- * {@code <base-de-dato><fecha-hora-minutos-segundos>.json} y restaurar/migrar
- * subiendo un archivo desde el disco con el botón {@code MIGRAR} — RF-31.
+ * para crear respaldos compactos {@code .jettraback} en un directorio del disco con la sintaxis
+ * {@code <base-de-dato><fecha-hora-minutos-segundos>.jettraback} y restaurar/migrar
+ * subiendo un archivo {@code .jettraback} desde el disco con el botón {@code MIGRAR}
+ * y barra de progreso en tiempo real.
  */
 public class BackupAdminFluxView extends FluxView {
 
@@ -40,7 +41,7 @@ public class BackupAdminFluxView extends FluxView {
     public BackupAdminFluxView(String database, String defaultDirectory, String sampleFileName, int totalBuckets) {
         this.database = database != null ? database : "saseip_lsema_db";
         this.defaultDirectory = defaultDirectory != null ? defaultDirectory : "~/saseip-backups";
-        this.sampleFileName = sampleFileName != null ? sampleFileName : (this.database + "20261214143000.json");
+        this.sampleFileName = sampleFileName != null ? sampleFileName : (this.database + "20261214143000.jettraback");
         this.totalBuckets = totalBuckets;
     }
 
@@ -49,7 +50,7 @@ public class BackupAdminFluxView extends FluxView {
         Widget styles = RawHtml.of(getStyles());
 
         // ---- Encabezado ----
-        Badge dbBadge = Badge.of("🗄️ BD: " + database + " (" + totalBuckets + " buckets)");
+        Badge dbBadge = Badge.of("🗄️ BD: " + database + " (" + totalBuckets + " buckets • .jettraback)");
         dbBadge.modifier(new Modifier().cssClass("bk-badge"));
 
         Link swaggerLink = Link.of("/swagger-ui", "📖 Swagger-UI");
@@ -57,9 +58,9 @@ public class BackupAdminFluxView extends FluxView {
 
         Div topBar = Div.of(
                 Column.of(
-                        Header.of(1, "💾 SASEIPBACK — Backup y Migración de Base de Datos")
+                        Header.of(1, "💾 SASEIPBACK — Backup y Migración (.jettraback)")
                                 .modifier(new Modifier().cssClass("bk-title")),
-                        Paragraph.of("Genere respaldos locales con la sintaxis <base-de-dato><fecha-hora-minutos-segundos>.json y restaure subiendo un archivo del disco.")
+                        Paragraph.of("Genere respaldos compactos con sintaxis <base-de-dato><fecha-hora-minutos-segundos>.jettraback y restaure subiendo un archivo .jettraback.")
                                 .modifier(new Modifier().cssClass("bk-subtitle"))
                 ),
                 Row.of(dbBadge, swaggerLink).modifier(new Modifier().cssClass("bk-row-wrap"))
@@ -116,7 +117,7 @@ public class BackupAdminFluxView extends FluxView {
         ));
         authCard.modifier(new Modifier().cssClass("bk-card"));
 
-        // ---- Sección 2: Crear Backup en Directorio del Disco ----
+        // ---- Sección 2: Crear Backup compacto .jettraback en Directorio del Disco ----
         TextInput dirInput = TextInput.builder()
                 .id("bk-directory")
                 .name("directory")
@@ -139,64 +140,67 @@ public class BackupAdminFluxView extends FluxView {
                 .attribute("onclick", "bkLoadDirectoryFiles()")
                 .cssClass("bk-btn bk-btn-secondary"));
 
-        Button createBackupBtn = Button.of("💾 Crear Backup en Directorio");
+        Button createBackupBtn = Button.of("💾 Crear Backup (.jettraback)");
         createBackupBtn.id("btn-create-backup");
         createBackupBtn.modifier(new Modifier()
                 .attribute("type", "button")
                 .attribute("onclick", "bkCreateBackupOnDisk()")
                 .cssClass("bk-btn bk-btn-primary"));
 
-        Button downloadBackupBtn = Button.of("⬇️ Descargar Backup (.json)");
+        Button downloadBackupBtn = Button.of("⬇️ Descargar .jettraback");
         downloadBackupBtn.id("btn-download-backup");
         downloadBackupBtn.modifier(new Modifier()
                 .attribute("type", "button")
                 .attribute("onclick", "bkDownloadBackupFile()")
                 .cssClass("bk-btn bk-btn-secondary"));
 
-        Span filenamePreview = Span.of("Archivo a generar: " + sampleFileName);
+        Span filenamePreview = Span.of("Archivo compacto a generar: " + sampleFileName);
         filenamePreview.id("bk-filename-preview");
         filenamePreview.modifier(new Modifier().cssClass("bk-mono-hint"));
+
+        Widget createProgress = buildProgressBar("bk-create-progress", "Preparando generación de respaldo .jettraback...");
 
         Div createResult = Div.of(Text.of(""));
         createResult.id("bk-create-result");
         createResult.modifier(new Modifier().cssClass("bk-result-box").style("display: none;"));
 
         Div filesContainer = Div.of(
-                Span.of("Presione 'Ver Respaldos' o genere un backup para listar los archivos del directorio.")
+                Span.of("Presione 'Ver Respaldos' o genere un backup para listar los archivos .jettraback del directorio.")
                         .modifier(new Modifier().cssClass("bk-muted"))
         );
         filesContainer.id("bk-files-list");
         filesContainer.modifier(new Modifier().cssClass("bk-files-box"));
 
         Card backupCard = Card.of(Column.of(
-                Header.of(3, "2. Crear Backup y Respaldo en Disco").modifier(new Modifier().cssClass("bk-card-title")),
-                Paragraph.of("Seleccione o indique el directorio donde se generará el archivo con sintaxis <base-de-dato><fecha-hora-minutos-segundos>.json.")
+                Header.of(3, "2. Crear Backup Compacto (.jettraback) en Disco").modifier(new Modifier().cssClass("bk-card-title")),
+                Paragraph.of("Seleccione o indique el directorio donde se generará el respaldo simplificado y comprimido con sintaxis <base-de-dato><fecha-hora-minutos-segundos>.jettraback.")
                         .modifier(new Modifier().cssClass("bk-muted")),
                 field("Directorio de destino en disco *", dirInput),
                 Div.of(filenamePreview).modifier(new Modifier().style("margin-bottom: 0.75rem;")),
                 Row.of(pickDirBtn, createBackupBtn, downloadBackupBtn, listDirBtn)
                         .modifier(new Modifier().cssClass("bk-row-wrap")),
+                createProgress,
                 createResult,
                 Div.of(
-                        Label.of("Respaldos en el directorio seleccionado").modifier(new Modifier().cssClass("bk-label")),
+                        Label.of("Respaldos .jettraback en el directorio seleccionado").modifier(new Modifier().cssClass("bk-label")),
                         filesContainer
                 ).modifier(new Modifier().style("margin-top: 0.9rem;"))
         ));
         backupCard.id("bk-create-card");
         backupCard.modifier(new Modifier().cssClass("bk-card"));
 
-        // ---- Sección 3: Subir Respaldo desde Disco y Botón MIGRAR ----
+        // ---- Sección 3: Subir Respaldo .jettraback desde Disco y Botón MIGRAR ----
         TextInput fileInput = TextInput.builder()
                 .id("bk-upload-file")
                 .name("backupFile")
                 .inputType("file")
-                .attribute("accept", ".json,application/json")
+                .attribute("accept", ".jettraback")
                 .modifier(new Modifier()
                         .cssClass("bk-input")
                         .attribute("onchange", "bkHandleUploadFile(this)"))
                 .build();
 
-        Div uploadInfo = Div.of(Span.of("Seleccione un archivo de respaldo (.json) desde el disco para habilitar la migración.")
+        Div uploadInfo = Div.of(Span.of("Seleccione un archivo de respaldo (.jettraback) desde el disco para habilitar la migración.")
                 .modifier(new Modifier().cssClass("bk-muted")));
         uploadInfo.id("bk-upload-info");
         uploadInfo.modifier(new Modifier().cssClass("bk-upload-preview"));
@@ -213,23 +217,26 @@ public class BackupAdminFluxView extends FluxView {
                 .attribute("onclick", "bkOpenMigrateConfirm()")
                 .cssClass("bk-btn bk-btn-danger"));
 
+        Widget migrateProgress = buildProgressBar("bk-migrate-progress", "Preparando migración desde archivo .jettraback...");
+
         Div migrateResult = Div.of(Text.of(""));
         migrateResult.id("bk-migrate-result");
         migrateResult.modifier(new Modifier().cssClass("bk-result-box").style("display: none;"));
 
         Card restoreCard = Card.of(Column.of(
-                Header.of(3, "3. Restaurar / Migrar Base de Datos desde Disco").modifier(new Modifier().cssClass("bk-card-title")),
-                Paragraph.of("Busque el archivo de respaldo en el disco, súbalo al formulario y presione el botón MIGRAR para restaurar los datos en JettraStore.")
+                Header.of(3, "3. Restaurar / Migrar Base de Datos (.jettraback)").modifier(new Modifier().cssClass("bk-card-title")),
+                Paragraph.of("Busque el archivo .jettraback en el disco, súbalo al formulario y presione el botón MIGRAR para restaurar los datos en JettraStore.")
                         .modifier(new Modifier().cssClass("bk-muted")),
-                Alert.of(Text.of("⚠️ Antes de migrar se recomienda generar un backup actual. El modo REPLACE sustituye todos los documentos de los buckets incluidos."))
+                Alert.of(Text.of("⚠️ Solo se aceptan archivos con extensión .jettraback válidos (cabecera JTBK0001). El modo REPLACE sustituye todos los documentos de los buckets incluidos."))
                         .severity("warning")
                         .modifier(new Modifier().cssClass("bk-alert")),
                 Div.of(
-                        field("Buscar archivo de respaldo en disco (.json) *", fileInput),
+                        field("Buscar archivo de respaldo en disco (.jettraback) *", fileInput),
                         field("Modo de Migración", migrateModeSelect)
                 ).modifier(new Modifier().cssClass("bk-grid-2")),
                 uploadInfo,
                 Row.of(migrarBtn).modifier(new Modifier().style("display: flex; justify-content: flex-end; margin-top: 0.85rem;")),
+                migrateProgress,
                 migrateResult
         ));
         restoreCard.id("bk-restore-card");
@@ -237,7 +244,7 @@ public class BackupAdminFluxView extends FluxView {
 
         // ---- Diálogo Modal Estricto JettraFlux de Confirmación de MIGRAR ----
         String modalId = "confirm-migrate-modal";
-        Text confirmSummary = Text.of("¿Confirma que desea ejecutar MIGRAR con el respaldo cargado?");
+        Text confirmSummary = Text.of("¿Confirma que desea ejecutar MIGRAR con el respaldo .jettraback cargado?");
         confirmSummary.id("bk-confirm-migrate-summary");
 
         Button cancelModalBtn = Button.of("Cancelar");
@@ -255,7 +262,7 @@ public class BackupAdminFluxView extends FluxView {
 
         JettraFluxModal confirmModal = JettraFluxModal.of(modalId)
                 .header(Div.of(
-                        Header.of(3, "⚠️ Confirmar Migración de Base de Datos").modifier(new Modifier().style("margin: 0; font-size: 1rem; color: #f8fafc;")),
+                        Header.of(3, "⚠️ Confirmar Migración (.jettraback)").modifier(new Modifier().style("margin: 0; font-size: 1rem; color: #f8fafc;")),
                         Button.of("✕").modifier(new Modifier()
                                 .attribute("type", "button")
                                 .attribute("onclick", "JettraFluxModal.close('" + modalId + "')")
@@ -282,6 +289,37 @@ public class BackupAdminFluxView extends FluxView {
         return root;
     }
 
+    private Widget buildProgressBar(String prefix, String initialLabel) {
+        Span label = Span.of(initialLabel);
+        label.id(prefix + "-label");
+        label.modifier(new Modifier().cssClass("bk-progress-label"));
+
+        Span pct = Span.of("0%");
+        pct.id(prefix + "-pct");
+        pct.modifier(new Modifier().cssClass("bk-progress-pct"));
+
+        Div header = Div.of(label, pct);
+        header.modifier(new Modifier().cssClass("bk-progress-header"));
+
+        Div fill = Div.of();
+        fill.id(prefix + "-bar");
+        fill.modifier(new Modifier()
+                .cssClass("bk-progress-fill")
+                .attribute("role", "progressbar")
+                .attribute("aria-valuemin", "0")
+                .attribute("aria-valuemax", "100")
+                .attribute("aria-valuenow", "0")
+                .style("width: 0%;"));
+
+        Div track = Div.of(fill);
+        track.modifier(new Modifier().cssClass("bk-progress-track"));
+
+        Div box = Div.of(header, track);
+        box.id(prefix);
+        box.modifier(new Modifier().cssClass("bk-progress-wrap").style("display: none;"));
+        return box;
+    }
+
     private Widget field(String labelText, Widget control) {
         Label lbl = Label.of(labelText);
         lbl.modifier(new Modifier().cssClass("bk-label"));
@@ -292,7 +330,7 @@ public class BackupAdminFluxView extends FluxView {
         String safeDb = dbName.replace("'", "");
         return "window.__bkToken = sessionStorage.getItem('saseipback_bk_jwt') || '';\n"
                 + "window.__bkUser = sessionStorage.getItem('saseipback_bk_user') || '';\n"
-                + "window.__bkUploadedJson = '';\n"
+                + "window.__bkUploadedBase64 = '';\n"
                 + "window.__bkUploadedFileName = '';\n"
                 + "window.__bkDirHandle = null;\n"
                 + "function bkNowStamp() {\n"
@@ -302,7 +340,29 @@ public class BackupAdminFluxView extends FluxView {
                 + "}\n"
                 + "function bkUpdatePreview() {\n"
                 + "  var el = document.getElementById('bk-filename-preview');\n"
-                + "  if (el) el.textContent = 'Archivo a generar: " + safeDb + "' + bkNowStamp() + '.json';\n"
+                + "  if (el) el.textContent = 'Archivo compacto a generar: " + safeDb + "' + bkNowStamp() + '.jettraback';\n"
+                + "}\n"
+                + "function bkSetProgress(prefix, pct, text, state) {\n"
+                + "  var box = document.getElementById(prefix);\n"
+                + "  var bar = document.getElementById(prefix + '-bar');\n"
+                + "  var pctEl = document.getElementById(prefix + '-pct');\n"
+                + "  var lblEl = document.getElementById(prefix + '-label');\n"
+                + "  if (box) box.style.display = 'block';\n"
+                + "  var v = Math.max(0, Math.min(100, Math.round(pct)));\n"
+                + "  if (bar) {\n"
+                + "    bar.style.width = v + '%';\n"
+                + "    bar.setAttribute('aria-valuenow', String(v));\n"
+                + "    bar.style.background = state === 'error' ? 'linear-gradient(90deg,#dc2626,#ef4444)' : (state === 'done' ? 'linear-gradient(90deg,#059669,#10b981)' : 'linear-gradient(90deg,#6366f1,#8b5cf6)');\n"
+                + "  }\n"
+                + "  if (pctEl) pctEl.textContent = v + '%';\n"
+                + "  if (lblEl && text) lblEl.textContent = text;\n"
+                + "}\n"
+                + "function bkBytesToBase64(uint8) {\n"
+                + "  var chunks = []; var step = 0x8000;\n"
+                + "  for (var i = 0; i < uint8.length; i += step) {\n"
+                + "    chunks.push(String.fromCharCode.apply(null, uint8.subarray(i, i + step)));\n"
+                + "  }\n"
+                + "  return btoa(chunks.join(''));\n"
                 + "}\n"
                 + "function bkUpdateAuthUi() {\n"
                 + "  var st = document.getElementById('bk-auth-status');\n"
@@ -355,66 +415,74 @@ public class BackupAdminFluxView extends FluxView {
                 + "      var handle = await window.showDirectoryPicker({ mode: 'readwrite' });\n"
                 + "      window.__bkDirHandle = handle;\n"
                 + "      var inp = document.getElementById('bk-directory');\n"
-                + "      if (inp && handle && handle.name) {\n"
-                + "        if (!inp.value.endsWith('/' + handle.name)) inp.value = '~/' + handle.name;\n"
-                + "      }\n"
-                + "      bkShowResult('bk-create-result', true, '📂 Directorio seleccionado en navegador: ' + handle.name + '. Al crear el backup se guardará allí y en la ruta del servidor.');\n"
+                + "      if (inp && handle && handle.name && !inp.value.endsWith('/' + handle.name)) inp.value = '~/' + handle.name;\n"
+                + "      bkShowResult('bk-create-result', true, '📂 Directorio seleccionado: ' + handle.name + '.');\n"
                 + "      return;\n"
-                + "    } catch (e) {\n"
-                + "      if (e && e.name === 'AbortError') return;\n"
-                + "    }\n"
+                + "    } catch (e) { if (e && e.name === 'AbortError') return; }\n"
                 + "  }\n"
-                + "  var inp = document.getElementById('bk-directory');\n"
-                + "  if (inp) inp.focus();\n"
-                + "  bkShowResult('bk-create-result', true, '📂 Escriba o ajuste la ruta del directorio local (ej. ~/saseip-backups o /ruta/backups) y presione Crear Backup.');\n"
+                + "  var inp = document.getElementById('bk-directory'); if (inp) inp.focus();\n"
+                + "  bkShowResult('bk-create-result', true, '📂 Ajuste la ruta del directorio local y presione Crear Backup (.jettraback).');\n"
                 + "}\n"
                 + "async function bkCreateBackupOnDisk() {\n"
                 + "  if (!window.__bkToken) { bkShowResult('bk-create-result', false, '⚠️ Primero inicie sesión como ADMINISTRADOR en la sección 1.'); return; }\n"
                 + "  var dir = (document.getElementById('bk-directory').value || '').trim();\n"
+                + "  bkSetProgress('bk-create-progress', 20, 'Extrayendo buckets de " + safeDb + "...', 'active');\n"
                 + "  try {\n"
+                + "    var timer = setInterval(function(){\n"
+                + "      var cur = parseInt((document.getElementById('bk-create-progress-bar')||{}).getAttribute('aria-valuenow')||'20', 10);\n"
+                + "      if (cur < 85) bkSetProgress('bk-create-progress', cur + 15, 'Compactando y comprimiendo respaldo .jettraback...', 'active');\n"
+                + "    }, 180);\n"
                 + "    var r = await fetch('/api/v1/system/backup/save', {\n"
                 + "      method: 'POST',\n"
                 + "      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.__bkToken },\n"
                 + "      body: JSON.stringify({ directory: dir })\n"
                 + "    });\n"
+                + "    clearInterval(timer);\n"
                 + "    var d = await r.json();\n"
-                + "    if (!r.ok || d.error) { bkShowResult('bk-create-result', false, '⚠️ ' + (d.error || d.message || ('HTTP ' + r.status))); return; }\n"
+                + "    if (!r.ok || d.error) {\n"
+                + "      bkSetProgress('bk-create-progress', 100, 'Error creando backup .jettraback', 'error');\n"
+                + "      bkShowResult('bk-create-result', false, '⚠️ ' + (d.error || d.message || ('HTTP ' + r.status))); return;\n"
+                + "    }\n"
                 + "    if (window.__bkDirHandle && d.fileName) {\n"
                 + "      try {\n"
-                + "        var rawResp = await fetch('/api/v1/system/backup', { headers: { 'Authorization': 'Bearer ' + window.__bkToken } });\n"
-                + "        var rawTxt = await rawResp.text();\n"
+                + "        var rawResp = await fetch('/api/v1/system/backup/download', { headers: { 'Authorization': 'Bearer ' + window.__bkToken } });\n"
+                + "        var buf = await rawResp.arrayBuffer();\n"
                 + "        var fh = await window.__bkDirHandle.getFileHandle(d.fileName, { create: true });\n"
-                + "        var wr = await fh.createWritable(); await wr.write(rawTxt); await wr.close();\n"
+                + "        var wr = await fh.createWritable(); await wr.write(buf); await wr.close();\n"
                 + "      } catch (ignored) {}\n"
                 + "    }\n"
-                + "    bkShowResult('bk-create-result', true, '✅ Backup creado exitosamente: ' + d.fullPath + ' (' + d.totalRecords + ' registros en ' + d.bucketCount + ' buckets, ' + d.sizeBytes + ' bytes).');\n"
-                + "    bkUpdatePreview();\n"
-                + "    bkLoadDirectoryFiles();\n"
+                + "    bkSetProgress('bk-create-progress', 100, 'Respaldo .jettraback generado (' + d.spaceSavedPercent + '% espacio ahorrado)', 'done');\n"
+                + "    bkShowResult('bk-create-result', true, '✅ Backup .jettraback creado: ' + d.fullPath + ' (' + d.totalRecords + ' registros, ' + d.sizeBytes + ' bytes vs ' + d.rawJsonBytes + ' bytes JSON — ahorro ' + d.spaceSavedPercent + '%).');\n"
+                + "    bkUpdatePreview(); bkLoadDirectoryFiles();\n"
                 + "  } catch (e) {\n"
+                + "    bkSetProgress('bk-create-progress', 100, 'Error en respaldo', 'error');\n"
                 + "    bkShowResult('bk-create-result', false, '⚠️ Error creando backup: ' + e.message);\n"
                 + "  }\n"
                 + "}\n"
                 + "async function bkDownloadBackupFile() {\n"
                 + "  if (!window.__bkToken) { bkShowResult('bk-create-result', false, '⚠️ Primero inicie sesión como ADMINISTRADOR.'); return; }\n"
+                + "  bkSetProgress('bk-create-progress', 25, 'Generando archivo binario .jettraback...', 'active');\n"
                 + "  try {\n"
-                + "    var r = await fetch('/api/v1/system/backup?download=true', { headers: { 'Authorization': 'Bearer ' + window.__bkToken } });\n"
-                + "    if (!r.ok) { bkShowResult('bk-create-result', false, '⚠️ Error descargando backup: HTTP ' + r.status); return; }\n"
-                + "    var text = await r.text();\n"
-                + "    var fn = '" + safeDb + "' + bkNowStamp() + '.json';\n"
-                + "    var blob = new Blob([text], { type: 'application/json' });\n"
+                + "    var r = await fetch('/api/v1/system/backup/download', { headers: { 'Authorization': 'Bearer ' + window.__bkToken } });\n"
+                + "    if (!r.ok) { bkSetProgress('bk-create-progress', 100, 'Error en descarga', 'error'); bkShowResult('bk-create-result', false, '⚠️ Error descargando backup: HTTP ' + r.status); return; }\n"
+                + "    bkSetProgress('bk-create-progress', 75, 'Descargando paquete comprimido .jettraback...', 'active');\n"
+                + "    var blob = await r.blob();\n"
+                + "    var fn = r.headers.get('X-Jettraback-Filename') || ('" + safeDb + "' + bkNowStamp() + '.jettraback');\n"
+                + "    var savedPct = r.headers.get('X-Jettraback-Saved-Percent') || '';\n"
                 + "    var url = URL.createObjectURL(blob);\n"
                 + "    var a = document.createElement('a'); a.href = url; a.download = fn; document.body.appendChild(a); a.click(); a.remove();\n"
                 + "    URL.revokeObjectURL(url);\n"
-                + "    bkShowResult('bk-create-result', true, '⬇️ Backup descargado como ' + fn);\n"
+                + "    bkSetProgress('bk-create-progress', 100, 'Descarga .jettraback completada', 'done');\n"
+                + "    bkShowResult('bk-create-result', true, '⬇️ Backup descargado: ' + fn + ' (' + blob.size + ' bytes' + (savedPct ? ', ahorro ' + savedPct + '%' : '') + ').');\n"
                 + "  } catch (e) {\n"
+                + "    bkSetProgress('bk-create-progress', 100, 'Error descargando', 'error');\n"
                 + "    bkShowResult('bk-create-result', false, '⚠️ Error descargando: ' + e.message);\n"
                 + "  }\n"
                 + "}\n"
                 + "async function bkLoadDirectoryFiles() {\n"
                 + "  if (!window.__bkToken) return;\n"
                 + "  var dir = (document.getElementById('bk-directory').value || '').trim();\n"
-                + "  var box = document.getElementById('bk-files-list');\n"
-                + "  if (!box) return;\n"
+                + "  var box = document.getElementById('bk-files-list'); if (!box) return;\n"
                 + "  try {\n"
                 + "    var r = await fetch('/api/v1/system/backup/files?directory=' + encodeURIComponent(dir), { headers: { 'Authorization': 'Bearer ' + window.__bkToken } });\n"
                 + "    var d = await r.json();\n"
@@ -422,67 +490,77 @@ public class BackupAdminFluxView extends FluxView {
                 + "    var files = (d && Array.isArray(d.files)) ? d.files : [];\n"
                 + "    if (files.length === 0) {\n"
                 + "      var sp = document.createElement('span'); sp.className = 'bk-muted';\n"
-                + "      sp.textContent = 'No hay respaldos .json todavía en ' + (d.directory || dir);\n"
+                + "      sp.textContent = 'No hay respaldos .jettraback todavía en ' + (d.directory || dir);\n"
                 + "      box.appendChild(sp); return;\n"
                 + "    }\n"
                 + "    files.forEach(function(f){\n"
-                + "      var row = document.createElement('div');\n"
-                + "      row.className = 'bk-file-row';\n"
-                + "      var nameEl = document.createElement('span'); nameEl.className = 'bk-mono'; nameEl.textContent = '📄 ' + f.fileName;\n"
+                + "      var row = document.createElement('div'); row.className = 'bk-file-row';\n"
+                + "      var nameEl = document.createElement('span'); nameEl.className = 'bk-mono'; nameEl.textContent = '📦 ' + f.fileName;\n"
                 + "      var metaEl = document.createElement('span'); metaEl.className = 'bk-muted'; metaEl.textContent = f.sizeBytes + ' bytes • ' + (f.lastModified || '');\n"
-                + "      row.appendChild(nameEl); row.appendChild(metaEl);\n"
-                + "      box.appendChild(row);\n"
+                + "      row.appendChild(nameEl); row.appendChild(metaEl); box.appendChild(row);\n"
                 + "    });\n"
                 + "  } catch (ignored) {}\n"
                 + "}\n"
                 + "function bkHandleUploadFile(inp) {\n"
                 + "  var info = document.getElementById('bk-upload-info');\n"
-                + "  if (!inp || !inp.files || !inp.files[0]) { window.__bkUploadedJson = ''; window.__bkUploadedFileName = ''; return; }\n"
+                + "  if (!inp || !inp.files || !inp.files[0]) { window.__bkUploadedBase64 = ''; window.__bkUploadedFileName = ''; return; }\n"
                 + "  var file = inp.files[0];\n"
+                + "  if (!file.name.toLowerCase().endsWith('.jettraback')) {\n"
+                + "    window.__bkUploadedBase64 = ''; window.__bkUploadedFileName = '';\n"
+                + "    bkShowResult('bk-migrate-result', false, '⚠️ Extensión inválida (' + file.name + '). Solo se permiten archivos .jettraback.');\n"
+                + "    return;\n"
+                + "  }\n"
+                + "  bkSetProgress('bk-migrate-progress', 15, 'Leyendo y verificando cabecera JTBK0001...', 'active');\n"
                 + "  var reader = new FileReader();\n"
                 + "  reader.onload = function(ev) {\n"
-                + "    var content = String(ev.target.result || '');\n"
-                + "    try {\n"
-                + "      var parsed = JSON.parse(content);\n"
-                + "      if (!parsed || typeof parsed.buckets !== 'object') {\n"
-                + "        window.__bkUploadedJson = '';\n"
-                + "        bkShowResult('bk-migrate-result', false, '⚠️ El archivo seleccionado no tiene un formato de respaldo SASEIP válido (falta nodo buckets).');\n"
-                + "        return;\n"
-                + "      }\n"
-                + "      window.__bkUploadedJson = content;\n"
-                + "      window.__bkUploadedFileName = file.name;\n"
-                + "      var bCount = Object.keys(parsed.buckets || {}).length;\n"
-                + "      var total = parsed.totalRecords != null ? parsed.totalRecords : '—';\n"
-                + "      if (info) info.textContent = '✅ Archivo cargado desde disco: ' + file.name + ' (' + file.size + ' bytes) — BD: ' + (parsed.database || '" + safeDb + "') + ' • ' + bCount + ' buckets • ' + total + ' registros. Listo para presionar MIGRAR.';\n"
-                + "      var mr = document.getElementById('bk-migrate-result'); if (mr) mr.style.display = 'none';\n"
-                + "    } catch (e) {\n"
-                + "      window.__bkUploadedJson = '';\n"
-                + "      bkShowResult('bk-migrate-result', false, '⚠️ Archivo JSON inválido: ' + e.message);\n"
+                + "    var bytes = new Uint8Array(ev.target.result);\n"
+                + "    var magic = bytes.length >= 8 ? String.fromCharCode.apply(null, bytes.subarray(0, 8)) : '';\n"
+                + "    if (magic !== 'JTBK0001') {\n"
+                + "      window.__bkUploadedBase64 = ''; window.__bkUploadedFileName = '';\n"
+                + "      bkSetProgress('bk-migrate-progress', 100, 'Archivo .jettraback inválido', 'error');\n"
+                + "      bkShowResult('bk-migrate-result', false, '⚠️ El archivo seleccionado no posee una firma .jettraback válida (JTBK0001).');\n"
+                + "      return;\n"
                 + "    }\n"
+                + "    window.__bkUploadedBase64 = bkBytesToBase64(bytes);\n"
+                + "    window.__bkUploadedFileName = file.name;\n"
+                + "    bkSetProgress('bk-migrate-progress', 30, 'Archivo .jettraback verificado y listo para MIGRAR', 'active');\n"
+                + "    if (info) info.textContent = '✅ Archivo .jettraback verificado: ' + file.name + ' (' + file.size + ' bytes, firma JTBK0001). Listo para presionar MIGRAR.';\n"
+                + "    var mr = document.getElementById('bk-migrate-result'); if (mr) mr.style.display = 'none';\n"
                 + "  };\n"
-                + "  reader.readAsText(file, 'UTF-8');\n"
+                + "  reader.readAsArrayBuffer(file);\n"
                 + "}\n"
                 + "function bkOpenMigrateConfirm() {\n"
                 + "  if (!window.__bkToken) { bkShowResult('bk-migrate-result', false, '⚠️ Primero inicie sesión como ADMINISTRADOR en la sección 1.'); return; }\n"
-                + "  if (!window.__bkUploadedJson) { bkShowResult('bk-migrate-result', false, '⚠️ Busque y suba un archivo de respaldo (.json) desde el disco antes de presionar MIGRAR.'); return; }\n"
+                + "  if (!window.__bkUploadedBase64) { bkShowResult('bk-migrate-result', false, '⚠️ Seleccione un archivo .jettraback válido desde el disco antes de presionar MIGRAR.'); return; }\n"
                 + "  var mode = document.getElementById('bk-migrate-mode').value || 'MERGE';\n"
                 + "  var sum = document.getElementById('bk-confirm-migrate-summary');\n"
-                + "  if (sum) sum.textContent = 'Archivo: ' + (window.__bkUploadedFileName || 'respaldo.json') + ' | Modo: ' + mode + '. ¿Confirma que desea ejecutar MIGRAR sobre la base de datos " + safeDb + "?';\n"
+                + "  if (sum) sum.textContent = 'Archivo: ' + (window.__bkUploadedFileName || 'respaldo.jettraback') + ' | Modo: ' + mode + '. ¿Confirma que desea ejecutar MIGRAR sobre " + safeDb + "?';\n"
                 + "  JettraFluxModal.open('" + modalId + "');\n"
                 + "}\n"
                 + "async function bkExecuteMigrate() {\n"
                 + "  JettraFluxModal.close('" + modalId + "');\n"
                 + "  var mode = document.getElementById('bk-migrate-mode').value || 'MERGE';\n"
+                + "  bkSetProgress('bk-migrate-progress', 45, 'Enviando archivo .jettraback al servidor...', 'active');\n"
                 + "  try {\n"
+                + "    var timer = setInterval(function(){\n"
+                + "      var cur = parseInt((document.getElementById('bk-migrate-progress-bar')||{}).getAttribute('aria-valuenow')||'45', 10);\n"
+                + "      if (cur < 90) bkSetProgress('bk-migrate-progress', cur + 15, 'Descomprimiendo y restaurando buckets en JettraStore...', 'active');\n"
+                + "    }, 180);\n"
                 + "    var r = await fetch('/api/v1/system/backup/migrate', {\n"
                 + "      method: 'POST',\n"
                 + "      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.__bkToken },\n"
-                + "      body: JSON.stringify({ mode: mode, fileName: window.__bkUploadedFileName, backupJson: window.__bkUploadedJson })\n"
+                + "      body: JSON.stringify({ mode: mode, fileName: window.__bkUploadedFileName, backupBase64: window.__bkUploadedBase64 })\n"
                 + "    });\n"
+                + "    clearInterval(timer);\n"
                 + "    var d = await r.json();\n"
-                + "    if (!r.ok || d.error) { bkShowResult('bk-migrate-result', false, '⚠️ Error en MIGRAR: ' + (d.error || d.message || ('HTTP ' + r.status))); return; }\n"
+                + "    if (!r.ok || d.error) {\n"
+                + "      bkSetProgress('bk-migrate-progress', 100, 'Error durante la migración', 'error');\n"
+                + "      bkShowResult('bk-migrate-result', false, '⚠️ Error en MIGRAR: ' + (d.error || d.message || ('HTTP ' + r.status))); return;\n"
+                + "    }\n"
+                + "    bkSetProgress('bk-migrate-progress', 100, 'Migración completada (' + d.restoredRecords + ' registros en ' + d.restoredBuckets + ' buckets)', 'done');\n"
                 + "    bkShowResult('bk-migrate-result', true, '✅ Migración completada (' + d.mode + '): ' + d.restoredRecords + ' registros restaurados en ' + d.restoredBuckets + ' buckets de ' + d.database + '.');\n"
                 + "  } catch (e) {\n"
+                + "    bkSetProgress('bk-migrate-progress', 100, 'Error ejecutando MIGRAR', 'error');\n"
                 + "    bkShowResult('bk-migrate-result', false, '⚠️ Error ejecutando MIGRAR: ' + e.message);\n"
                 + "  }\n"
                 + "}\n"
@@ -524,6 +602,12 @@ public class BackupAdminFluxView extends FluxView {
                   .bk-muted { font-size: 0.82rem; color: #94a3b8; }
                   .bk-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.8rem; color: #c4b5fd; }
                   .bk-mono-hint { display: inline-block; margin-top: 0.45rem; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.8rem; color: #a78bfa; background: rgba(124,58,237,0.12); padding: 0.25rem 0.6rem; border-radius: 6px; border: 1px solid rgba(139,92,246,0.3); }
+                  .bk-progress-wrap { margin-top: 0.8rem; padding: 0.7rem 0.85rem; border-radius: 10px; background: #0f172a; border: 1px solid #334155; }
+                  .bk-progress-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.45rem; gap: 0.5rem; }
+                  .bk-progress-label { font-size: 0.8rem; font-weight: 600; color: #e2e8f0; }
+                  .bk-progress-pct { font-family: ui-monospace, monospace; font-size: 0.8rem; font-weight: 700; color: #a78bfa; }
+                  .bk-progress-track { width: 100%; height: 11px; border-radius: 999px; background: #1e293b; overflow: hidden; }
+                  .bk-progress-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; background: linear-gradient(90deg, #6366f1, #8b5cf6); }
                   .bk-result-box { margin-top: 0.75rem; padding: 0.7rem 0.9rem; border-radius: 9px; border: 1px solid #334155; font-size: 0.84rem; font-weight: 600; word-break: break-word; }
                   .bk-files-box { margin-top: 0.35rem; padding: 0.75rem; border-radius: 9px; border: 1px dashed #334155; background: #0f172a; display: flex; flex-direction: column; gap: 0.45rem; }
                   .bk-file-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; padding: 0.45rem 0.6rem; border-radius: 7px; background: #111827; border: 1px solid #1f2937; }
